@@ -175,6 +175,16 @@ var defaultSettings = map[string]string{
 	"shop_enabled":            "1",
 	"shop_per_page":           "12",
 	"menu_shop_added":         "0",
+	"pay_enabled":             "0",
+	"pay_provider":            "epay",
+	"epay_gateway":            "",
+	"epay_pid":                "",
+	"epay_key":                "",
+	"epay_type":               "alipay",
+	"epay_sitename":           "",
+	"hupijiao_gateway":        "https://api.xunhupay.com/payment/do.html",
+	"hupijiao_appid":          "",
+	"hupijiao_secret":         "",
 	"theme_name":              "default",
 	"theme_accent":            "#3a6df0",
 	"theme_radius":            "12",
@@ -417,6 +427,18 @@ type SiteSettings struct {
 	SensitiveAction    string
 	SensitiveWhitelist string
 
+	// 在线支付：易支付（彩虹易支付协议）与虎皮椒二选一。
+	PayEnabled      bool
+	PayProvider     string
+	EpayGateway     string
+	EpayPid         string
+	EpayKey         string
+	EpayType        string
+	EpaySitename    string
+	HupijiaoGateway string
+	HupijiaoAppid   string
+	HupijiaoSecret  string
+
 	SMTPHost    string
 	SMTPPort    int
 	SMTPUser    string
@@ -487,6 +509,16 @@ func (a *App) SiteSettings() SiteSettings {
 		CommunityPerPage: atoiDefault(get("community_per_page", "15"), 15),
 		ShopEnabled:      get("shop_enabled", "1") == "1",
 		ShopPerPage:      atoiDefault(get("shop_per_page", "12"), 12),
+		PayEnabled:       get("pay_enabled", "0") == "1",
+		PayProvider:      get("pay_provider", PayProviderEpay),
+		EpayGateway:      get("epay_gateway", ""),
+		EpayPid:          get("epay_pid", ""),
+		EpayKey:          get("epay_key", ""),
+		EpayType:         get("epay_type", PayChannelAlipay),
+		EpaySitename:     get("epay_sitename", ""),
+		HupijiaoGateway:  get("hupijiao_gateway", "https://api.xunhupay.com/payment/do.html"),
+		HupijiaoAppid:    get("hupijiao_appid", ""),
+		HupijiaoSecret:   get("hupijiao_secret", ""),
 		SensitiveEnabled: get("sensitive_words_enabled", "1") == "1",
 		SensitiveAction:  get("sensitive_words_action", "mask"),
 

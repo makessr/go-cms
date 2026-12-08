@@ -1309,3 +1309,8 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
 .badge-done { background: var(--success-soft); color: var(--success); }
 .badge-canceled { background: #f1f5f9; color: var(--muted); }
 .badge-physical, .badge-virtual, .badge-muted { background: var(--surface-2, #f1f5f9); color: var(--muted); }
+
+/* 设置页里的分组小标题（商城 / 在线支付等） */
+.card-subtitle { font-size: 13px; font-weight: 650; margin: 20px 0 10px; color: var(--muted-2); letter-spacing: .02em; }
+.card-subtitle:first-of-type { margin-top: 6px; }
+.order-facts dd.mono { font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 12.5px; word-break: break-all; }

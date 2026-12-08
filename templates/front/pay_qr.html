@@ -1,0 +1,45 @@
+{{define "content"}}
+{{$o := .order}}
+<section class="pay-qr">
+  <header class="page-head">
+    <p class="eyebrow">{{T $.lang `扫码支付`}} · {{.provider}}</p>
+    <h1>{{$o.Title}}</h1>
+    <p class="page-sub">{{T $.lang `订单`}} {{$o.OrderNo}} · {{T $.lang `合计`}} {{money $o.Total}}</p>
+  </header>
+
+  <div class="pay-qr-box">
+    <img class="pay-qr-img" src="{{.qrcode}}" alt="{{T $.lang `支付二维码`}}" loading="lazy">
+    <p class="pay-qr-hint">{{T $.lang `用手机扫码完成支付，到账后本页会自动更新。`}}</p>
+    <p class="pay-qr-status" id="payStatusState" data-order="{{$o.OrderNo}}" data-endpoint="/pay/order/{{$o.OrderNo}}/status">
+      {{T $.lang `等待支付…`}}
+    </p>
+  </div>
+
+  <div class="order-actions">
+    <a class="btn" href="{{$o.URL}}">{{T $.lang `订单详情`}}</a>
+    <a class="btn" href="/orders">{{T $.lang `我的订单`}}</a>
+  </div>
+</section>
+
+<script>
+(function () {
+  var el = document.getElementById('payStatusState');
+  if (!el || !window.fetch) { return; }
+  var endpoint = el.getAttribute('data-endpoint');
+  var ticks = 0;
+  var timer = setInterval(function () {
+    ticks++;
+    if (ticks > 150) { clearInterval(timer); return; }
+    fetch(endpoint, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (!data || !data.paid) { return; }
+        clearInterval(timer);
+        el.textContent = {{T $.lang `支付成功，正在跳转…`}};
+        window.location.href = {{$o.URL}};
+      })
+      .catch(function () {});
+  }, 4000);
+})();
+</script>
+{{end}}

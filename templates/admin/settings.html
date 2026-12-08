@@ -253,6 +253,80 @@
     </div>
     <p class="hint">商品与订单在「商城 → 商品 / 订单」管理，付款由站长线下确认。</p>
   </section>
+  <section class="card" id="payment">
+    <h2 class="card-title">在线支付</h2>
+    <div class="switch-row">
+      <div>
+        <strong>启用在线支付</strong>
+        <p class="muted">开启后，待处理订单里会出现「去支付」按钮；关闭则回到站长线下收款。</p>
+      </div>
+      <input type="hidden" name="pay_enabled" value="0">
+      <label class="switch">
+        <input type="checkbox" name="pay_enabled" value="1" {{if eq (index .settings "pay_enabled") "1"}}checked{{end}}>
+        <span class="switch-track"></span>
+      </label>
+    </div>
+    <label class="field">
+      <span class="field-label">支付网关</span>
+      <select name="pay_provider">
+        <option value="epay" {{if ne (index .settings "pay_provider") "hupijiao"}}selected{{end}}>易支付（彩虹易支付通用协议）</option>
+        <option value="hupijiao" {{if eq (index .settings "pay_provider") "hupijiao"}}selected{{end}}>虎皮椒</option>
+      </select>
+      <span class="field-hint">同一时间只走一个网关；切换后新发起的支付走新网关，已下单的仍按各自网关回调。</span>
+    </label>
+
+    <h3 class="card-subtitle">易支付（submit.php 页面跳转）</h3>
+    <div class="field-grid">
+      <label class="field">
+        <span class="field-label">接口地址</span>
+        <input type="text" name="epay_gateway" value="{{index .settings "epay_gateway"}}" placeholder="https://pay.example.com/">
+        <span class="field-hint">填商户后台给的接口地址，程序会自动补 <code>submit.php</code>。</span>
+      </label>
+      <label class="field">
+        <span class="field-label">商户 ID（pid）</span>
+        <input type="text" name="epay_pid" value="{{index .settings "epay_pid"}}" placeholder="10001">
+      </label>
+      <label class="field">
+        <span class="field-label">商户密钥</span>
+        <input type="password" name="epay_key" value="" autocomplete="new-password" placeholder="{{if index .settings "epay_key"}}已保存，留空不修改{{else}}商户密钥{{end}}">
+        <span class="field-hint">用于 MD5 签名，不会回显。</span>
+      </label>
+      <label class="field">
+        <span class="field-label">默认渠道</span>
+        <select name="epay_type">
+          <option value="alipay" {{if ne (index .settings "epay_type") "wxpay"}}selected{{end}}>支付宝</option>
+          <option value="wxpay" {{if eq (index .settings "epay_type") "wxpay"}}selected{{end}}>微信支付</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="field-label">网站名称（sitename，可选）</span>
+        <input type="text" name="epay_sitename" value="{{index .settings "epay_sitename"}}" placeholder="留空用站点标题">
+      </label>
+    </div>
+
+    <h3 class="card-subtitle">虎皮椒</h3>
+    <div class="field-grid">
+      <label class="field">
+        <span class="field-label">接口地址</span>
+        <input type="text" name="hupijiao_gateway" value="{{if index .settings "hupijiao_gateway"}}{{index .settings "hupijiao_gateway"}}{{else}}https://api.xunhupay.com/payment/do.html{{end}}">
+        <span class="field-hint">以虎皮椒后台「我的支付渠道」显示的网关为准，备用平台可用 <code>https://api.dpweixin.com/payment/do.html</code>。</span>
+      </label>
+      <label class="field">
+        <span class="field-label">APPID</span>
+        <input type="text" name="hupijiao_appid" value="{{index .settings "hupijiao_appid"}}">
+      </label>
+      <label class="field">
+        <span class="field-label">APPSECRET</span>
+        <input type="password" name="hupijiao_secret" value="" autocomplete="new-password" placeholder="{{if index .settings "hupijiao_secret"}}已保存，留空不修改{{else}}APPSECRET{{end}}">
+        <span class="field-hint">用于 MD5 签名，不会回显。</span>
+      </label>
+    </div>
+    <p class="hint">
+      异步通知地址：易支付 <code id="epayNotify">/pay/notify/epay</code>、虎皮椒 <code>/pay/notify/hupijiao</code>，
+      前面拼上站点地址即可（当前站点地址：<code>{{if index .settings "site_url"}}{{index .settings "site_url"}}{{else}}未填写{{end}}</code>）。
+      站点地址必须能从公网访问，否则收不到支付结果。
+    </p>
+  </section>
   <section class="card" id="appearance">
     <h2 class="card-title">侧栏与导航</h2>
     <p class="hint">左侧导航项本身在 <a href="/admin/menus">菜单</a> 页面管理，这里控制搜索框、分类列表和右侧小部件是否显示。</p>

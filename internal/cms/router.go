@@ -82,12 +82,19 @@ func (a *App) buildRouter() *gin.Engine {
 	r.GET("/unsubscribe", a.unsubscribePage)
 	r.POST("/unsubscribe", a.unsubscribeSubmit)
 
-	// 商城：商品浏览 + 下单，付款走线下，订单在后台处理。
+	// 商城：商品浏览 + 下单，可选在线支付（易支付 / 虎皮椒），订单在后台处理。
 	r.GET("/shop", a.shopList)
 	r.GET("/shop/:slug", a.shopProduct)
 	r.POST("/shop/:slug/order", a.shopOrderCreate)
 	r.GET("/orders", a.myOrders)
 	r.GET("/orders/:no", a.orderDetail)
+
+	// 在线支付：发起支付、异步通知、同步回跳与二维码轮询。
+	r.GET("/pay/order/:no", a.payStart)
+	r.GET("/pay/order/:no/status", a.payStatus)
+	r.GET("/pay/notify/:provider", a.payNotify)
+	r.POST("/pay/notify/:provider", a.payNotify)
+	r.GET("/pay/return/:provider", a.payReturn)
 
 	// GEO / SEO
 	r.GET("/llms.txt", a.llmsTXT)

@@ -90,6 +90,13 @@ type Order struct {
 	Note      string  `gorm:"type:text"`
 	Status    string  `gorm:"size:20;index;default:pending"`
 	AdminNote string  `gorm:"type:text"`
+
+	// 在线支付相关：下单时选中的网关、网关交易号、支付渠道与到账时间。
+	Provider   string `gorm:"size:20"`
+	PayChannel string `gorm:"size:20"`
+	TradeNo    string `gorm:"size:128"`
+	PaidAt     *time.Time
+
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -248,11 +255,13 @@ func (a *App) shopProduct(c *gin.Context) {
 	}
 
 	data := gin.H{
-		"title":   p.Title,
-		"active":  "shop",
-		"product": p,
-		"seo":     a.seoProduct(c, p),
-		"jsonLD":  productJSONLD(p, site),
+		"title":    p.Title,
+		"active":   "shop",
+		"product":  p,
+		"seo":      a.seoProduct(c, p),
+		"jsonLD":   productJSONLD(p, site),
+		"payReady": a.payConfig().ready(),
+		"payName":  payProviderName(a.payConfig().provider()),
 	}
 	if u := a.CurrentUser(c); u != nil {
 		// 上次下单填过的联系方式直接回填，省得重复输入。
@@ -372,6 +381,12 @@ func (a *App) shopOrderCreate(c *gin.Context) {
 		return
 	}
 
+	cfg := a.payConfig()
+	if cfg.ready() {
+		a.SetFlash(c, "success", "下单成功，订单号 "+order.OrderNo+"，请完成支付。")
+		c.Redirect(http.StatusFound, "/pay/order/"+order.OrderNo)
+		return
+	}
 	a.SetFlash(c, "success", "下单成功，订单号 "+order.OrderNo+"，站长会尽快联系你确认付款。")
 	c.Redirect(http.StatusFound, order.URL())
 }
@@ -421,12 +436,16 @@ func (a *App) orderDetail(c *gin.Context) {
 		return
 	}
 
+	cfg := a.payConfig()
 	a.publicRender(c, http.StatusOK, "front/order", gin.H{
-		"title":    "订单 " + o.OrderNo,
-		"active":   "shop",
-		"order":    o,
-		"isStaff":  a.can(u, RoleAuthor),
-		"timeline": orderTimeline(o),
+		"title":      "订单 " + o.OrderNo,
+		"active":     "shop",
+		"order":      o,
+		"isStaff":    a.can(u, RoleAuthor),
+		"timeline":   orderTimeline(o),
+		"canPay":     o.Status == OrderPending && o.UserID == u.ID && cfg.ready(),
+		"payEnabled": cfg.Enabled,
+		"payName":    payProviderName(o.Provider),
 	})
 }
 

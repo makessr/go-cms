@@ -255,6 +255,8 @@ func (a *App) templateFuncs() template.FuncMap {
 		"money":       formatMoney,
 		"moneyInput":  formatMoneyInput,
 		"orderStatus": orderStatusName,
+		// 支付网关中文名，后台订单详情与前台订单页共用。
+		"payProviderName": payProviderName,
 		"productKind": func(k string) string {
 			if k == ProductVirtual {
 				return "虚拟商品"
@@ -496,8 +498,13 @@ func requestSecure(c *gin.Context) bool {
 }
 
 // csrfMiddleware 采用 double-submit cookie：Cookie 与表单值必须一致。
+// 支付网关的异步通知来自外部服务器，没有本站 Cookie，靠签名校验，跳过 CSRF。
 func (a *App) csrfMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		if strings.HasPrefix(c.Request.URL.Path, "/pay/notify/") {
+			c.Next()
+			return
+		}
 		token, err := c.Cookie(csrfCookie)
 		if err != nil || len(token) < 32 {
 			token = randomHex(16)

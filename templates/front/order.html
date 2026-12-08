@@ -4,7 +4,7 @@
   <header class="page-head">
     <p class="eyebrow">{{T $.lang `订单`}} {{.order.OrderNo}}</p>
     <h1>{{.order.Title}}</h1>
-    <p class="page-sub">{{datetime .order.CreatedAt}} · {{orderStatus .order.Status}}</p>
+    <p class="page-sub">{{datetime .order.CreatedAt}} · {{orderStatus .order.Status}}{{if $o.PaidAt}} · {{T $.lang `到账`}} {{datetime $o.PaidAt}}{{end}}</p>
   </header>
 
   <ol class="steps">
@@ -36,11 +36,13 @@
         {{if .order.Address}}<dt>{{T $.lang `收货地址`}}</dt><dd>{{.order.Address}}</dd>{{end}}
         {{if .order.Note}}<dt>{{T $.lang `备注`}}</dt><dd>{{.order.Note}}</dd>{{end}}
         {{if .order.AdminNote}}<dt>{{T $.lang `站长留言`}}</dt><dd>{{.order.AdminNote}}</dd>{{end}}
+        {{if $o.Provider}}<dt>{{T $.lang `支付方式`}}</dt><dd>{{.payName}}{{if $o.TradeNo}} · {{$o.TradeNo}}{{end}}</dd>{{end}}
       </dl>
     </section>
   </div>
 
   <div class="order-actions">
+    {{if .canPay}}<a class="btn is-primary" href="/pay/order/{{$o.OrderNo}}">{{T $.lang `去支付`}} {{money $o.Total}}</a>{{end}}
     <a class="btn" href="/shop">{{T $.lang `继续逛`}}</a>
     <a class="btn" href="/orders">{{T $.lang `我的订单`}}</a>
     {{if .isStaff}}<a class="btn is-primary" href="/admin/orders">{{T $.lang `后台处理订单`}}</a>{{end}}

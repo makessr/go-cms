@@ -61,7 +61,7 @@
         <span>{{T $.lang `备注`}}</span>
         <textarea name="note" rows="3" maxlength="500" placeholder="{{T $.lang `选填，例如尺码、颜色、期望发货时间`}}">{{.note}}</textarea>
       </label>
-      <p class="buy-hint">{{T $.lang `提交后生成订单，付款方式由站长线下确认（微信 / 支付宝 / 转账），确认付款后安排发货。`}}</p>
+      <p class="buy-hint">{{if .payReady}}{{T $.lang `提交后跳转支付，付款成功后订单自动变为已付款。`}}{{else}}{{T $.lang `提交后生成订单，付款方式由站长线下确认（微信 / 支付宝 / 转账），确认付款后安排发货。`}}{{end}}</p>
       <button class="btn is-primary btn-block" type="submit">{{T $.lang `提交订单`}}</button>
     </form>
     {{end}}

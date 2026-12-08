@@ -391,6 +391,34 @@ func (a *App) settingsKVFromForm(c *gin.Context) map[string]string {
 		shopPerPage = 12
 	}
 	kv["shop_per_page"] = strconv.Itoa(shopPerPage)
+
+	// 在线支付：易支付（通用）与虎皮椒共用一个开关，同一时间只走一个网关。
+	kv["pay_enabled"] = formFlag(c, "pay_enabled")
+	provider := strings.TrimSpace(c.PostForm("pay_provider"))
+	if provider != PayProviderEpay && provider != PayProviderHupijiao {
+		provider = PayProviderEpay
+	}
+	kv["pay_provider"] = provider
+	kv["epay_gateway"] = strings.TrimSpace(c.PostForm("epay_gateway"))
+	kv["epay_pid"] = strings.TrimSpace(c.PostForm("epay_pid"))
+	kv["epay_sitename"] = truncateRunes(strings.TrimSpace(c.PostForm("epay_sitename")), 60)
+	epayType := strings.TrimSpace(c.PostForm("epay_type"))
+	if epayType != PayChannelAlipay && epayType != PayChannelWxpay {
+		epayType = PayChannelAlipay
+	}
+	kv["epay_type"] = epayType
+	gateway := strings.TrimSpace(c.PostForm("hupijiao_gateway"))
+	if gateway == "" {
+		gateway = hupijiaoDefaultGateway
+	}
+	kv["hupijiao_gateway"] = gateway
+	kv["hupijiao_appid"] = strings.TrimSpace(c.PostForm("hupijiao_appid"))
+	if secret, ok := c.GetPostForm("epay_key"); ok && strings.TrimSpace(secret) != "" && secret != "********" {
+		kv["epay_key"] = strings.TrimSpace(secret)
+	}
+	if secret, ok := c.GetPostForm("hupijiao_secret"); ok && strings.TrimSpace(secret) != "" && secret != "********" {
+		kv["hupijiao_secret"] = strings.TrimSpace(secret)
+	}
 	action := strings.TrimSpace(c.PostForm("sensitive_words_action"))
 	if action != "mask" && action != "block" {
 		action = "mask"

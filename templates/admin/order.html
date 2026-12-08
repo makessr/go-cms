@@ -29,6 +29,9 @@
       <dt>联系方式</dt><dd>{{.order.Phone}}</dd>
       {{if .order.Address}}<dt>收货地址</dt><dd>{{.order.Address}}</dd>{{end}}
       {{if .order.Note}}<dt>买家备注</dt><dd>{{.order.Note}}</dd>{{end}}
+      {{if .order.Provider}}<dt>支付网关</dt><dd>{{payProviderName .order.Provider}}{{if .order.PayChannel}} · {{.order.PayChannel}}{{end}}</dd>{{end}}
+      {{if .order.TradeNo}}<dt>交易号</dt><dd class="mono">{{.order.TradeNo}}</dd>{{end}}
+      {{if .order.PaidAt}}<dt>到账时间</dt><dd>{{datetime .order.PaidAt}}</dd>{{end}}
     </dl>
   </section>
 </div>

@@ -2025,3 +2025,21 @@ html[data-theme="dark"] .prose pre { background: #0b1017; }
   .step { flex: none; }
   .order-facts { grid-template-columns: 76px minmax(0, 1fr); }
 }
+
+/* 支付二维码页 */
+.pay-qr { max-width: 640px; }
+.pay-qr-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 26px 24px 22px;
+  margin: 18px 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+}
+.pay-qr-img { width: 240px; height: 240px; border-radius: 12px; background: #fff; }
+.pay-qr-hint { font-size: 13px; color: var(--muted); text-align: center; margin: 0; }
+.pay-qr-status { font-size: 14px; font-weight: 600; color: var(--primary); margin: 0; }
+.order-facts dd.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
