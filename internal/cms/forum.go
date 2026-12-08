@@ -276,7 +276,7 @@ func (a *App) authorRanks(limit int) []AuthorRank {
 		C        int64
 	}
 	a.db.Model(&Question{}).Select("author_id, count(*) as c").
-		Where("status <> ?", StatusHidden).Group("author_id").Scan(&qRows)
+		Where("status IN ?", []string{StatusOpen, StatusClosed}).Group("author_id").Scan(&qRows)
 	a.db.Model(&Answer{}).Select("author_id, count(*) as c").
 		Where("status = ?", StatusApproved).Group("author_id").Scan(&aRows)
 	a.db.Model(&Answer{}).Select("author_id, count(*) as c").
@@ -357,7 +357,7 @@ func (a *App) communityStats() gin.H {
 		Members   int64
 		Today     int64
 	}
-	a.db.Model(&Question{}).Where("status <> ?", StatusHidden).Count(&stats.Questions)
+	a.db.Model(&Question{}).Where("status IN ?", []string{StatusOpen, StatusClosed}).Count(&stats.Questions)
 	a.db.Model(&Answer{}).Where("status = ?", StatusApproved).Count(&stats.Answers)
 	a.db.Model(&Question{}).Where("status = ? AND answer_count > 0", StatusOpen).Count(&stats.Solved)
 	a.db.Model(&User{}).Count(&stats.Members)

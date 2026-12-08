@@ -329,6 +329,17 @@
     </div>
     <div class="switch-row">
       <div>
+        <strong>内容需要审核</strong>
+        <p class="muted">开启后新的提问、回答、评论先进入待审，管理员通过后才公开显示。</p>
+      </div>
+      <input type="hidden" name="community_review" value="0">
+      <label class="switch">
+        <input type="checkbox" name="community_review" value="1" {{if eq (index .settings "community_review") "1"}}checked{{end}}>
+        <span class="switch-track"></span>
+      </label>
+    </div>
+    <div class="switch-row">
+      <div>
         <strong>启用敏感词过滤</strong>
         <p class="muted">在提问、回答、评论提交时检查词库，命中后按策略处理。</p>
       </div>

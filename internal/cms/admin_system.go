@@ -373,6 +373,7 @@ func (a *App) settingsKVFromForm(c *gin.Context) map[string]string {
 		"sidebar_replies_enabled":   formFlag(c, "sidebar_replies_enabled"),
 		"sidebar_subscribe_enabled": formFlag(c, "sidebar_subscribe_enabled"),
 		"community_enabled":         formFlag(c, "community_enabled"),
+		"community_review":          formFlag(c, "community_review"),
 		"shop_enabled":              formFlag(c, "shop_enabled"),
 		"sensitive_words_enabled":   formFlag(c, "sensitive_words_enabled"),
 	}

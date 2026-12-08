@@ -12,13 +12,20 @@ const (
 	RoleMember = "member"
 
 	// 问题状态。
-	StatusOpen   = "open"
-	StatusClosed = "closed"
-	StatusHidden = "hidden"
+	StatusOpen     = "open"
+	StatusClosed   = "closed"
+	StatusHidden   = "hidden"
+	StatusRejected = "rejected"
 
 	// 评论目标类型。
 	TargetQuestion = "question"
 	TargetAnswer   = "answer"
+	TargetComment  = "comment"
+
+	// 申诉状态。
+	AppealPending = "pending"
+	AppealUpheld  = "upheld"
+	AppealRevoked = "revoked"
 )
 
 // Question 社区问题。
@@ -211,4 +218,29 @@ type MessageBlock struct {
 	UserID    uint `gorm:"uniqueIndex:idx_message_block_pair"`
 	BlockedID uint `gorm:"uniqueIndex:idx_message_block_pair"`
 	CreatedAt time.Time
+}
+
+// ModerationAppeal 作者对被拒绝内容的一次申诉；同一内容只允许一条。
+type ModerationAppeal struct {
+	ID         uint       `gorm:"primaryKey" json:"id"`
+	TargetType string     `gorm:"size:20;not null;uniqueIndex:idx_moderation_appeal_target" json:"target_type"`
+	TargetID   uint       `gorm:"not null;uniqueIndex:idx_moderation_appeal_target" json:"target_id"`
+	AuthorID   uint       `gorm:"index;not null" json:"author_id"`
+	Author     User       `gorm:"foreignKey:AuthorID" json:"author"`
+	Reason     string     `gorm:"size:500" json:"reason"`
+	Status     string     `gorm:"size:20;index;default:pending" json:"status"`
+	CreatedAt  time.Time  `gorm:"index" json:"created_at"`
+	ReviewedBy uint       `json:"reviewed_by"`
+	ReviewedAt *time.Time `json:"reviewed_at"`
+}
+
+// ModerationLog 记录一次审核动作，作为“谁、何时、做了什么”的审计信息。
+type ModerationLog struct {
+	ID         uint      `gorm:"primaryKey" json:"id"`
+	TargetType string    `gorm:"size:20;index" json:"target_type"`
+	TargetID   uint      `gorm:"index" json:"target_id"`
+	Action     string    `gorm:"size:20;index" json:"action"`
+	ActorID    uint      `gorm:"index" json:"actor_id"`
+	Reason     string    `gorm:"size:500" json:"reason"`
+	CreatedAt  time.Time `gorm:"index" json:"created_at"`
 }

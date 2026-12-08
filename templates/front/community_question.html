@@ -4,7 +4,7 @@
 <article class="q-detail">
   <header class="q-detail-head">
     <div class="q-detail-badges">
-      {{if eq .question.Status "closed"}}<span class="badge badge-muted">{{T $.lang `已关闭`}}</span>{{else if eq .question.Status "hidden"}}<span class="badge badge-muted">{{T $.lang `已隐藏`}}</span>{{else}}<span class="badge">{{T $.lang `讨论中`}}</span>{{end}}
+      {{if eq .question.Status "closed"}}<span class="badge badge-muted">{{T $.lang `已关闭`}}</span>{{else if eq .question.Status "hidden"}}<span class="badge badge-muted">{{T $.lang `已隐藏`}}</span>{{else if eq .question.Status "pending"}}<span class="badge badge-muted">{{T $.lang `审核中`}}</span>{{else if eq .question.Status "rejected"}}<span class="badge badge-muted">{{T $.lang `未通过审核`}}</span>{{else}}<span class="badge">{{T $.lang `讨论中`}}</span>{{end}}
       {{if .acceptedID}}<span class="badge badge-ok">{{T $.lang `已解决`}}</span>{{end}}
     </div>
     <h1 class="q-detail-title">{{.question.Title}}</h1>
@@ -21,6 +21,27 @@
   </header>
 
   <div class="prose q-detail-body">{{md .question.Content}}</div>
+
+  {{if eq .question.Status "pending"}}
+  <section class="mod-note">
+    <p>{{T $.lang `这条问题正在审核中，通过后才会公开显示。`}}</p>
+  </section>
+  {{else if eq .question.Status "rejected"}}
+  <section class="mod-note">
+    <p>{{T $.lang `这条问题未通过审核，公开页面不会显示。`}}{{if .rejectReason}}{{T $.lang `拒绝原因`}}：{{.rejectReason}}{{end}}</p>
+    {{if .canAppeal}}
+    <form class="comment-form" method="post" action="/community/appeal">
+      {{.csrf}}
+      <input type="hidden" name="target_type" value="question">
+      <input type="hidden" name="target_id" value="{{.question.ID}}">
+      <input class="input" type="text" name="reason" required minlength="10" maxlength="500" placeholder="{{T $.lang `说明为什么应该恢复这条内容…`}}" aria-label="{{T $.lang `申诉说明`}}">
+      <button class="btn is-ghost is-sm" type="submit">{{T $.lang `提交申诉`}}</button>
+    </form>
+    {{else if .questionAppeal}}
+    <p class="section-note">{{T $.lang `申诉状态`}}：{{.questionAppeal.StatusLabel}}。{{T $.lang `申诉说明`}}：{{.questionAppeal.Reason}}</p>
+    {{end}}
+  </section>
+  {{end}}
 
   <div class="q-detail-actions">
     <a class="btn is-ghost" href="#answers">{{T $.lang `查看回答`}}</a>
@@ -83,6 +104,7 @@
   {{else}}
   <p class="section-note">{{T $.lang `还没有补充讨论。`}}</p>
   {{end}}
+  {{if .canInteract}}
   {{if .user}}
   <form class="comment-form" method="post" action="/community/comment">
     {{.csrf}}
@@ -94,6 +116,7 @@
   </form>
   {{else}}
   <p class="section-note"><a href="/login?next={{.path}}">{{T $.lang `登录`}}</a> {{T $.lang `后可以参与讨论。`}}</p>
+  {{end}}
   {{end}}
 </section>
 
@@ -183,6 +206,7 @@
   {{end}}
 </section>
 
+{{if .canInteract}}
 {{if .user}}
 <section class="compose" id="answer-form">
   <h2 class="section-title">{{T $.lang `写下你的回答`}}</h2>
@@ -203,6 +227,7 @@
     <a class="btn is-ghost" href="/register">{{T $.lang `注册账号`}}</a>
   </div>
 </section>
+{{end}}
 {{end}}
 
 {{if and .canModerate}}
