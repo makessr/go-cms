@@ -84,6 +84,10 @@
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 3.5h14v17l-2.4-1.6-2.3 1.6-2.3-1.6L9.7 20.5 7.4 18.9 5 20.5v-17z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8.6 8h6.8M8.6 11.8h6.8M8.6 15.6h4.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
         <span>{{.t.navOrders}}</span>
       </a>
+      <a class="nav-item {{if eq .active "shop-coupons"}}active{{end}}" href="/admin/coupons">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3.5 8.5A2 2 0 0 0 5.5 6h13a2 2 0 0 0 2 2.5v2a2 2 0 0 0 0 4v2A2 2 0 0 0 18.5 19h-13a2 2 0 0 0-2-2.5v-2a2 2 0 0 0 0-4v-2z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M9 10.5h6M9 14h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <span>{{.t.navCoupons}}</span>
+      </a>
 
       <p class="nav-group">{{.t.groupAppearance}}</p>
       <a class="nav-item {{if eq .active "themes"}}active{{end}}" href="/admin/themes">

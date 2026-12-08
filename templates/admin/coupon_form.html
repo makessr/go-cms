@@ -1,0 +1,77 @@
+{{define "content"}}
+<div class="page-head">
+  <div>
+    <h1>{{if .isNew}}新建优惠券{{else}}编辑优惠券{{end}}</h1>
+    <p class="muted">优惠按「分」计算；百分比券向下取整，优惠金额不超过商品金额。</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn" href="/admin/coupons">返回列表</a>
+  </div>
+</div>
+
+{{if .error}}<div class="alert alert-error">{{.error}}</div>{{end}}
+
+<form method="post" action="/admin/coupons/save" class="form form-narrow">
+  {{.csrf}}
+  <input type="hidden" name="id" value="{{.coupon.ID}}">
+
+  <section class="card">
+    <label class="field">
+      <span>优惠码</span>
+      <input type="text" name="code" value="{{.coupon.Code}}" maxlength="64" required autofocus placeholder="例如：WELCOME10">
+      <small class="hint">2–64 个字符，不区分大小写，保存后统一转为大写。</small>
+    </label>
+
+    <div class="field-row">
+      <label class="field">
+        <span>类型</span>
+        <select name="kind">
+          <option value="amount" {{if eq .coupon.Kind "amount"}}selected{{end}}>固定金额（元）</option>
+          <option value="percent" {{if eq .coupon.Kind "percent"}}selected{{end}}>百分比减免</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>面值</span>
+        <input type="text" name="value" value="{{.value}}" required placeholder="金额券填 5，百分比券填 10">
+        <small class="hint">金额券填元；百分比券填 1–100，10 表示减免商品金额的 10%。</small>
+      </label>
+    </div>
+
+    <div class="field-row">
+      <label class="field">
+        <span>最低商品金额（元）</span>
+        <input type="text" name="min_total" value="{{if .coupon.MinTotal}}{{moneyInput .coupon.MinTotal}}{{else}}0{{end}}" placeholder="0">
+        <small class="hint">商品金额（单价 × 数量）达到此值才能使用；0 表示不限。</small>
+      </label>
+      <label class="field">
+        <span>使用次数上限</span>
+        <input type="number" name="max_uses" min="0" value="{{.coupon.MaxUses}}" placeholder="0">
+        <small class="hint">0 表示不限次数；{{if not .isNew}}已使用 {{.coupon.Used}} 次。{{end}}</small>
+      </label>
+    </div>
+
+    <div class="field-row">
+      <label class="field">
+        <span>开始时间（可选）</span>
+        <input type="datetime-local" name="starts_at" value="{{.starts}}">
+      </label>
+      <label class="field">
+        <span>结束时间（可选）</span>
+        <input type="datetime-local" name="expires_at" value="{{.expires}}">
+        <small class="hint">留空表示不限制；到期后自动不可用。</small>
+      </label>
+    </div>
+
+    <div class="switch-row">
+      <div class="switch-text"><strong>启用</strong><p class="muted">停用后下单时会被拒绝。</p></div>
+      <input type="hidden" name="enabled" value="0">
+      <label class="switch"><input type="checkbox" name="enabled" value="1" {{if .coupon.Enabled}}checked{{end}}><span class="switch-track"></span></label>
+    </div>
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">保存优惠券</button>
+      <a class="btn btn-ghost" href="/admin/coupons">取消</a>
+    </div>
+  </section>
+</form>
+{{end}}

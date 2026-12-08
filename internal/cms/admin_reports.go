@@ -31,7 +31,8 @@ func (a *App) adminOrdersExport(c *gin.Context) {
 	_, _ = c.Writer.Write([]byte{0xEF, 0xBB, 0xBF})
 	w := csv.NewWriter(c.Writer)
 	_ = w.Write([]string{
-		"订单号", "下单时间", "支付时间", "状态", "商品", "单价(元)", "数量", "金额(元)",
+		"订单号", "下单时间", "支付时间", "状态", "商品", "单价(元)", "数量",
+		"商品金额(元)", "运费(元)", "优惠(元)", "实付(元)", "优惠码",
 		"支付方式", "交易号", "买家", "邮箱", "联系电话", "收货人", "收货地址", "备注", "管理员备注",
 		"退款时间", "退款金额(元)", "退款原因",
 	})
@@ -55,7 +56,11 @@ func (a *App) adminOrdersExport(c *gin.Context) {
 			csvCell(o.Title),
 			money(o.UnitPrice),
 			strconv.Itoa(o.Quantity),
+			money(o.GoodsAmount()),
+			money(o.ShippingFee),
+			money(o.Discount),
 			money(o.Total),
+			csvCell(o.CouponCode),
 			csvCell(payMethodLabel(o)),
 			csvCell(o.TradeNo),
 			csvCell(o.User.Name()),

@@ -392,6 +392,16 @@ func (a *App) settingsKVFromForm(c *gin.Context) map[string]string {
 		shopPerPage = 12
 	}
 	kv["shop_per_page"] = strconv.Itoa(shopPerPage)
+	shippingFee, err := parseMoney(c.PostForm("shop_shipping_fee"))
+	if err != nil || shippingFee < 0 {
+		shippingFee = 0
+	}
+	kv["shop_shipping_fee"] = strconv.FormatInt(shippingFee, 10)
+	freeShipping, err := parseMoney(c.PostForm("shop_free_shipping"))
+	if err != nil || freeShipping < 0 {
+		freeShipping = 0
+	}
+	kv["shop_free_shipping"] = strconv.FormatInt(freeShipping, 10)
 
 	// 在线支付：易支付（通用）与虎皮椒共用一个开关，同一时间只走一个网关。
 	kv["pay_enabled"] = formFlag(c, "pay_enabled")
