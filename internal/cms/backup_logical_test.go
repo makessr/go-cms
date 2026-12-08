@@ -119,7 +119,7 @@ func TestLogicalBackupRoundTrip(t *testing.T) {
 			}
 
 			zipPath := filepath.Join(t.TempDir(), "backup.zip")
-			manifest, err := a.buildBackupZip(zipPath)
+			manifest, _, err := a.buildBackupZip(zipPath)
 			if err != nil {
 				t.Fatalf("生成备份失败: %v", err)
 			}

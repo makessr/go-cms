@@ -51,7 +51,7 @@ func TestBackupZipRoundTrip(t *testing.T) {
 	app.db.Create(&Announcement{Title: "备份前", Visible: true, PublishedAt: time.Now()})
 
 	zipPath := filepath.Join(t.TempDir(), "backup.zip")
-	manifest, err := app.buildBackupZip(zipPath)
+	manifest, _, err := app.buildBackupZip(zipPath)
 	if err != nil {
 		t.Fatalf("生成备份失败: %v", err)
 	}
