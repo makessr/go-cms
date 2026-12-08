@@ -96,6 +96,9 @@ func (a *App) buildRouter() *gin.Engine {
 	r.POST("/pay/notify/:provider", a.payNotify)
 	r.GET("/pay/return/:provider", a.payReturn)
 
+	// 运维探针：给 systemd / 容器 / 负载均衡用。
+	r.GET("/healthz", a.healthz)
+
 	// GEO / SEO
 	r.GET("/llms.txt", a.llmsTXT)
 	r.GET("/robots.txt", a.robotsTXT)
