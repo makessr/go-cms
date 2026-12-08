@@ -4,9 +4,13 @@ import (
 	"bytes"
 	"encoding/binary"
 	"image"
+	"image/color"
+	"image/draw"
 	"image/gif"
 	_ "image/jpeg"
 	_ "image/png"
+	"path"
+	"strings"
 
 	"github.com/gen2brain/webp"
 )
@@ -167,4 +171,115 @@ func applyOrientation(src image.Image, o int) image.Image {
 		}
 	}
 	return dst
+}
+
+// thumbWidth 是列表缩略图的宽度上限（像素）。缩略图只在宽度上收窄，
+// 高度按原比例换算，始终不放大。
+const thumbWidth = 480
+
+// thumbnailSuffix 是缩略图文件名后缀：原图 xxxx.webp 对应 xxxx-480.webp。
+const thumbnailSuffix = "-480.webp"
+
+// thumbnailKey 由原图对象键推出缩略图对象键，两者总在同一目录。
+func thumbnailKey(key string) string {
+	return strings.TrimSuffix(key, path.Ext(key)) + thumbnailSuffix
+}
+
+// thumbnailImage 用 box 滤波（每个目标像素取源图对应区域的平均值）把图片
+// 按宽度上限缩小，返回 NRGBA 以保留透明通道。宽度不超过上限时保持原尺寸。
+// 自己实现是因为不允许引入 golang.org/x/image。
+func thumbnailImage(src image.Image, maxWidth int) *image.NRGBA {
+	if src == nil || maxWidth <= 0 {
+		return nil
+	}
+	b := src.Bounds()
+	sw, sh := b.Dx(), b.Dy()
+	if sw <= 0 || sh <= 0 {
+		return nil
+	}
+	dw := maxWidth
+	if sw < dw {
+		dw = sw
+	}
+	dh := (sh*dw + sw/2) / sw
+	if dh < 1 {
+		dh = 1
+	}
+	dst := image.NewNRGBA(image.Rect(0, 0, dw, dh))
+	src = normalizeImage(src)
+	for y := 0; y < dh; y++ {
+		y0 := b.Min.Y + y*sh/dh
+		y1 := b.Min.Y + (y+1)*sh/dh
+		if y1 <= y0 {
+			y1 = y0 + 1
+		}
+		for x := 0; x < dw; x++ {
+			x0 := b.Min.X + x*sw/dw
+			x1 := b.Min.X + (x+1)*sw/dw
+			if x1 <= x0 {
+				x1 = x0 + 1
+			}
+			dst.SetNRGBA(x, y, averageBlock(src, x0, y0, x1, y1))
+		}
+	}
+	return dst
+}
+
+// averageBlock 求源图 [x0,x1)×[y0,y1) 区域的平均颜色。累加时按 alpha 预乘，
+// 否则全透明像素的 RGB（通常是 0）会把半透明边缘拉黑；最后再解预乘。
+func averageBlock(src image.Image, x0, y0, x1, y1 int) color.NRGBA {
+	var sr, sg, sb, sa, n uint64
+	for y := y0; y < y1; y++ {
+		for x := x0; x < x1; x++ {
+			c := color.NRGBAModel.Convert(src.At(x, y)).(color.NRGBA)
+			a := uint64(c.A)
+			sr += uint64(c.R) * a
+			sg += uint64(c.G) * a
+			sb += uint64(c.B) * a
+			sa += a
+			n++
+		}
+	}
+	if n == 0 {
+		return color.NRGBA{}
+	}
+	out := color.NRGBA{A: uint8((sa + n/2) / n)}
+	if sa > 0 {
+		out.R = uint8((sr + sa/2) / sa)
+		out.G = uint8((sg + sa/2) / sa)
+		out.B = uint8((sb + sa/2) / sa)
+	}
+	return out
+}
+
+// normalizeImage 把不常见的图像类型（调色板、16 位、CMYK 等）转成 NRGBA，
+// 常见类型直接返回，避免给大照片再复制一整份像素内存。
+func normalizeImage(src image.Image) image.Image {
+	switch src.(type) {
+	case *image.NRGBA, *image.RGBA, *image.YCbCr, *image.Gray:
+		return src
+	}
+	b := src.Bounds()
+	dst := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+	draw.Draw(dst, dst.Bounds(), src, b.Min, draw.Src)
+	return dst
+}
+
+// encodeThumbnail 解码 data 并生成宽 maxWidth 的 WebP 缩略图，返回字节与尺寸。
+// 解码或编码失败返回 ok=false，由调用方决定跳过缩略图、继续保存原图。
+func encodeThumbnail(data []byte, maxWidth int) (out []byte, width, height int, ok bool) {
+	img, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, 0, 0, false
+	}
+	thumb := thumbnailImage(img, maxWidth)
+	if thumb == nil {
+		return nil, 0, 0, false
+	}
+	var buf bytes.Buffer
+	if err := webp.Encode(&buf, thumb, webp.Options{Quality: webpQuality}); err != nil {
+		return nil, 0, 0, false
+	}
+	b := thumb.Bounds()
+	return buf.Bytes(), b.Dx(), b.Dy(), true
 }

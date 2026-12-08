@@ -12,6 +12,7 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 	"io"
+	"log"
 	"mime/multipart"
 	"net/http"
 	"net/url"
@@ -394,6 +395,11 @@ func (a *App) saveUpload(fh *multipart.FileHeader, uploaderID uint) (*Media, err
 		return nil, fmt.Errorf("上传到存储失败: %w", err)
 	}
 
+	thumbURL := ""
+	if prepared.storedExt == ".webp" {
+		thumbURL = putThumbnail(store, key, prepared.data)
+	}
+
 	return &Media{
 		FileName:     key,
 		OriginalName: prepared.original,
@@ -402,9 +408,45 @@ func (a *App) saveUpload(fh *multipart.FileHeader, uploaderID uint) (*Media, err
 		Width:        prepared.width,
 		Height:       prepared.height,
 		URL:          fileURL,
+		ThumbURL:     thumbURL,
 		Storage:      store.Name(),
 		UploaderID:   uploaderID,
 	}, nil
+}
+
+// putThumbnail 生成并保存 <原名>-480.webp 缩略图，返回它的地址。
+// 缩略图失败不影响上传，只记日志并返回空串，展示时会回退原图。
+func putThumbnail(store Storage, key string, data []byte) string {
+	thumb, width, height, ok := encodeThumbnail(data, thumbWidth)
+	if !ok {
+		log.Printf("生成缩略图失败（%s），列表将回退原图", key)
+		return ""
+	}
+	thumbKey := thumbnailKey(key)
+	thumbURL, err := store.Put(context.Background(), thumbKey, thumb, "image/webp")
+	if err != nil {
+		log.Printf("保存缩略图 %s（%dx%d）失败: %v", thumbKey, width, height, err)
+		return ""
+	}
+	return thumbURL
+}
+
+// thumbURL 返回列表展示用的图片地址：有缩略图用缩略图，否则回退原图。
+// 缩略图在上传时生成，命名规则是 <原名>-480.webp；老记录没有 ThumbURL，
+// 直接按原图返回，不需要回填数据。
+func (a *App) thumbURL(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || a.db == nil {
+		return raw
+	}
+	var m Media
+	if err := a.db.Where("url = ?", raw).First(&m).Error; err != nil {
+		return raw
+	}
+	if m.ThumbURL != "" {
+		return m.ThumbURL
+	}
+	return raw
 }
 
 // replaceMedia 用新文件替换已有媒体记录：同类型文件复用原对象地址，
@@ -425,14 +467,29 @@ func (a *App) replaceMedia(m *Media, fh *multipart.FileHeader) (bool, error) {
 	if filepath.Ext(key) != prepared.storedExt {
 		key = objectKey(prepared.storedExt)
 	}
+	oldThumbKey := ""
+	if m.ThumbURL != "" {
+		oldThumbKey = thumbnailKey(m.FileName)
+	}
 	fileURL, err := store.Put(context.Background(), key, prepared.data, prepared.mimeType)
 	if err != nil {
 		return false, fmt.Errorf("写入存储失败: %w", err)
+	}
+	thumbURL := ""
+	if prepared.storedExt == ".webp" {
+		thumbURL = putThumbnail(store, key, prepared.data)
+	}
+	if oldThumbKey != "" && (thumbURL == "" || oldThumbKey != thumbnailKey(key)) {
+		// 缩略图没生成成功、或对象地址变了，旧图都不该再留着。
+		if err := store.Delete(context.Background(), oldThumbKey); err != nil {
+			log.Printf("删除旧缩略图 %s 失败: %v", oldThumbKey, err)
+		}
 	}
 
 	changed := fileURL != m.URL || key != m.FileName
 	m.FileName = key
 	m.URL = fileURL
+	m.ThumbURL = thumbURL
 	m.OriginalName = prepared.original
 	m.MimeType = prepared.mimeType
 	m.Size = int64(len(prepared.data))
@@ -471,5 +528,14 @@ func (a *App) deleteMediaFile(m *Media) error {
 	if m.Storage != "" && m.Storage != store.Name() {
 		return fmt.Errorf("该文件存放在 %s，当前存储驱动是 %s，请到原存储中手动删除", m.Storage, store.Name())
 	}
-	return store.Delete(context.Background(), m.FileName)
+	if err := store.Delete(context.Background(), m.FileName); err != nil {
+		return err
+	}
+	if m.ThumbURL != "" {
+		thumbKey := thumbnailKey(m.FileName)
+		if err := store.Delete(context.Background(), thumbKey); err != nil {
+			log.Printf("删除缩略图 %s 失败: %v", thumbKey, err)
+		}
+	}
+	return nil
 }

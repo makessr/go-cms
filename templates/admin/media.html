@@ -37,7 +37,7 @@
     </label>
     <div class="media-thumb">
       {{if .IsImage}}
-      <img src="{{.URL}}" alt="{{.OriginalName}}" loading="lazy">
+      <img src="{{thumbURL .URL}}" alt="{{.OriginalName}}" loading="lazy">
       {{else}}
       <span class="file-badge">{{.MimeType}}</span>
       {{end}}
