@@ -167,6 +167,8 @@ func (a *App) templateFuncs() template.FuncMap {
 			return template.HTML(sanitizeHTML(source))
 		},
 		"T": frontText,
+		// thumbURL 给列表图片用缩略图地址，没有缩略图时回退原图。
+		"thumbURL": a.thumbURL,
 		"content": func(p Post) template.HTML {
 			if p.Format == FormatHTML {
 				return template.HTML(sanitizeHTML(p.Content))

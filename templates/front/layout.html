@@ -203,7 +203,7 @@
 <article class="card">
   <a class="card-thumb" href="{{.URL}}" aria-hidden="true" tabindex="-1">
     {{if .FeaturedImage}}
-    <img src="{{.FeaturedImage}}" alt="" loading="lazy">
+    <img src="{{thumbURL .FeaturedImage}}" alt="" loading="lazy">
     {{else}}
     <span class="thumb-ph">{{initial .Title}}</span>
     {{end}}

@@ -389,6 +389,8 @@ data/                       运行时生成：cms.db、uploads/、config.json
 几个约定：
 
 - 地址里的对象名是 `<年>/<月>/<随机串>.<扩展名>`，原始文件名另存一列，媒体库里仍按原名显示
+- 上传 jpg/png/webp 时会在原图同目录再生成一档缩略图 `<原名>-480.webp`：宽 480px、等比缩放、不放大，用标准库 `image` 做区域平均降采样，不新增依赖；缩略图失败只记日志，不影响上传，列表展示时自动回退原图
+- 缩略图只给 jpg/png/webp 这类静态图生成；动图 GIF 原样保留，PDF 没有缩略图
 - 填了「公开访问域名」就用它拼 URL（CDN），否则按各家的默认规则拼
 - SecretKey 只写不读：页面上永远不回显，留空表示保持原值
 - 切换驱动只影响之后的文件；已上传的文件仍记着自己是哪个驱动，删除时按原驱动处理，跨驱动删除会在页面上提示「请到原存储中手动删除」
@@ -451,6 +453,8 @@ data/                       运行时生成：cms.db、uploads/、config.json
 - `?v=` 的值是 `static/` 下所有文件「路径 + 内容」的 SHA-256 前 10 位（`assetVersion`），改任何一个 CSS/JS 都会变；主题样式单独用内容指纹（`themeVersion`）
 - HTML 只做协商缓存（`ETag` + `Cache-Control: no-cache`），**没有做共享整页缓存**：评论表单里是每个会话独立的 CSRF token，公共缓存会把 token 串给别人，代价远大于收益。需要提速请在前面挂 CDN，并按 `Cookie` 区分缓存键
 - 开发提示：版本号在进程内只算一次（`sync.Once`），改了 `static/` 下的文件要重启进程才会换新的 `?v=`；否则浏览器里 immutable 的旧缓存会一直命中到重启为止
+- 文本响应按需 gzip（`internal/cms/gzip.go`）：只压缩 `text/html`、`application/json`、`text/css`、`application/javascript`、`text/plain`、`application/xml`（含 `text/javascript` / `text/xml` 别名），客户端 `Accept-Encoding` 带 gzip 才生效，并写 `Vary: Accept-Encoding`；`/events`、`/api/stream`、`/uploads/`、`/static/` 以及已有 `Content-Encoding` 的响应一律跳过，SSE 的 `Flush` 原样透传，不会被缓冲
+- 图片、zip 等已压缩内容不会再压一遍；压缩后去掉 `Content-Length`，交给分块传输
 
 ## 验证情况
 

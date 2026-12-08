@@ -11,6 +11,8 @@ import (
 func (a *App) buildRouter() *gin.Engine {
 	r := gin.New()
 	r.Use(gin.Logger(), gin.Recovery())
+	// 文本响应按需 gzip；SSE、上传文件与静态资源由中间件自行跳过。
+	r.Use(gzipMiddleware())
 	// 顺序很重要：先取提示消息，再校验 CSRF，最后加载登录态。
 	r.Use(a.flashMiddleware(), a.csrfMiddleware(), a.sessionMiddleware(), a.cacheBustMiddleware())
 	r.MaxMultipartMemory = 32 << 20
