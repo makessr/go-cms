@@ -128,6 +128,9 @@ func (a *App) communityAskPost(c *gin.Context) {
 		LastActivityAt: now,
 		IP:             normalizeIP(c.ClientIP()),
 	}
+	if site.CommunityReview {
+		q.Status = StatusPending
+	}
 	q.Region = a.geo.region(q.IP)
 	if err := a.db.Create(&q).Error; err != nil {
 		renderErr("发布失败，请稍后重试")
@@ -137,8 +140,12 @@ func (a *App) communityAskPost(c *gin.Context) {
 		a.db.Model(&q).Association("Tags").Replace(tags)
 	}
 	a.recordSensitiveHits(u.ID, "question", q.ID, words)
-	a.notifyMentions(u, content, q.Title, q.URL())
-	a.SetFlash(c, "success", "问题已发布")
+	if site.CommunityReview {
+		a.SetFlash(c, "success", "问题已提交，等待管理员审核")
+	} else {
+		a.notifyMentions(u, content, q.Title, q.URL())
+		a.SetFlash(c, "success", "问题已发布")
+	}
 	c.Redirect(http.StatusFound, q.URL())
 }
 
@@ -156,13 +163,20 @@ func (a *App) communityQuestion(c *gin.Context) {
 	}
 	u := a.CurrentUser(c)
 	staff := a.can(u, RoleAuthor)
+	isAuthor := u != nil && u.ID == q.AuthorID
 	if q.Status == StatusHidden && !staff {
 		a.publicNotFound(c)
 		return
 	}
+	if (q.Status == StatusPending || q.Status == StatusRejected) && !isAuthor && !staff {
+		a.publicNotFound(c)
+		return
+	}
 
-	a.db.Model(&Question{}).Where("id = ?", q.ID).UpdateColumn("views", q.Views+1)
-	q.Views++
+	if q.Status == StatusOpen || q.Status == StatusClosed {
+		a.db.Model(&Question{}).Where("id = ?", q.ID).UpdateColumn("views", q.Views+1)
+		q.Views++
+	}
 
 	var answers []Answer
 	a.db.Preload("Author").
@@ -205,6 +219,13 @@ func (a *App) communityQuestion(c *gin.Context) {
 		currentID = u.ID
 	}
 
+	rejectReason := ""
+	var questionAppeal *ModerationAppeal
+	if q.Status == StatusRejected {
+		rejectReason = a.moderationRejectReason(TargetQuestion, q.ID)
+		questionAppeal = a.moderationAppealFor(TargetQuestion, q.ID)
+	}
+
 	data := gin.H{
 		"title":          q.Title,
 		"active":         "community",
@@ -216,6 +237,10 @@ func (a *App) communityQuestion(c *gin.Context) {
 		"followed":       a.isFollowing(q.ID, currentID),
 		"canAccept":      u != nil && (u.ID == q.AuthorID || staff),
 		"canModerate":    staff,
+		"canInteract":    q.Status == StatusOpen || q.Status == StatusClosed,
+		"rejectReason":   rejectReason,
+		"questionAppeal": questionAppeal,
+		"canAppeal":      isAuthor && q.Status == StatusRejected && questionAppeal == nil,
 		"jsonLD":         a.jsonLDScript(questionJSONLD(q, answers, a.SiteSettings())),
 		"breadcrumbName": "社区",
 	}
@@ -258,11 +283,16 @@ func (a *App) communityAnswerPost(c *gin.Context) {
 		c.Redirect(http.StatusFound, q.URL())
 		return
 	}
+	site := a.SiteSettings()
+	status := StatusApproved
+	if site.CommunityReview {
+		status = StatusPending
+	}
 	ans := Answer{
 		QuestionID: q.ID,
 		AuthorID:   u.ID,
 		Content:    content,
-		Status:     StatusApproved,
+		Status:     status,
 		IP:         normalizeIP(c.ClientIP()),
 	}
 	ans.Region = a.geo.region(ans.IP)
@@ -271,8 +301,13 @@ func (a *App) communityAnswerPost(c *gin.Context) {
 		c.Redirect(http.StatusFound, q.URL())
 		return
 	}
-	a.touchQuestion(q.ID)
 	a.recordSensitiveHits(u.ID, "answer", ans.ID, words)
+	if site.CommunityReview {
+		a.SetFlash(c, "success", "回答已提交，等待管理员审核")
+		c.Redirect(http.StatusFound, q.URL())
+		return
+	}
+	a.touchQuestion(q.ID)
 	a.notify(q.AuthorID, u.ID, "answer", "你的问题「"+q.Title+"」有新的回答", content, questionLink(q, fmt.Sprintf("answer-%d", ans.ID)))
 	for _, uid := range a.followIDs(q.ID) {
 		a.notify(uid, u.ID, "answer", "你关注的问题「"+q.Title+"」有新的回答", content, questionLink(q, fmt.Sprintf("answer-%d", ans.ID)))
@@ -336,12 +371,17 @@ func (a *App) communityCommentPost(c *gin.Context) {
 		targetTitle = truncateRunes(ans.Content, 40)
 	}
 
+	site := a.SiteSettings()
+	status := StatusApproved
+	if site.CommunityReview {
+		status = StatusPending
+	}
 	cm := ForumComment{
 		TargetType: targetType,
 		TargetID:   targetID,
 		AuthorID:   u.ID,
 		Content:    content,
-		Status:     StatusApproved,
+		Status:     status,
 		IP:         normalizeIP(c.ClientIP()),
 	}
 	cm.Region = a.geo.region(cm.IP)
@@ -350,8 +390,17 @@ func (a *App) communityCommentPost(c *gin.Context) {
 		c.Redirect(http.StatusFound, "/community")
 		return
 	}
-	a.touchQuestion(questionID)
 	a.recordSensitiveHits(u.ID, "comment", cm.ID, words)
+	back := c.PostForm("back")
+	if !isLocalPath(back) {
+		back = fmt.Sprintf("/community/q/%d", questionID)
+	}
+	if site.CommunityReview {
+		a.SetFlash(c, "success", "评论已提交，等待管理员审核")
+		c.Redirect(http.StatusFound, back)
+		return
+	}
+	a.touchQuestion(questionID)
 	link := fmt.Sprintf("/community/q/%d", questionID)
 	if targetType == TargetAnswer {
 		link = fmt.Sprintf("/community/q/%d#answer-%d", questionID, targetID)
@@ -359,10 +408,6 @@ func (a *App) communityCommentPost(c *gin.Context) {
 	a.notify(targetAuthorID, u.ID, "comment", "「"+targetTitle+"」有新的评论", content, link)
 	a.notifyMentions(u, content, targetTitle, link)
 	a.SetFlash(c, "success", "评论已发布")
-	back := c.PostForm("back")
-	if !isLocalPath(back) {
-		back = fmt.Sprintf("/community/q/%d", questionID)
-	}
 	c.Redirect(http.StatusFound, back)
 }
 

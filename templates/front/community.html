@@ -9,7 +9,10 @@
         {{else}}{{T $.lang `把问题问清楚，把经验留下来。登录后即可提问、回答和评论。`}}{{end}}
       </p>
     </div>
-    <a class="btn is-primary" href="/community/ask">{{T $.lang `我要提问`}}</a>
+    <div class="form-actions">
+      <a class="btn" href="/community/mine">{{T $.lang `我的内容`}}</a>
+      <a class="btn is-primary" href="/community/ask">{{T $.lang `我要提问`}}</a>
+    </div>
   </div>
 </div>
 

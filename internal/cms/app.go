@@ -157,6 +157,7 @@ func (a *App) migrate() error {
 		&PostRevision{}, &AutosaveDraft{},
 		&Question{}, &Answer{}, &ForumComment{}, &ForumTag{}, &SensitiveWord{}, &QuestionFollow{}, &Notification{}, &Message{}, &Report{},
 		&NotificationPreference{}, &SensitiveHit{}, &MessageBlock{},
+		&ModerationAppeal{}, &ModerationLog{},
 		&Announcement{},
 		&Product{}, &Order{},
 		&MailLog{},
@@ -200,6 +201,7 @@ var defaultSettings = map[string]string{
 	"sidebar_layout_archive":    "announce:1,stats:2,hot:3,replies:4,subscribe:5",
 
 	"community_enabled":       "1",
+	"community_review":        "0",
 	"community_per_page":      "15",
 	"shop_enabled":            "1",
 	"shop_per_page":           "12",
@@ -486,6 +488,7 @@ type SiteSettings struct {
 	SidebarLayouts map[string]string
 
 	CommunityEnabled   bool
+	CommunityReview    bool
 	CommunityPerPage   int
 	ShopEnabled        bool
 	ShopPerPage        int
@@ -572,6 +575,7 @@ func (a *App) SiteSettings() SiteSettings {
 		},
 
 		CommunityEnabled: get("community_enabled", "1") == "1",
+		CommunityReview:  get("community_review", "0") == "1",
 		CommunityPerPage: atoiDefault(get("community_per_page", "15"), 15),
 		ShopEnabled:      get("shop_enabled", "1") == "1",
 		ShopPerPage:      atoiDefault(get("shop_per_page", "12"), 12),

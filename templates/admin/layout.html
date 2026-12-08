@@ -54,6 +54,10 @@
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 12.3c0 3.7-3.6 6.7-8 6.7-1 0-2-.15-2.9-.42L4.5 20l1.1-3.1C4.6 15.8 4 14.1 4 12.3 4 8.6 7.6 5.6 12 5.6s8 3 8 6.7z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M9.5 11h5M9.5 13.6h3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
         <span>{{.t.navQuestions}}</span>
       </a>
+      <a class="nav-item {{if eq .active "forum-moderation"}}active{{end}}" href="/admin/forum/moderation">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3.5l7.5 3v6c0 4.2-3.2 7.3-7.5 8.5-4.3-1.2-7.5-4.3-7.5-8.5v-6l7.5-3z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.8 11.8l2.2 2.2 4.3-4.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>{{.t.navModeration}}</span>
+      </a>
       <a class="nav-item {{if eq .active "forum-tags"}}active{{end}}" href="/admin/forum/tags">
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 4h6.5L20 13.5 13.5 20 4 10.5V4z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="8.2" cy="8.2" r="1.4" fill="currentColor"/></svg>
         <span>{{.t.navForumTags}}</span>

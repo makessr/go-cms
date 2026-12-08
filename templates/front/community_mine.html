@@ -1,0 +1,55 @@
+{{define "content"}}
+<div class="page-head">
+  <p class="eyebrow">{{T $.lang `社区`}}</p>
+  <div class="page-head-row">
+    <div>
+      <h1 class="page-title">{{T $.lang `我的内容`}}</h1>
+      <p class="page-desc">{{T $.lang `这里显示你审核中和未通过审核的提问、回答、评论。被拒绝的内容可以提交一次申诉。`}}</p>
+    </div>
+    <a class="btn" href="/community">{{T $.lang `返回社区`}}</a>
+  </div>
+</div>
+
+{{if .items}}
+<div class="q-list">
+  {{range .items}}
+  <article class="q-card">
+    <div class="q-body">
+      <h2 class="q-title">
+        <span class="badge">{{.KindLabel}}</span>
+        <span class="badge badge-muted">{{.StatusLabel}}</span>
+        {{if .Link}}<a href="{{.Link}}">{{.Summary}}</a>{{else}}{{.Summary}}{{end}}
+      </h2>
+      {{if .Context}}<p class="q-excerpt">{{.Context}}</p>{{end}}
+      <div class="q-meta">
+        <span class="q-time">{{relTime $.lang .CreatedAt}}</span>
+      </div>
+
+      {{if eq .Status "rejected"}}
+        {{if .Appeal}}
+        <p class="section-note">{{T $.lang `申诉状态`}}：{{.AppealStatusLabel}}。{{T $.lang `申诉说明`}}：{{.Appeal.Reason}}</p>
+        {{else}}
+        <p class="section-note">{{T $.lang `未通过审核`}}{{if .RejectReason}}：{{.RejectReason}}{{end}}</p>
+        <form class="comment-form" method="post" action="/community/appeal">
+          {{$.csrf}}
+          <input type="hidden" name="target_type" value="{{.TargetType}}">
+          <input type="hidden" name="target_id" value="{{.TargetID}}">
+          <input class="input" type="text" name="reason" required minlength="10" maxlength="500" placeholder="{{T $.lang `说明为什么应该恢复这条内容…`}}" aria-label="{{T $.lang `申诉说明`}}">
+          <button class="btn is-ghost is-sm" type="submit">{{T $.lang `提交申诉`}}</button>
+        </form>
+        {{end}}
+      {{else}}
+      <p class="section-note">{{T $.lang `审核中，通过后会公开显示。`}}</p>
+      {{end}}
+    </div>
+  </article>
+  {{end}}
+</div>
+{{else}}
+<div class="empty">
+  <p class="empty-title">{{T $.lang `没有待处理的内容`}}</p>
+  <p class="empty-text">{{T $.lang `审核中和未通过审核的提问、回答、评论会显示在这里。`}}</p>
+  <a class="btn is-primary" href="/community/ask">{{T $.lang `去提问`}}</a>
+</div>
+{{end}}
+{{end}}

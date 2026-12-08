@@ -1,0 +1,90 @@
+{{define "content"}}
+<div class="page-head">
+  <h1>内容审核</h1>
+  <p class="muted">开启「内容需要审核」后，新的提问、回答、评论会先进入这里；通过后才会在社区公开显示。被拒绝内容的作者可以在前台提交一次申诉。</p>
+</div>
+
+<section class="card card-flush">
+  <div class="card-head">
+    <h2 class="card-title">待审内容 <span class="badge badge-muted">{{.pendingCount}}</span></h2>
+  </div>
+  {{if .items}}
+  <table class="table">
+    <thead>
+      <tr><th style="width:90px">类型</th><th>内容</th><th style="width:130px">作者</th><th style="width:110px">时间</th><th style="width:300px">操作</th></tr>
+    </thead>
+    <tbody>
+      {{range .items}}
+      <tr>
+        <td><span class="badge badge-muted">{{.KindLabel}}</span></td>
+        <td>
+          {{if .Link}}<a href="{{.Link}}" target="_blank" rel="noopener"><strong class="muted-nowrap">{{.Summary}}</strong></a>{{else}}<strong class="muted-nowrap">{{.Summary}}</strong>{{end}}
+          {{if .Context}}<p class="muted small">{{.Context}}</p>{{end}}
+        </td>
+        <td>{{.AuthorName}}</td>
+        <td class="muted">{{humanTime .CreatedAt}}</td>
+        <td>
+          <form method="post" action="/admin/forum/moderation/{{.TargetType}}/{{.TargetID}}" class="inline-form">
+            {{$.csrf}}
+            <input type="hidden" name="back" value="/admin/forum/moderation">
+            <input class="input" type="text" name="reason" maxlength="500" placeholder="拒绝原因（选填）" style="width:150px">
+            <button class="btn btn-sm" type="submit" name="action" value="approve">通过</button>
+            <button class="btn btn-sm btn-danger" type="submit" name="action" value="reject" data-confirm="确定拒绝这条内容吗？作者会收到通知并可以申诉。">拒绝</button>
+          </form>
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <div class="empty-state"><p>没有待审内容。</p></div>
+  {{end}}
+</section>
+
+<section class="card card-flush">
+  <div class="card-head">
+    <h2 class="card-title">申诉 <span class="badge badge-muted">{{.appealCount}}</span></h2>
+  </div>
+  {{if .appeals}}
+  <table class="table">
+    <thead>
+      <tr><th style="width:90px">类型</th><th>被拒绝内容</th><th>申诉说明</th><th style="width:120px">状态</th><th style="width:230px">操作</th></tr>
+    </thead>
+    <tbody>
+      {{range .appeals}}
+      <tr>
+        <td><span class="badge badge-muted">{{.KindLabel}}</span></td>
+        <td>
+          <strong class="muted-nowrap">{{.Summary}}</strong>
+          {{if .Context}}<p class="muted small">{{.Context}}</p>{{end}}
+          {{if .RejectReason}}<p class="muted small">拒绝原因：{{.RejectReason}}</p>{{end}}
+        </td>
+        <td>
+          {{if .Appeal}}{{.Appeal.Reason}}{{else}}·{{end}}
+          {{if .Appeal}}<p class="muted small">{{.AuthorName}} · {{humanTime .Appeal.CreatedAt}}</p>{{end}}
+        </td>
+        <td><span class="badge badge-muted">{{.AppealStatusLabel}}</span></td>
+        <td>
+          {{if .Appeal}}
+          {{if eq .Appeal.Status "pending"}}
+          <form method="post" action="/admin/forum/appeals/{{.Appeal.ID}}" class="inline-form">
+            {{$.csrf}}
+            <input type="hidden" name="back" value="/admin/forum/moderation">
+            <input class="input" type="text" name="reason" maxlength="500" placeholder="处理备注（选填）" style="width:110px">
+            <button class="btn btn-sm" type="submit" name="action" value="revoke" data-confirm="撤销拒绝后，这条内容会恢复公开，确定吗？">撤销</button>
+            <button class="btn btn-sm btn-ghost" type="submit" name="action" value="uphold">维持</button>
+          </form>
+          {{else}}
+          <span class="muted small">已处理</span>
+          {{end}}
+          {{end}}
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <div class="empty-state"><p>没有待处理的申诉。</p></div>
+  {{end}}
+</section>
+{{end}}
