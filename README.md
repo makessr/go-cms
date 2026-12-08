@@ -359,6 +359,7 @@ data/                       运行时生成：cms.db、uploads/、config.json
 | POST | `/unsubscribe` | 确认退订，只关邮件提醒，站内通知保留 |
 | GET/POST | `/admin/announcements`、`/admin/announcements/new`、`/admin/announcements/:id/edit`、`/admin/announcements/save`、`/admin/announcements/delete/:id` | 公告的增删改（标题 / 正文 / 链接 / 发布时间 / 是否显示） |
 | GET/POST | `/admin/backup`、`/admin/backup/download`、`/admin/backup/restore` | 备份页、下载 zip（GET）、上传 zip 恢复（POST）；三种数据库都支持，仅管理员 |
+| GET | `/admin/metrics` | 运行指标：请求总数、状态码分布、平均 / P95 延迟、最近 5xx，仅管理员 |
 | GET | `/admin/forum/hits` | 敏感词命中记录（含高频词与来源聚合） |
 | GET | `/admin/forum/hits/export.csv` | 命中记录 CSV 导出（UTF-8 BOM、公式转义） |
 | POST | `/admin/forum/hits/delete/:id`、`/admin/forum/hits/clear` | 删除命中记录 / 清空 |
@@ -450,6 +451,35 @@ data/                       运行时生成：cms.db、uploads/、config.json
 请求超时 5 秒；webhook 不可达、返回非 2xx 都只写日志，不会改变备份本身的成功/失败结果。页面不显示 webhook 地址，避免泄露内网告警入口。
 
 状态写在 `<备份目录>/status.json`，页面显示上次成功时间、上次错误、下次计划，并记录上次备份是否加密（`encrypted`）。每次启动连接数据库后、`AutoMigrate` 之前，如果 `settings.app_version` 与当前 `VERSION` 不同，会先生成 `pre-upgrade-<旧>-to-<新>-*.zip`；备份失败只记日志，不阻塞启动（`CMS_UPGRADE_BACKUP=required` 可改为强制）。
+
+## 运维观测
+
+进程内置轻量指标，不依赖 Prometheus，也不新增构建步骤；数据只保存在当前进程内存里，重启清零。
+
+### 指标与后台页
+
+后台「运行指标」（`/admin/metrics`，仅管理员）展示：
+
+- 总请求数，以及 2xx / 3xx / 4xx / 5xx 分段计数与占比
+- 启动以来的平均延迟与 P95 延迟（滑动窗口保留最近 1000 条请求耗时）
+- 最近 50 条 5xx 明细：时间、方法、路径、状态、耗时、`request_id`
+
+`GET /healthz` 额外返回 `requests_total`（已完成的请求数），原有字段与状态码不变，旧客户端可继续按原结构解析。
+
+内存占用有界：耗时窗口 1000 个 float64、5xx 明细最多 50 条、路径截断到 300 字符。多实例部署时每个实例各自统计，不做聚合。
+
+### 请求 ID 与访问日志
+
+- 每个请求的响应头都会带回 `X-Request-ID`；客户端已带合法值（1–128 个字母、数字、`-`、`_`、`.`）时原样透传，否则自动生成。
+- 5xx 响应额外向 stderr 输出一行 JSON，可直接被日志采集器按字段检索：
+
+```json
+{"time":"2026-12-09T02:57:56.2822443+08:00","level":"ERROR","msg":"http_request_5xx","request_id":"63825c459a63f40eac99aa63d0ad2540","method":"GET","path":"/panic","status":500,"duration_ms":2.09,"ip":"192.0.2.1"}
+```
+
+- 访问日志与 5xx 日志只记录 URL 路径，不记录查询串，避免退订令牌等敏感参数落盘（gin 访问日志已开启 `SkipQueryString`）。
+
+已知限制：指标是单实例进程内数据、不做跨实例聚合；重启清零；P95 是最近 1000 条样本的近似值（排序后取第 95 百分位）。
 
 ## 版本与升级
 

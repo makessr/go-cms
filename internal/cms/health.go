@@ -30,6 +30,7 @@ func (a *App) healthz(c *gin.Context) {
 		"status":         status,
 		"version":        Version,
 		"uptime_seconds": int64(time.Since(processStart).Seconds()),
+		"requests_total": a.metrics.totalRequests(),
 		"time":           time.Now().UTC().Format(time.RFC3339),
 	})
 }
