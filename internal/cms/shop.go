@@ -112,9 +112,13 @@ type Order struct {
 	Product   Product `gorm:"foreignKey:ProductID"`
 	UserID    uint    `gorm:"index;not null"`
 	User      User    `gorm:"foreignKey:UserID"`
-	Title     string  `gorm:"size:200"` // 下单时的商品名快照
-	UnitPrice int64   `gorm:"default:0"`
-	Quantity  int     `gorm:"default:1"`
+	// Title/UnitPrice/Quantity 保留为「首件商品」的快照，兼容旧数据与旧模板；
+	// 多商品订单的完整商品在 Items 里。
+	Title     string `gorm:"size:200"`
+	UnitPrice int64  `gorm:"default:0"`
+	Quantity  int    `gorm:"default:1"`
+	// Items 是订单的商品明细，订单金额之和以它为准。
+	Items []OrderItem `gorm:"foreignKey:OrderID"`
 	// Total 是实付金额 = 商品金额 + 运费 - 优惠（不低于 0）。
 	Total       int64  `gorm:"default:0"`
 	ShippingFee int64  `gorm:"default:0"` // 运费，单位：分
@@ -149,8 +153,30 @@ type Order struct {
 // URL 返回订单详情地址。
 func (o Order) URL() string { return "/orders/" + o.OrderNo }
 
-// GoodsAmount 返回订单的商品金额（单价 × 数量），不含运费与优惠。
-func (o Order) GoodsAmount() int64 { return o.UnitPrice * int64(o.Quantity) }
+// GoodsAmount 返回订单的商品金额（各行小计之和），不含运费与优惠。
+// 没有明细的旧订单回退到「单价 × 数量」。
+func (o Order) GoodsAmount() int64 {
+	if len(o.Items) == 0 {
+		return o.UnitPrice * int64(o.Quantity)
+	}
+	var sum int64
+	for _, item := range o.Items {
+		sum += item.Subtotal
+	}
+	return sum
+}
+
+// ItemCount 返回订单里的商品总件数，用于列表页展示。
+func (o Order) ItemCount() int {
+	if len(o.Items) == 0 {
+		return o.Quantity
+	}
+	count := 0
+	for _, item := range o.Items {
+		count += item.Quantity
+	}
+	return count
+}
 
 // shippingFeeFor 按站点设置计算订单运费：商品金额达到免运费门槛时不收运费。
 // shop_free_shipping 为 0 表示不设门槛；商品金额为 0 时也不收运费。
@@ -412,76 +438,35 @@ func (a *App) shopOrderCreate(c *gin.Context) {
 		return
 	}
 
-	goodsAmount := p.Price * int64(qty)
-	order := Order{
-		OrderNo:     newOrderNo(),
-		ProductID:   p.ID,
-		UserID:      u.ID,
-		Title:       p.Title,
-		UnitPrice:   p.Price,
-		Quantity:    qty,
-		ShippingFee: shippingFeeFor(goodsAmount, site),
-		Contact:     truncateRunes(contact, 100),
-		Phone:       truncateRunes(phone, 50),
-		Address:     truncateRunes(address, 500),
-		Note:        truncateRunes(note, 2000),
-		Status:      OrderPending,
-	}
-	couponCode := normalizeCouponCode(couponInput)
-
-	err := a.db.Transaction(func(tx *gorm.DB) error {
-		if p.Stock >= 0 {
-			res := tx.Model(&Product{}).Where("id = ? AND stock >= ?", p.ID, qty).
-				UpdateColumn("stock", gorm.Expr("stock - ?", qty))
-			if res.Error != nil {
-				return res.Error
-			}
-			if res.RowsAffected == 0 {
-				return errStockShort
-			}
-		}
-		if couponCode != "" {
-			cp, discount, err := consumeCoupon(tx, couponCode, goodsAmount, time.Now())
-			if err != nil {
-				return err
-			}
-			order.CouponCode = cp.Code
-			order.Discount = discount
-		}
-		order.Total = goodsAmount + order.ShippingFee - order.Discount
-		if order.Total < 0 {
-			order.Total = 0
-		}
-		return tx.Create(&order).Error
-	})
+	order, err := a.createOrder(orderInput{
+		UserID:     u.ID,
+		Lines:      []orderLineInput{{ProductID: p.ID, Quantity: qty}},
+		Contact:    contact,
+		Phone:      phone,
+		Address:    address,
+		Note:       note,
+		CouponCode: couponInput,
+	}, site)
 	if err != nil {
 		if err == errStockShort {
 			renderErr("库存不足，换个小一点的数量试试。")
 			return
 		}
-		var reject couponReject
+		var reject orderReject
 		if errors.As(err, &reject) {
 			renderErr(reject.reason)
+			return
+		}
+		var couponErr couponReject
+		if errors.As(err, &couponErr) {
+			renderErr(couponErr.reason)
 			return
 		}
 		log.Printf("创建订单失败: %v", err)
 		renderErr("下单失败，请稍后重试。")
 		return
 	}
-
-	cfg := a.payConfig()
-	if cfg.ready() && order.Total > 0 {
-		a.SetFlash(c, "success", "下单成功，订单号 "+order.OrderNo+"，请完成支付。")
-		c.Redirect(http.StatusFound, "/pay/order/"+order.OrderNo)
-		return
-	}
-	if order.Total == 0 {
-		a.SetFlash(c, "success", "下单成功，订单号 "+order.OrderNo+"，订单金额已为 0，无需在线支付。")
-		c.Redirect(http.StatusFound, order.URL())
-		return
-	}
-	a.SetFlash(c, "success", "下单成功，订单号 "+order.OrderNo+"，站长会尽快联系你确认付款。")
-	c.Redirect(http.StatusFound, order.URL())
+	a.finishOrder(c, order)
 }
 
 // errStockShort 表示扣库存时发现数量不够。
@@ -501,7 +486,7 @@ func (a *App) myOrders(c *gin.Context) {
 	}
 
 	var orders []Order
-	a.db.Preload("Product").Where("user_id = ?", u.ID).
+	a.db.Preload("Product").Preload("Items").Where("user_id = ?", u.ID).
 		Order("created_at desc, id desc").Limit(100).Find(&orders)
 
 	a.publicRender(c, http.StatusOK, "front/orders", gin.H{
@@ -520,10 +505,11 @@ func (a *App) orderDetail(c *gin.Context) {
 		return
 	}
 	var o Order
-	if err := a.db.Preload("Product").Where("order_no = ?", strings.TrimSpace(c.Param("no"))).First(&o).Error; err != nil {
+	if err := a.db.Preload("Product").Preload("Items").Where("order_no = ?", strings.TrimSpace(c.Param("no"))).First(&o).Error; err != nil {
 		a.publicNotFound(c)
 		return
 	}
+	a.decorateOrderItems(o.Items)
 	if o.UserID != u.ID && !a.can(u, RoleAuthor) {
 		a.publicNotFound(c)
 		return
@@ -744,8 +730,12 @@ func (a *App) adminProductDelete(c *gin.Context) {
 	}
 
 	// 有订单的商品不物理删除，改成下架，订单详情里还能看到当时的商品信息。
+	// 多商品订单里商品可能不是首件，所以要同时查订单明细。
 	var orders int64
-	a.db.Model(&Order{}).Where("product_id = ?", p.ID).Count(&orders)
+	a.db.Model(&OrderItem{}).Where("product_id = ?", p.ID).Count(&orders)
+	if orders == 0 {
+		a.db.Model(&Order{}).Where("product_id = ?", p.ID).Count(&orders)
+	}
 	if orders > 0 {
 		a.db.Model(p).Update("status", ProductDraft)
 		a.SetFlash(c, "success", "该商品有 "+strconv.FormatInt(orders, 10)+" 条订单，已改为下架而不是删除。")
@@ -778,7 +768,7 @@ func (a *App) adminOrders(c *gin.Context) {
 	pager := a.paginate(c, atoiDefault(c.Query("page"), 1), perPage, int(total))
 
 	var orders []Order
-	listQ := a.db.Preload("User").Preload("Product")
+	listQ := a.db.Preload("User").Preload("Product").Preload("Items")
 	if status != "" {
 		listQ = listQ.Where("status = ?", status)
 	}
@@ -811,11 +801,12 @@ func (a *App) adminOrders(c *gin.Context) {
 func (a *App) adminOrderDetail(c *gin.Context) {
 	id := parseUint(c.Param("id"))
 	var o Order
-	if id == 0 || a.db.Preload("User").Preload("Product").First(&o, id).Error != nil {
+	if id == 0 || a.db.Preload("User").Preload("Product").Preload("Items").First(&o, id).Error != nil {
 		a.SetFlash(c, "error", "订单不存在")
 		c.Redirect(http.StatusFound, "/admin/orders")
 		return
 	}
+	a.decorateOrderItems(o.Items)
 	a.adminRender(c, http.StatusOK, "admin/order", gin.H{
 		"title":        "订单 " + o.OrderNo,
 		"active":       "shop-orders",
@@ -884,9 +875,23 @@ func (a *App) transitionOrder(o *Order, next, adminNote, refundNote string, refu
 			updates["refunded_by"] = truncateRunes(operator, 100)
 		}
 		if restore {
-			if err := tx.Model(&Product{}).Where("id = ? AND stock >= 0", o.ProductID).
-				UpdateColumn("stock", gorm.Expr("stock + ?", o.Quantity)).Error; err != nil {
+			// 多商品订单按明细逐行回补；旧订单没有明细时回退到主商品字段。
+			var items []OrderItem
+			if err := tx.Where("order_id = ?", o.ID).Find(&items).Error; err != nil {
 				return err
+			}
+			if len(items) == 0 {
+				if err := tx.Model(&Product{}).Where("id = ? AND stock >= 0", o.ProductID).
+					UpdateColumn("stock", gorm.Expr("stock + ?", o.Quantity)).Error; err != nil {
+					return err
+				}
+			} else {
+				for _, item := range items {
+					if err := tx.Model(&Product{}).Where("id = ? AND stock >= 0", item.ProductID).
+						UpdateColumn("stock", gorm.Expr("stock + ?", item.Quantity)).Error; err != nil {
+						return err
+					}
+				}
 			}
 			updates["stock_restored"] = true
 		}

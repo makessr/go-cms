@@ -3,7 +3,7 @@
 <section class="order-detail">
   <header class="page-head">
     <p class="eyebrow">{{T $.lang `订单`}} {{.order.OrderNo}}</p>
-    <h1>{{.order.Title}}</h1>
+    <h1>{{if gt (len .order.Items) 1}}{{.order.Title}} 等 {{.order.ItemCount}} 件{{else}}{{.order.Title}}{{end}}</h1>
     <p class="page-sub">{{datetime .order.CreatedAt}} · {{orderStatus .order.Status}}{{if $o.PaidAt}} · {{T $.lang `到账`}} {{datetime $o.PaidAt}}{{end}}</p>
   </header>
 
@@ -18,6 +18,19 @@
   <div class="order-grid">
     <section class="order-panel">
       <h2 class="block-title">{{T $.lang `商品`}}</h2>
+      {{if $o.Items}}
+      {{range $item := $o.Items}}
+      <div class="order-item">
+        <span class="order-thumb" aria-hidden="true">
+          {{if $item.Cover}}<img src="{{$item.Cover}}" alt="" loading="lazy">{{else}}<span class="product-ph">{{initial $item.Title}}</span>{{end}}
+        </span>
+        <div>
+          {{if $item.Slug}}<a class="order-title" href="/shop/{{$item.Slug}}">{{$item.Title}}</a>{{else}}<span class="order-title">{{$item.Title}}</span>{{end}}
+          <p class="order-meta"><span>{{money $item.UnitPrice}} × {{$item.Quantity}}</span>{{if gt (len $o.Items) 1}} <span class="order-line-total">{{money $item.Subtotal}}</span>{{end}}</p>
+        </div>
+      </div>
+      {{end}}
+      {{else}}
       <div class="order-item">
         <a class="order-thumb" href="{{.order.Product.URL}}" aria-hidden="true" tabindex="-1">
           {{if .order.Product.Cover}}<img src="{{.order.Product.Cover}}" alt="" loading="lazy">{{else}}<span class="product-ph">{{initial .order.Title}}</span>{{end}}
@@ -27,6 +40,7 @@
           <p class="order-meta"><span>{{money .order.UnitPrice}} × {{.order.Quantity}}</span></p>
         </div>
       </div>
+      {{end}}
       <dl class="order-facts">
         <dt>{{T $.lang `商品金额`}}</dt><dd>{{money .order.GoodsAmount}}</dd>
         <dt>{{T $.lang `运费`}}</dt><dd>{{money .order.ShippingFee}}</dd>

@@ -37,7 +37,7 @@
         <td><a class="title-link" href="/admin/orders/{{.ID}}">{{.OrderNo}}</a></td>
         <td class="col-main">
           <strong>{{.Title}}</strong>
-          <p class="row-meta">数量 {{.Quantity}}{{if .Contact}} · {{.Contact}}{{end}}{{if .Phone}} · {{.Phone}}{{end}}</p>
+          <p class="row-meta">{{if gt (len .Items) 1}}共 {{.ItemCount}} 件商品{{else}}数量 {{.ItemCount}}{{end}}{{if .Contact}} · {{.Contact}}{{end}}{{if .Phone}} · {{.Phone}}{{end}}</p>
         </td>
         <td>{{with .User}}{{.Name}}{{else}}·{{end}}</td>
         <td><strong>{{money .Total}}</strong></td>

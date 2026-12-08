@@ -1,0 +1,109 @@
+{{define "content"}}
+<section class="page-head">
+  <p class="eyebrow">{{T $.lang `商城`}}</p>
+  <h1>{{T $.lang `购物车`}}</h1>
+  <p class="page-sub">{{T $.lang `一次结算多件商品，库存与优惠在提交时统一校验。`}}</p>
+</section>
+
+{{if .lines}}
+{{if .hasUnavailable}}
+<div class="flash flash-error" role="alert"><span>{{T $.lang `有商品已下架或库存不足，请先移除或调整数量再结算。`}}</span></div>
+{{end}}
+
+<div class="cart-grid">
+  <section class="card">
+    <table class="table cart-table">
+      <thead>
+        <tr>
+          <th class="col-main">{{T $.lang `商品`}}</th>
+          <th style="width:110px">{{T $.lang `单价`}}</th>
+          <th style="width:150px">{{T $.lang `数量`}}</th>
+          <th style="width:110px">{{T $.lang `小计`}}</th>
+          <th style="width:70px">{{T $.lang `操作`}}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .lines}}
+        <tr{{if not .Available}} class="is-muted"{{end}}>
+          <td class="col-main">
+            <div class="cart-item">
+              <span class="order-thumb">
+                {{if .Product.Cover}}<img src="{{.Product.Cover}}" alt="" loading="lazy">{{else}}<span class="product-ph">{{initial .Product.Title}}</span>{{end}}
+              </span>
+              <div>
+                {{if .Product.Slug}}<a class="title-link" href="/shop/{{.Product.Slug}}">{{.Product.Title}}</a>{{else}}<span class="title-link">{{.Product.Title}}</span>{{end}}
+                {{if not .Available}}<p class="row-meta">{{T $.lang `不可结算`}}：{{.Reason}}</p>{{end}}
+              </div>
+            </div>
+          </td>
+          <td>{{money .Product.Price}}</td>
+          <td>
+            <form class="cart-qty-form" method="post" action="/cart/update">
+              {{$.csrf}}
+              <input type="hidden" name="id" value="{{.Item.ID}}">
+              <input type="number" name="quantity" min="1" max="99" value="{{.Item.Quantity}}" required>
+              <button class="link-btn" type="submit">{{T $.lang `更新`}}</button>
+            </form>
+          </td>
+          <td>{{if .Available}}{{money .Subtotal}}{{else}}·{{end}}</td>
+          <td>
+            <form method="post" action="/cart/remove">
+              {{$.csrf}}
+              <input type="hidden" name="id" value="{{.Item.ID}}">
+              <button class="link-btn" type="submit">{{T $.lang `删除`}}</button>
+            </form>
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2 class="block-title">{{T $.lang `结算`}}</h2>
+    <dl class="order-facts">
+      <dt>{{T $.lang `商品金额`}}</dt><dd>{{money .goods}}</dd>
+      <dt>{{T $.lang `运费`}}</dt><dd>{{money .shipping}}</dd>
+      <dt>{{T $.lang `合计`}}</dt><dd><strong>{{money .total}}</strong></dd>
+    </dl>
+    <p class="row-meta">{{T $.lang `优惠码在提交时校验，实际应付以订单为准。`}}</p>
+
+    {{if .user}}
+    <form class="form" method="post" action="/cart/checkout">
+      {{$.csrf}}
+      <label class="field">
+        <span>{{T $.lang `称呼`}}</span>
+        <input type="text" name="contact" value="{{.contact}}" maxlength="50" required>
+      </label>
+      <label class="field">
+        <span>{{T $.lang `手机号 / 联系方式`}}</span>
+        <input type="text" name="phone" value="{{.phone}}" maxlength="30" required>
+      </label>
+      <label class="field">
+        <span>{{T $.lang `收货地址`}}</span>
+        <input type="text" name="address" value="{{.address}}" maxlength="200" placeholder="{{T $.lang `实物商品必填，虚拟商品可留空`}}">
+      </label>
+      <label class="field">
+        <span>{{T $.lang `备注`}}</span>
+        <textarea name="note" rows="2" maxlength="500">{{.note}}</textarea>
+      </label>
+      <label class="field">
+        <span>{{T $.lang `优惠码`}}</span>
+        <input type="text" name="coupon" value="{{.coupon}}" maxlength="64" autocomplete="off">
+      </label>
+      <button class="btn is-primary btn-block" type="submit"{{if .hasUnavailable}} disabled{{end}}>{{T $.lang `提交订单`}}</button>
+    </form>
+    {{else}}
+    <p class="row-meta">{{T $.lang `结算需要先登录，登录后购物车会自动合并。`}}</p>
+    <a class="btn is-primary btn-block" href="/login?next=/cart">{{T $.lang `登录后结算`}}</a>
+    {{end}}
+  </section>
+</div>
+{{else}}
+<div class="empty">
+  <h3>{{T $.lang `购物车还是空的`}}</h3>
+  <p>{{T $.lang `去商城挑几件商品吧。`}}</p>
+  <a class="btn is-primary" href="/shop">{{T $.lang `逛商城`}}</a>
+</div>
+{{end}}
+{{end}}

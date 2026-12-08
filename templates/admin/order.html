@@ -12,6 +12,17 @@
 <div class="order-grid">
   <section class="card">
     <h2 class="block-title">商品</h2>
+    {{if .order.Items}}
+    {{range .order.Items}}
+    <div class="order-item">
+      {{if .Cover}}<img class="mall-thumb" src="{{.Cover}}" alt="" loading="lazy">{{else}}<span class="mall-thumb is-ph">{{initial .Title}}</span>{{end}}
+      <div>
+        {{if .Slug}}<a class="title-link" href="/shop/{{.Slug}}" target="_blank" rel="noopener">{{.Title}}</a>{{else}}<span class="title-link">{{.Title}}</span>{{end}}
+        <p class="row-meta">{{money .UnitPrice}} × {{.Quantity}} = {{money .Subtotal}}</p>
+      </div>
+    </div>
+    {{end}}
+    {{else}}
     <div class="order-item">
       {{if .order.Product.Cover}}<img class="mall-thumb" src="{{.order.Product.Cover}}" alt="" loading="lazy">{{else}}<span class="mall-thumb is-ph">{{initial .order.Title}}</span>{{end}}
       <div>
@@ -19,6 +30,7 @@
         <p class="row-meta">{{money .order.UnitPrice}} × {{.order.Quantity}}</p>
       </div>
     </div>
+    {{end}}
     <dl class="order-facts">
       <dt>商品金额</dt><dd>{{money .order.GoodsAmount}}</dd>
       <dt>运费</dt><dd>{{money .order.ShippingFee}}</dd>
