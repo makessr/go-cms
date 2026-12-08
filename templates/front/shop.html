@@ -1,0 +1,37 @@
+{{define "content"}}
+<section class="page-head">
+  <p class="eyebrow">{{T $.lang `商城`}}</p>
+  <h1>{{T $.lang `商城`}}</h1>
+  <p class="page-sub">{{T $.lang `共`}} {{.total}} {{T $.lang `件商品`}}</p>
+</section>
+
+{{if .products}}
+<div class="product-grid">
+  {{range .products}}
+  <article class="product-card">
+    <a class="product-cover" href="{{.URL}}" aria-hidden="true" tabindex="-1">
+      {{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy">{{else}}<span class="product-ph">{{initial .Title}}</span>{{end}}
+    </a>
+    <div class="product-body">
+      <span class="product-kind">{{productKind .Kind}}</span>
+      <h2 class="product-title"><a href="{{.URL}}">{{.Title}}</a></h2>
+      {{with .Summary}}<p class="product-summary">{{truncate . 54}}</p>{{end}}
+      <div class="product-foot">
+        <span class="price">{{money .Price}}</span>
+        {{if .SoldOut}}<span class="stock is-out">{{T $.lang `已售罄`}}</span>
+        {{else if ge .Stock 0}}<span class="stock">{{T $.lang `剩`}} {{.Stock}} {{T $.lang `件`}}</span>
+        {{else}}<span class="stock is-in">{{T $.lang `现货`}}</span>{{end}}
+      </div>
+    </div>
+  </article>
+  {{end}}
+</div>
+{{template "pagination" .}}
+{{else}}
+<div class="empty">
+  <h3>{{T $.lang `还没有上架商品`}}</h3>
+  <p>{{T $.lang `商品上架后会出现在这里。`}}</p>
+  <a class="btn" href="/">{{T $.lang `回到首页`}}</a>
+</div>
+{{end}}
+{{end}}

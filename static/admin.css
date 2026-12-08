@@ -1283,3 +1283,29 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
 .chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); font-size: 12.5px; }
 .chip .code { background: none; border: 0; padding: 0; }
+
+/* ============================================================
+   商城：商品缩略图与订单状态徽章
+   ============================================================ */
+.mall-cell { display: flex; align-items: center; gap: 12px; }
+.mall-thumb {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  object-fit: cover;
+  background: var(--surface-2, #f1f5f9);
+}
+.mall-thumb.is-ph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.badge-paid { background: var(--primary-soft); color: var(--primary); }
+.badge-shipped { background: var(--success-soft); color: var(--success); }
+.badge-done { background: var(--success-soft); color: var(--success); }
+.badge-canceled { background: #f1f5f9; color: var(--muted); }
+.badge-physical, .badge-virtual, .badge-muted { background: var(--surface-2, #f1f5f9); color: var(--muted); }

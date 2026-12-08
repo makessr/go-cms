@@ -1,0 +1,49 @@
+{{define "content"}}
+{{$o := .order}}
+<section class="order-detail">
+  <header class="page-head">
+    <p class="eyebrow">{{T $.lang `订单`}} {{.order.OrderNo}}</p>
+    <h1>{{.order.Title}}</h1>
+    <p class="page-sub">{{datetime .order.CreatedAt}} · {{orderStatus .order.Status}}</p>
+  </header>
+
+  <ol class="steps">
+    {{range .timeline}}
+    <li class="step{{if .Done}} is-done{{end}}"><span class="step-dot"></span><span class="step-label">{{.Label}}</span></li>
+    {{end}}
+  </ol>
+  {{if eq .order.Status "canceled"}}<p class="order-alert">{{T $.lang `这笔订单已取消。`}}</p>{{end}}
+
+  <div class="order-grid">
+    <section class="order-panel">
+      <h2 class="block-title">{{T $.lang `商品`}}</h2>
+      <div class="order-item">
+        <a class="order-thumb" href="{{.order.Product.URL}}" aria-hidden="true" tabindex="-1">
+          {{if .order.Product.Cover}}<img src="{{.order.Product.Cover}}" alt="" loading="lazy">{{else}}<span class="product-ph">{{initial .order.Title}}</span>{{end}}
+        </a>
+        <div>
+          <a class="order-title" href="{{.order.Product.URL}}">{{.order.Title}}</a>
+          <p class="order-meta"><span>{{money .order.UnitPrice}} × {{.order.Quantity}}</span><span>{{T $.lang `合计`}} {{money .order.Total}}</span></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="order-panel">
+      <h2 class="block-title">{{T $.lang `联系与收货`}}</h2>
+      <dl class="order-facts">
+        <dt>{{T $.lang `称呼`}}</dt><dd>{{.order.Contact}}</dd>
+        <dt>{{T $.lang `联系方式`}}</dt><dd>{{.order.Phone}}</dd>
+        {{if .order.Address}}<dt>{{T $.lang `收货地址`}}</dt><dd>{{.order.Address}}</dd>{{end}}
+        {{if .order.Note}}<dt>{{T $.lang `备注`}}</dt><dd>{{.order.Note}}</dd>{{end}}
+        {{if .order.AdminNote}}<dt>{{T $.lang `站长留言`}}</dt><dd>{{.order.AdminNote}}</dd>{{end}}
+      </dl>
+    </section>
+  </div>
+
+  <div class="order-actions">
+    <a class="btn" href="/shop">{{T $.lang `继续逛`}}</a>
+    <a class="btn" href="/orders">{{T $.lang `我的订单`}}</a>
+    {{if .isStaff}}<a class="btn is-primary" href="/admin/orders">{{T $.lang `后台处理订单`}}</a>{{end}}
+  </div>
+</section>
+{{end}}

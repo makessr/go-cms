@@ -231,6 +231,28 @@
 
     </div>
   </section>
+  <section class="card">
+    <h2 class="card-title">商城</h2>
+    <div class="switch-row">
+      <div>
+        <strong>启用商城</strong>
+        <p class="muted">关闭后前台 /shop 与 /orders 返回 404，后台入口保留。</p>
+      </div>
+      <input type="hidden" name="shop_enabled" value="0">
+      <label class="switch">
+        <input type="checkbox" name="shop_enabled" value="1" {{if eq (index .settings "shop_enabled") "1"}}checked{{end}}>
+        <span class="switch-track"></span>
+      </label>
+    </div>
+    <div class="field-grid">
+      <label class="field">
+        <span class="field-label">商城每页商品数</span>
+        <input type="number" name="shop_per_page" min="4" max="48" value="{{if index .settings "shop_per_page"}}{{index .settings "shop_per_page"}}{{else}}12{{end}}">
+        <span class="field-hint">4–48，默认 12。</span>
+      </label>
+    </div>
+    <p class="hint">商品与订单在「商城 → 商品 / 订单」管理，付款由站长线下确认。</p>
+  </section>
   <section class="card" id="appearance">
     <h2 class="card-title">侧栏与导航</h2>
     <p class="hint">左侧导航项本身在 <a href="/admin/menus">菜单</a> 页面管理，这里控制搜索框、分类列表和右侧小部件是否显示。</p>

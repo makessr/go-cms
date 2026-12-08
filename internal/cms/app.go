@@ -139,6 +139,7 @@ func (a *App) migrate() error {
 		&Question{}, &Answer{}, &ForumComment{}, &ForumTag{}, &SensitiveWord{}, &QuestionFollow{}, &Notification{}, &Message{}, &Report{},
 		&NotificationPreference{}, &SensitiveHit{}, &MessageBlock{},
 		&Announcement{},
+		&Product{}, &Order{},
 	); err != nil {
 		return fmt.Errorf("数据库迁移失败: %w", err)
 	}
@@ -171,6 +172,9 @@ var defaultSettings = map[string]string{
 
 	"community_enabled":       "1",
 	"community_per_page":      "15",
+	"shop_enabled":            "1",
+	"shop_per_page":           "12",
+	"menu_shop_added":         "0",
 	"theme_name":              "default",
 	"theme_accent":            "#3a6df0",
 	"theme_radius":            "12",
@@ -241,6 +245,23 @@ func (a *App) seed() error {
 		if err := a.db.Clauses(clause.OnConflict{UpdateAll: true}).
 			Create(&Setting{Key: "menu_community_added", Value: "1"}).Error; err != nil {
 			return fmt.Errorf("写入菜单标记失败: %w", err)
+		}
+	}
+	// 同样只为老站补一次「商城」入口。
+	if a.setting("menu_shop_added", "0") != "1" {
+		var exists int64
+		a.db.Model(&MenuItem{}).Where("url = ?", "/shop").Count(&exists)
+		if exists == 0 {
+			var maxSort struct{ V int }
+			a.db.Model(&MenuItem{}).Select("coalesce(max(sort_order), 0) as v").Scan(&maxSort)
+			item := MenuItem{Label: "商城", URL: "/shop", Icon: "shop", SortOrder: maxSort.V + 6, Visible: true}
+			if err := a.db.Create(&item).Error; err != nil {
+				return fmt.Errorf("创建商城菜单失败: %w", err)
+			}
+		}
+		if err := a.db.Clauses(clause.OnConflict{UpdateAll: true}).
+			Create(&Setting{Key: "menu_shop_added", Value: "1"}).Error; err != nil {
+			return fmt.Errorf("写入商城菜单标记失败: %w", err)
 		}
 	}
 
@@ -390,6 +411,8 @@ type SiteSettings struct {
 
 	CommunityEnabled   bool
 	CommunityPerPage   int
+	ShopEnabled        bool
+	ShopPerPage        int
 	SensitiveEnabled   bool
 	SensitiveAction    string
 	SensitiveWhitelist string
@@ -462,6 +485,8 @@ func (a *App) SiteSettings() SiteSettings {
 
 		CommunityEnabled: get("community_enabled", "1") == "1",
 		CommunityPerPage: atoiDefault(get("community_per_page", "15"), 15),
+		ShopEnabled:      get("shop_enabled", "1") == "1",
+		ShopPerPage:      atoiDefault(get("shop_per_page", "12"), 12),
 		SensitiveEnabled: get("sensitive_words_enabled", "1") == "1",
 		SensitiveAction:  get("sensitive_words_action", "mask"),
 

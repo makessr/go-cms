@@ -52,6 +52,14 @@
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3.5 10.8v2.4a1.2 1.2 0 0 0 1.2 1.2h2.1l4.7 3.6V6l-4.7 3.6H4.7a1.2 1.2 0 0 0-1.2 1.2z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M15.5 8.6a5 5 0 0 1 0 6.8M18.6 5.8a9 9 0 0 1 0 12.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
         <span>{{.t.navAnnouncements}}</span>
       </a>
+      <a class="nav-item {{if or (eq .active "shop") (eq .active "shop-orders")}}active{{end}}" href="/admin/shop">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16l-1.4 12.2a1.6 1.6 0 0 1-1.6 1.4H7a1.6 1.6 0 0 1-1.6-1.4L4 7z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.6 7a3.4 3.4 0 0 1 6.8 0" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        <span>商城</span>
+      </a>
+      <div class="nav-sub">
+        <a class="nav-subitem {{if eq .active "shop"}}active{{end}}" href="/admin/shop">商品</a>
+        <a class="nav-subitem {{if eq .active "shop-orders"}}active{{end}}" href="/admin/orders">订单</a>
+      </div>
 
       <p class="nav-group">{{.t.groupAppearance}}</p>
       <a class="nav-item {{if eq .active "themes"}}active{{end}}" href="/admin/themes">

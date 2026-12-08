@@ -251,6 +251,16 @@ func (a *App) templateFuncs() template.FuncMap {
 			return current == prefix
 		},
 		"roleRank": roleRank,
+		// 商城模板用：金额按「分」存，展示时格式化成 ¥1,299.00。
+		"money":       formatMoney,
+		"moneyInput":  formatMoneyInput,
+		"orderStatus": orderStatusName,
+		"productKind": func(k string) string {
+			if k == ProductVirtual {
+				return "虚拟商品"
+			}
+			return "实物商品"
+		},
 	}
 }
 

@@ -1,0 +1,86 @@
+{{define "content"}}
+<div class="page-head">
+  <div>
+    <h1>{{if .isNew}}新建商品{{else}}编辑商品{{end}}</h1>
+    <p class="muted">价格按元填写，支持两位小数；库存留空表示不限量。</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn" href="/admin/shop">返回列表</a>
+  </div>
+</div>
+
+{{if .error}}<div class="alert alert-error">{{.error}}</div>{{end}}
+
+<form method="post" action="/admin/shop/save" class="form form-narrow">
+  {{.csrf}}
+  <input type="hidden" name="id" value="{{.product.ID}}">
+
+  <section class="card">
+    <label class="field">
+      <span>商品名</span>
+      <input type="text" name="title" value="{{.product.Title}}" maxlength="200" required autofocus placeholder="例如：拾光笔记 帆布包">
+    </label>
+    <label class="field">
+      <span>一句话简介（可选）</span>
+      <input type="text" name="summary" value="{{.product.Summary}}" maxlength="500" placeholder="列表和分享卡片上显示，建议 20–50 字">
+    </label>
+    <label class="field">
+      <span>地址（可选）</span>
+      <input type="text" name="slug" value="{{.product.Slug}}" maxlength="120" placeholder="留空时按商品名生成，例如 canvas-bag">
+      <small class="hint">前台地址是 /shop/&lt;地址&gt;，重名会自动加序号。</small>
+    </label>
+    <label class="field">
+      <span>封面图（可选）</span>
+      <input type="text" name="cover" value="{{.product.Cover}}" placeholder="/uploads/2026/12/xxxx.webp">
+      <small class="hint">先在「媒体」上传，再把地址粘过来。</small>
+    </label>
+  </section>
+
+  <section class="card">
+    <div class="field-row">
+      <label class="field">
+        <span>价格（元）</span>
+        <input type="text" name="price" value="{{.priceText}}" inputmode="decimal" placeholder="129 或 129.90">
+      </label>
+      <label class="field">
+        <span>库存</span>
+        <input type="number" name="stock" value="{{if lt .product.Stock 0}}{{else}}{{.product.Stock}}{{end}}" min="-1" placeholder="留空表示不限量">
+      </label>
+    </div>
+    <div class="field-row">
+      <label class="field">
+        <span>类型</span>
+        <select name="kind">
+          <option value="physical"{{if eq .product.Kind "physical"}} selected{{end}}>实物商品（需要收货地址）</option>
+          <option value="virtual"{{if eq .product.Kind "virtual"}} selected{{end}}>虚拟商品（无需地址）</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>状态</span>
+        <select name="status">
+          <option value="publish"{{if eq .product.Status "publish"}} selected{{end}}>已上架</option>
+          <option value="draft"{{if eq .product.Status "draft"}} selected{{end}}>草稿（前台不可见）</option>
+        </select>
+      </label>
+    </div>
+    <label class="field">
+      <span>排序</span>
+      <input type="number" name="sort_order" value="{{.product.SortOrder}}" placeholder="数字越小越靠前，默认 0">
+    </label>
+    <label class="field">
+      <span>商品说明（可选）</span>
+      <select name="format">
+        <option value="markdown"{{if ne .product.Format "html"}} selected{{end}}>Markdown</option>
+        <option value="html"{{if eq .product.Format "html"}} selected{{end}}>HTML</option>
+      </select>
+      <textarea name="description" rows="10" placeholder="尺寸、材质、发货时间、售后说明……">{{.product.Description}}</textarea>
+      <small class="hint">前台详情页正文，支持 Markdown；选 HTML 时按白名单清洗。</small>
+    </label>
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">保存商品</button>
+      <a class="btn btn-ghost" href="/admin/shop">取消</a>
+    </div>
+  </section>
+</form>
+{{end}}

@@ -131,3 +131,77 @@
     });
   }
 })();
+
+/* 列表自动加载：滚动到「加载更多」附近时自动取下一页，按钮和分页链接都保留 */
+(function () {
+  var list = document.getElementById("feedList");
+  var btn = document.getElementById("feedMore");
+  var hint = document.getElementById("feedMoreHint");
+  if (!list || !btn) return;
+
+  var loading = false;
+  var ended = false;
+  var text = {
+    loading: (hint && hint.getAttribute("data-loading")) || "正在加载…",
+    done: (hint && hint.getAttribute("data-done")) || "已经到底了。",
+    failed: (hint && hint.getAttribute("data-failed")) || "加载失败，点按钮重试，或用底部分页。"
+  };
+
+  function setHint(value) {
+    if (hint) hint.textContent = value;
+  }
+
+  function finish() {
+    ended = true;
+    btn.hidden = true;
+    setHint(text.done);
+  }
+
+  function load() {
+    var next = btn.getAttribute("data-next");
+    if (loading || ended || !next) return;
+    loading = true;
+    btn.disabled = true;
+    setHint(text.loading);
+
+    fetch(next, { credentials: "same-origin", headers: { "X-Requested-With": "fetch" } })
+      .then(function (res) {
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.text();
+      })
+      .then(function (html) {
+        var doc = new DOMParser().parseFromString(html, "text/html");
+        var cards = doc.querySelectorAll(".feed-list .card");
+        if (!cards.length) { finish(); return; }
+        for (var i = 0; i < cards.length; i++) {
+          list.appendChild(document.importNode(cards[i], true));
+        }
+        var nextBtn = doc.getElementById("feedMore");
+        var nextURL = nextBtn ? nextBtn.getAttribute("data-next") : "";
+        if (nextURL) {
+          btn.setAttribute("data-next", nextURL);
+          btn.disabled = false;
+          setHint("");
+        } else {
+          finish();
+        }
+      })
+      .catch(function () {
+        // 失败时不自动重试，让用户点按钮或走底部分页链接。
+        btn.disabled = false;
+        setHint(text.failed);
+      })
+      .then(function () { loading = false; });
+  }
+
+  btn.addEventListener("click", load);
+
+  if ("IntersectionObserver" in window && btn.getAttribute("data-next")) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) load();
+      });
+    }, { rootMargin: "600px 0px" });
+    io.observe(btn);
+  }
+})();

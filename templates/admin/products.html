@@ -1,0 +1,67 @@
+{{define "content"}}
+<div class="page-head page-head-row">
+  <div>
+    <h1>商品</h1>
+    <p class="muted">商城的商品在这里维护。下架的商品前台不可见，但已有订单不受影响。</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-primary" href="/admin/shop/new">新建商品</a>
+  </div>
+</div>
+
+<div class="tabs">
+  <span class="tab active">全部商品</span>
+  <span class="tab">已上架 <span class="count">{{.publishCount}}</span></span>
+  <span class="tab">草稿 <span class="count">{{.draftCount}}</span></span>
+</div>
+
+<section class="card card-flush">
+  {{if .products}}
+  <table class="table">
+    <thead>
+      <tr>
+        <th class="col-main">商品</th>
+        <th style="width:110px">价格</th>
+        <th style="width:90px">库存</th>
+        <th style="width:90px">类型</th>
+        <th style="width:90px">状态</th>
+        <th style="width:150px">操作</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .products}}
+      <tr>
+        <td class="col-main">
+          <div class="mall-cell">
+            {{if .Cover}}<img class="mall-thumb" src="{{.Cover}}" alt="" loading="lazy">{{else}}<span class="mall-thumb is-ph">{{initial .Title}}</span>{{end}}
+            <div>
+              <a class="title-link" href="/admin/shop/edit/{{.ID}}">{{.Title}}</a>
+              <p class="row-meta">/shop/{{.Slug}}</p>
+            </div>
+          </div>
+        </td>
+        <td><strong>{{money .Price}}</strong></td>
+        <td>{{if ge .Stock 0}}{{.Stock}}{{else}}<span class="muted">不限</span>{{end}}</td>
+        <td><span class="badge badge-muted">{{productKind .Kind}}</span></td>
+        <td>{{if .IsPublished}}<span class="badge badge-publish">已上架</span>{{else}}<span class="badge">草稿</span>{{end}}</td>
+        <td>
+          <div class="row-actions">
+            <a class="link-btn" href="/shop/{{.Slug}}" target="_blank" rel="noopener">预览</a>
+            <a class="link-btn" href="/admin/shop/edit/{{.ID}}">编辑</a>
+            <form method="post" action="/admin/shop/delete/{{.ID}}" class="inline-form" data-confirm="确定删除这个商品吗？有订单的商品会改为下架。">
+              {{$.csrf}}
+              <button type="submit" class="link-btn danger">删除</button>
+            </form>
+          </div>
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <div class="empty-state">
+    <p>还没有商品。点右上角「新建商品」添加第一件。</p>
+  </div>
+  {{end}}
+</section>
+{{end}}

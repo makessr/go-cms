@@ -1,0 +1,71 @@
+{{define "content"}}
+{{$p := .product}}
+<article class="product-detail">
+  <div class="product-media">
+    {{if .product.Cover}}<img src="{{.product.Cover}}" alt="{{.product.Title}}">{{else}}<span class="product-ph is-lg">{{initial .product.Title}}</span>{{end}}
+    {{if .product.Description}}
+    <div class="product-desc">
+      <h2 class="block-title">{{T $.lang `商品说明`}}</h2>
+      <div class="prose">{{if eq .product.Format "html"}}{{customHTML .product.Description}}{{else}}{{md .product.Description}}{{end}}</div>
+    </div>
+    {{end}}
+  </div>
+
+  <div class="product-info">
+    <div class="card-badges">
+      <a class="badge" href="/shop">{{T $.lang `商城`}}</a>
+      <span class="badge is-ghost">{{productKind .product.Kind}}</span>
+    </div>
+    <h1>{{.product.Title}}</h1>
+    {{with .product.Summary}}<p class="product-lead">{{.}}</p>{{end}}
+
+    <div class="product-price">
+      <strong>{{money .product.Price}}</strong>
+      {{if .product.SoldOut}}<span class="stock is-out">{{T $.lang `已售罄`}}</span>
+      {{else if ge .product.Stock 0}}<span class="stock">{{T $.lang `库存`}} {{.product.Stock}}</span>
+      {{else}}<span class="stock is-in">{{T $.lang `现货，不限量`}}</span>{{end}}
+    </div>
+
+    {{if .error}}<div class="flash flash-error" role="alert"><span>{{.error}}</span></div>{{end}}
+
+    {{if .product.SoldOut}}
+    <p class="product-note">{{T $.lang `这件商品暂时售罄，可以先看看其它商品。`}}</p>
+    <a class="btn" href="/shop">{{T $.lang `返回商城`}}</a>
+    {{else if not .user}}
+    <p class="product-note">{{T $.lang `下单需要先登录，登录后回到这个页面继续。`}}</p>
+    <a class="btn is-primary" href="/login?next={{.path}}">{{T $.lang `登录后下单`}}</a>
+    {{else}}
+    <form class="buy-form" method="post" action="{{.product.URL}}/order">
+      {{$.csrf}}
+      <div class="buy-row">
+        <label class="field">
+          <span>{{T $.lang `数量`}}</span>
+          <input type="number" name="quantity" min="1" max="9" value="{{if .qty}}{{.qty}}{{else}}1{{end}}" required>
+        </label>
+      </div>
+      <label class="field">
+        <span>{{T $.lang `称呼`}}</span>
+        <input type="text" name="contact" value="{{with .contact}}{{.}}{{else}}{{$.user.DisplayName}}{{end}}" maxlength="50" required>
+      </label>
+      <label class="field">
+        <span>{{T $.lang `手机号 / 联系方式`}}</span>
+        <input type="text" name="phone" value="{{.phone}}" maxlength="30" placeholder="{{T $.lang `方便站长联系你确认付款`}}" required>
+      </label>
+      {{if not .product.IsVirtual}}
+      <label class="field">
+        <span>{{T $.lang `收货地址`}}</span>
+        <input type="text" name="address" value="{{.address}}" maxlength="200" placeholder="{{T $.lang `省市区 + 详细地址`}}" required>
+      </label>
+      {{end}}
+      <label class="field">
+        <span>{{T $.lang `备注`}}</span>
+        <textarea name="note" rows="3" maxlength="500" placeholder="{{T $.lang `选填，例如尺码、颜色、期望发货时间`}}">{{.note}}</textarea>
+      </label>
+      <p class="buy-hint">{{T $.lang `提交后生成订单，付款方式由站长线下确认（微信 / 支付宝 / 转账），确认付款后安排发货。`}}</p>
+      <button class="btn is-primary btn-block" type="submit">{{T $.lang `提交订单`}}</button>
+    </form>
+    {{end}}
+  </div>
+</article>
+
+{{end}}

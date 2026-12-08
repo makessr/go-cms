@@ -1,0 +1,809 @@
+package cms
+
+import (
+	"fmt"
+	"html/template"
+	"log"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+)
+
+// 商品状态。
+const (
+	ProductPublish = "publish"
+	ProductDraft   = "draft"
+)
+
+// 订单状态。付款走线下：用户下单后是待处理，站长确认收款后依次推进。
+const (
+	OrderPending  = "pending"  // 待处理
+	OrderPaid     = "paid"     // 已付款
+	OrderShipped  = "shipped"  // 已发货 / 已交付
+	OrderDone     = "done"     // 已完成
+	OrderCanceled = "canceled" // 已取消
+)
+
+// 商品类型：实物要走物流，虚拟商品由站长私下发放（兑换码、文件等）。
+const (
+	ProductPhysical = "physical"
+	ProductVirtual  = "virtual"
+)
+
+// Product 商城商品。
+type Product struct {
+	ID          uint      `gorm:"primaryKey" json:"id"`
+	Title       string    `gorm:"size:200;not null" json:"title"`
+	Slug        string    `gorm:"size:191;uniqueIndex;not null" json:"slug"`
+	Summary     string    `gorm:"size:500" json:"summary"`
+	Description string    `gorm:"type:text" json:"description"`
+	Format      string    `gorm:"size:10;default:markdown" json:"format"`
+	Price       int64     `gorm:"default:0" json:"price"` // 单位：分
+	Cover       string    `gorm:"size:500" json:"cover"`
+	Kind        string    `gorm:"size:20;default:physical" json:"kind"`
+	Stock       int       `gorm:"default:-1" json:"stock"` // -1 表示不限量
+	Status      string    `gorm:"size:20;index;default:draft" json:"status"`
+	SortOrder   int       `gorm:"default:0" json:"sort_order"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+// URL 返回商品详情地址。
+func (p Product) URL() string { return "/shop/" + p.Slug }
+
+// IsPublished 判断商品是否上架。
+func (p Product) IsPublished() bool { return p.Status == ProductPublish }
+
+// SoldOut 判断是否售罄；-1 表示不限量，永远不售罄。
+func (p Product) SoldOut() bool { return p.Stock == 0 }
+
+// IsVirtual 判断是否虚拟商品。
+func (p Product) IsVirtual() bool { return p.Kind == ProductVirtual }
+
+// KindName 返回商品类型的中文名。
+func (p Product) KindName() string {
+	if p.IsVirtual() {
+		return "虚拟商品"
+	}
+	return "实物商品"
+}
+
+// Order 商城订单。金额字段都用「分」，避免浮点误差。
+type Order struct {
+	ID        uint    `gorm:"primaryKey"`
+	OrderNo   string  `gorm:"size:32;uniqueIndex;not null"`
+	ProductID uint    `gorm:"index;not null"`
+	Product   Product `gorm:"foreignKey:ProductID"`
+	UserID    uint    `gorm:"index;not null"`
+	User      User    `gorm:"foreignKey:UserID"`
+	Title     string  `gorm:"size:200"` // 下单时的商品名快照
+	UnitPrice int64   `gorm:"default:0"`
+	Quantity  int     `gorm:"default:1"`
+	Total     int64   `gorm:"default:0"`
+	Contact   string  `gorm:"size:100"`
+	Phone     string  `gorm:"size:50"`
+	Address   string  `gorm:"size:500"`
+	Note      string  `gorm:"type:text"`
+	Status    string  `gorm:"size:20;index;default:pending"`
+	AdminNote string  `gorm:"type:text"`
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// URL 返回订单详情地址。
+func (o Order) URL() string { return "/orders/" + o.OrderNo }
+
+// orderStatusName 返回订单状态的中文名。
+func orderStatusName(s string) string {
+	switch s {
+	case OrderPending:
+		return "待处理"
+	case OrderPaid:
+		return "已付款"
+	case OrderShipped:
+		return "已发货"
+	case OrderDone:
+		return "已完成"
+	case OrderCanceled:
+		return "已取消"
+	}
+	return s
+}
+
+// orderStatuses 列出后台可选的订单状态。
+func orderStatuses() []string {
+	return []string{OrderPending, OrderPaid, OrderShipped, OrderDone, OrderCanceled}
+}
+
+// formatMoney 把「分」格式化成带千分位的金额，例如 129900 → ¥1,299.00。
+func formatMoney(cents int64) string {
+	sign := ""
+	if cents < 0 {
+		sign = "-"
+		cents = -cents
+	}
+	yuan := cents / 100
+	rest := cents % 100
+	d := strconv.FormatInt(yuan, 10)
+	var b strings.Builder
+	for i, r := range d {
+		if i > 0 && (len(d)-i)%3 == 0 {
+			b.WriteByte(',')
+		}
+		b.WriteRune(r)
+	}
+	return fmt.Sprintf("%s¥%s.%02d", sign, b.String(), rest)
+}
+
+// parseMoney 把「129」「129.9」「¥1,299.00」这类输入解析成「分」。
+func parseMoney(raw string) (int64, error) {
+	s := strings.TrimSpace(raw)
+	s = strings.NewReplacer("¥", "", "￥", "", ",", "", " ", "").Replace(s)
+	if s == "" {
+		return 0, nil
+	}
+	neg := strings.HasPrefix(s, "-")
+	s = strings.TrimPrefix(s, "-")
+	parts := strings.SplitN(s, ".", 2)
+	yuan, err := strconv.ParseInt(parts[0], 10, 64)
+	if err != nil || yuan < 0 {
+		return 0, fmt.Errorf("价格格式不正确")
+	}
+	var cents int64
+	if len(parts) == 2 && parts[1] != "" {
+		frac := parts[1]
+		if len(frac) > 2 {
+			frac = frac[:2]
+		}
+		for len(frac) < 2 {
+			frac += "0"
+		}
+		cents, err = strconv.ParseInt(frac, 10, 64)
+		if err != nil || cents < 0 {
+			return 0, fmt.Errorf("价格格式不正确")
+		}
+	}
+	total := yuan*100 + cents
+	if neg {
+		total = -total
+	}
+	return total, nil
+}
+
+// newOrderNo 生成订单号：日期 + 6 位随机十六进制，方便肉眼核对下单时间。
+func newOrderNo() string {
+	return "OD" + time.Now().Format("20060102") + strings.ToUpper(randomHex(3))
+}
+
+// uniqueProductSlug 保证商品地址唯一；传 id>0 时排除自身。
+func (a *App) uniqueProductSlug(id uint, base string) string {
+	if base == "" {
+		base = "product-" + randomHex(3)
+	}
+	slug := base
+	for i := 2; i < 500; i++ {
+		var count int64
+		q := a.db.Model(&Product{}).Where("slug = ?", slug)
+		if id > 0 {
+			q = q.Where("id <> ?", id)
+		}
+		if err := q.Count(&count).Error; err != nil {
+			return slug
+		}
+		if count == 0 {
+			return slug
+		}
+		slug = fmt.Sprintf("%s-%d", base, i)
+	}
+	return base + "-" + randomHex(3)
+}
+
+// shopList 前台商城首页：只列已上架商品。
+func (a *App) shopList(c *gin.Context) {
+	site := a.SiteSettings()
+	if !site.ShopEnabled {
+		a.publicNotFound(c)
+		return
+	}
+	perPage := site.ShopPerPage
+	if perPage < 1 || perPage > 60 {
+		perPage = 12
+	}
+
+	var total int64
+	a.db.Model(&Product{}).Where("status = ?", ProductPublish).Count(&total)
+	pager := a.paginate(c, atoiDefault(c.Query("page"), 1), perPage, int(total))
+
+	var products []Product
+	a.db.Where("status = ?", ProductPublish).
+		Order("sort_order asc, id desc").
+		Limit(perPage).Offset((pager.Page - 1) * perPage).
+		Find(&products)
+
+	a.publicRender(c, http.StatusOK, "front/shop", gin.H{
+		"title":      "商城",
+		"active":     "shop",
+		"products":   products,
+		"pagination": pager,
+		"total":      total,
+	})
+}
+
+// shopProduct 商品详情页，同时给出下单表单。
+func (a *App) shopProduct(c *gin.Context) {
+	site := a.SiteSettings()
+	if !site.ShopEnabled {
+		a.publicNotFound(c)
+		return
+	}
+	slug := strings.TrimSpace(c.Param("slug"))
+	var p Product
+	if slug == "" || a.db.Where("slug = ? AND status = ?", slug, ProductPublish).First(&p).Error != nil {
+		a.publicNotFound(c)
+		return
+	}
+
+	data := gin.H{
+		"title":   p.Title,
+		"active":  "shop",
+		"product": p,
+		"seo":     a.seoProduct(c, p),
+		"jsonLD":  productJSONLD(p, site),
+	}
+	if u := a.CurrentUser(c); u != nil {
+		// 上次下单填过的联系方式直接回填，省得重复输入。
+		var last Order
+		if a.db.Where("user_id = ?", u.ID).Order("id desc").First(&last).Error == nil {
+			data["contact"] = last.Contact
+			data["phone"] = last.Phone
+			data["address"] = last.Address
+		}
+	}
+	a.publicRender(c, http.StatusOK, "front/shop_product", data)
+}
+
+// shopOrderCreate 提交订单。库存有限时在同一个事务里扣减，避免超卖。
+func (a *App) shopOrderCreate(c *gin.Context) {
+	site := a.SiteSettings()
+	if !site.ShopEnabled {
+		a.publicNotFound(c)
+		return
+	}
+	slug := strings.TrimSpace(c.Param("slug"))
+	var p Product
+	if slug == "" || a.db.Where("slug = ? AND status = ?", slug, ProductPublish).First(&p).Error != nil {
+		a.publicNotFound(c)
+		return
+	}
+
+	u := a.CurrentUser(c)
+	if u == nil {
+		a.SetFlash(c, "error", "请先登录后再下单")
+		c.Redirect(http.StatusFound, "/login?next="+p.URL())
+		return
+	}
+
+	qty := atoiDefault(c.PostForm("quantity"), 1)
+	contact := strings.TrimSpace(c.PostForm("contact"))
+	phone := strings.TrimSpace(c.PostForm("phone"))
+	address := strings.TrimSpace(c.PostForm("address"))
+	note := strings.TrimSpace(c.PostForm("note"))
+
+	renderErr := func(msg string) {
+		a.publicRender(c, http.StatusBadRequest, "front/shop_product", gin.H{
+			"title":   p.Title,
+			"active":  "shop",
+			"product": p,
+			"seo":     a.seoProduct(c, p),
+			"jsonLD":  productJSONLD(p, site),
+			"error":   msg,
+			"contact": contact,
+			"phone":   phone,
+			"address": address,
+			"note":    note,
+			"qty":     qty,
+		})
+	}
+
+	if p.SoldOut() {
+		renderErr("这件商品已经售罄了。")
+		return
+	}
+	if qty < 1 || qty > 9 {
+		renderErr("数量请填 1 到 9 之间。")
+		return
+	}
+	if n := len([]rune(contact)); n < 2 || n > 50 {
+		renderErr("请填写称呼（2–50 个字），方便站长联系你。")
+		return
+	}
+	if n := len([]rune(phone)); n < 5 || n > 30 {
+		renderErr("请填写有效的手机号或联系方式。")
+		return
+	}
+	if !p.IsVirtual() && len([]rune(address)) < 5 {
+		renderErr("实物商品需要填写收货地址（不少于 5 个字）。")
+		return
+	}
+	if len([]rune(note)) > 500 {
+		renderErr("备注请控制在 500 字以内。")
+		return
+	}
+
+	order := Order{
+		OrderNo:   newOrderNo(),
+		ProductID: p.ID,
+		UserID:    u.ID,
+		Title:     p.Title,
+		UnitPrice: p.Price,
+		Quantity:  qty,
+		Total:     p.Price * int64(qty),
+		Contact:   truncateRunes(contact, 100),
+		Phone:     truncateRunes(phone, 50),
+		Address:   truncateRunes(address, 500),
+		Note:      truncateRunes(note, 2000),
+		Status:    OrderPending,
+	}
+
+	err := a.db.Transaction(func(tx *gorm.DB) error {
+		if p.Stock >= 0 {
+			res := tx.Model(&Product{}).Where("id = ? AND stock >= ?", p.ID, qty).
+				UpdateColumn("stock", gorm.Expr("stock - ?", qty))
+			if res.Error != nil {
+				return res.Error
+			}
+			if res.RowsAffected == 0 {
+				return errStockShort
+			}
+		}
+		return tx.Create(&order).Error
+	})
+	if err != nil {
+		if err == errStockShort {
+			renderErr("库存不足，换个小一点的数量试试。")
+			return
+		}
+		log.Printf("创建订单失败: %v", err)
+		renderErr("下单失败，请稍后重试。")
+		return
+	}
+
+	a.SetFlash(c, "success", "下单成功，订单号 "+order.OrderNo+"，站长会尽快联系你确认付款。")
+	c.Redirect(http.StatusFound, order.URL())
+}
+
+// errStockShort 表示扣库存时发现数量不够。
+var errStockShort = fmt.Errorf("库存不足")
+
+// myOrders 当前登录用户的下单记录。
+func (a *App) myOrders(c *gin.Context) {
+	u := a.CurrentUser(c)
+	if u == nil {
+		a.SetFlash(c, "error", "请先登录后查看订单")
+		c.Redirect(http.StatusFound, "/login?next=/orders")
+		return
+	}
+	if !a.SiteSettings().ShopEnabled {
+		a.publicNotFound(c)
+		return
+	}
+
+	var orders []Order
+	a.db.Preload("Product").Where("user_id = ?", u.ID).
+		Order("created_at desc, id desc").Limit(100).Find(&orders)
+
+	a.publicRender(c, http.StatusOK, "front/orders", gin.H{
+		"title":  "我的订单",
+		"active": "shop",
+		"orders": orders,
+	})
+}
+
+// orderDetail 订单详情：只有下单人和工作人员能看。
+func (a *App) orderDetail(c *gin.Context) {
+	u := a.CurrentUser(c)
+	if u == nil {
+		a.SetFlash(c, "error", "请先登录后查看订单")
+		c.Redirect(http.StatusFound, "/login?next=/orders")
+		return
+	}
+	var o Order
+	if err := a.db.Preload("Product").Where("order_no = ?", strings.TrimSpace(c.Param("no"))).First(&o).Error; err != nil {
+		a.publicNotFound(c)
+		return
+	}
+	if o.UserID != u.ID && !a.can(u, RoleAuthor) {
+		a.publicNotFound(c)
+		return
+	}
+
+	a.publicRender(c, http.StatusOK, "front/order", gin.H{
+		"title":    "订单 " + o.OrderNo,
+		"active":   "shop",
+		"order":    o,
+		"isStaff":  a.can(u, RoleAuthor),
+		"timeline": orderTimeline(o),
+	})
+}
+
+// orderStep 是订单进度里的一步。
+type orderStep struct {
+	Label string
+	Done  bool
+}
+
+// orderTimeline 把订单状态翻译成四步进度，取消单独处理。
+func orderTimeline(o Order) []orderStep {
+	steps := []orderStep{
+		{Label: "已下单", Done: true},
+		{Label: "已付款", Done: o.Status == OrderPaid || o.Status == OrderShipped || o.Status == OrderDone},
+		{Label: "已发货", Done: o.Status == OrderShipped || o.Status == OrderDone},
+		{Label: "已完成", Done: o.Status == OrderDone},
+	}
+	return steps
+}
+
+// 后台：商品管理
+
+func (a *App) adminProducts(c *gin.Context) {
+	var products []Product
+	a.db.Order("sort_order asc, id desc").Limit(300).Find(&products)
+
+	var publishCount, draftCount int64
+	a.db.Model(&Product{}).Where("status = ?", ProductPublish).Count(&publishCount)
+	a.db.Model(&Product{}).Where("status = ?", ProductDraft).Count(&draftCount)
+
+	a.adminRender(c, http.StatusOK, "admin/products", gin.H{
+		"title":        "商品",
+		"active":       "shop",
+		"products":     products,
+		"publishCount": publishCount,
+		"draftCount":   draftCount,
+	})
+}
+
+func (a *App) adminProductNew(c *gin.Context) {
+	a.adminRender(c, http.StatusOK, "admin/product_form", gin.H{
+		"title":  "新建商品",
+		"active": "shop",
+		"isNew":  true,
+		"product": &Product{
+			Status: ProductPublish,
+			Kind:   ProductPhysical,
+			Stock:  -1,
+		},
+		"priceText": "",
+	})
+}
+
+func (a *App) adminProductEdit(c *gin.Context) {
+	id := parseUint(c.Param("id"))
+	p := &Product{}
+	if id == 0 || a.db.First(p, id).Error != nil {
+		a.SetFlash(c, "error", "商品不存在")
+		c.Redirect(http.StatusFound, "/admin/shop")
+		return
+	}
+	a.adminRender(c, http.StatusOK, "admin/product_form", gin.H{
+		"title":     "编辑商品",
+		"active":    "shop",
+		"isNew":     false,
+		"product":   p,
+		"priceText": formatMoneyInput(p.Price),
+	})
+}
+
+// formatMoneyInput 把「分」还原成表单里好编辑的「元」，例如 12900 → 129。
+func formatMoneyInput(cents int64) string {
+	if cents <= 0 {
+		return ""
+	}
+	if cents%100 == 0 {
+		return strconv.FormatInt(cents/100, 10)
+	}
+	return fmt.Sprintf("%d.%02d", cents/100, cents%100)
+}
+
+// renderProductForm 校验失败时带着原值回填表单。
+func (a *App) renderProductForm(c *gin.Context, status int, p *Product, isNew bool, priceText, msg string) {
+	a.adminRender(c, status, "admin/product_form", gin.H{
+		"title":     "商品",
+		"active":    "shop",
+		"isNew":     isNew,
+		"product":   p,
+		"priceText": priceText,
+		"error":     msg,
+	})
+}
+
+func (a *App) adminProductSave(c *gin.Context) {
+	id := parseUint(c.PostForm("id"))
+	isNew := id == 0
+
+	p := &Product{}
+	if !isNew && a.db.First(p, id).Error != nil {
+		a.SetFlash(c, "error", "商品不存在")
+		c.Redirect(http.StatusFound, "/admin/shop")
+		return
+	}
+
+	title := truncateRunes(strings.TrimSpace(c.PostForm("title")), 200)
+	summary := truncateRunes(strings.TrimSpace(c.PostForm("summary")), 500)
+	desc := strings.TrimSpace(c.PostForm("description"))
+	priceText := strings.TrimSpace(c.PostForm("price"))
+	slugInput := strings.TrimSpace(c.PostForm("slug"))
+	stockText := strings.TrimSpace(c.PostForm("stock"))
+	cover := localAssetURL(strings.TrimSpace(c.PostForm("cover")))
+
+	kind := c.PostForm("kind")
+	if kind != ProductVirtual {
+		kind = ProductPhysical
+	}
+	status := c.PostForm("status")
+	if status != ProductDraft {
+		status = ProductPublish
+	}
+	format := normalizePostFormat(c.PostForm("format"))
+	if format == FormatHTML {
+		desc = sanitizeHTML(desc)
+	}
+
+	// 把提交值放回对象，校验失败时可以原样回填。
+	p.Title = title
+	p.Summary = summary
+	p.Description = desc
+	p.Format = format
+	p.Kind = kind
+	p.Status = status
+	p.Cover = cover
+	p.SortOrder = atoiDefault(c.PostForm("sort_order"), 0)
+
+	price, err := parseMoney(priceText)
+	if err != nil {
+		a.renderProductForm(c, http.StatusBadRequest, p, isNew, priceText, err.Error())
+		return
+	}
+	p.Price = price
+
+	if stockText == "" {
+		p.Stock = -1
+	} else {
+		stock, err := strconv.Atoi(stockText)
+		if err != nil || stock < -1 {
+			a.renderProductForm(c, http.StatusBadRequest, p, isNew, priceText, "库存请填 0 或正整数，留空表示不限量。")
+			return
+		}
+		p.Stock = stock
+	}
+
+	if title == "" {
+		a.renderProductForm(c, http.StatusBadRequest, p, isNew, priceText, "商品名不能为空。")
+		return
+	}
+	if p.Price < 0 {
+		a.renderProductForm(c, http.StatusBadRequest, p, isNew, priceText, "价格不能为负数。")
+		return
+	}
+
+	base := slugify(slugInput)
+	if base == "" {
+		if !isNew && p.Slug != "" {
+			base = p.Slug
+		} else {
+			base = slugBase(title)
+			if base == "" {
+				base = "product-" + randomHex(3)
+			}
+		}
+	}
+	p.Slug = a.uniqueProductSlug(p.ID, base)
+
+	if isNew {
+		if err := a.db.Create(p).Error; err != nil {
+			a.SetFlash(c, "error", "保存失败："+err.Error())
+			c.Redirect(http.StatusFound, "/admin/shop")
+			return
+		}
+	} else if err := a.db.Save(p).Error; err != nil {
+		a.SetFlash(c, "error", "保存失败："+err.Error())
+		c.Redirect(http.StatusFound, "/admin/shop")
+		return
+	}
+
+	a.SetFlash(c, "success", "商品已保存")
+	c.Redirect(http.StatusFound, "/admin/shop")
+}
+
+func (a *App) adminProductDelete(c *gin.Context) {
+	id := parseUint(c.Param("id"))
+	p := &Product{}
+	if id == 0 || a.db.First(p, id).Error != nil {
+		a.SetFlash(c, "error", "商品不存在")
+		c.Redirect(http.StatusFound, "/admin/shop")
+		return
+	}
+
+	// 有订单的商品不物理删除，改成下架，订单详情里还能看到当时的商品信息。
+	var orders int64
+	a.db.Model(&Order{}).Where("product_id = ?", p.ID).Count(&orders)
+	if orders > 0 {
+		a.db.Model(p).Update("status", ProductDraft)
+		a.SetFlash(c, "success", "该商品有 "+strconv.FormatInt(orders, 10)+" 条订单，已改为下架而不是删除。")
+		c.Redirect(http.StatusFound, "/admin/shop")
+		return
+	}
+	if err := a.db.Delete(p).Error; err != nil {
+		a.SetFlash(c, "error", "删除失败："+err.Error())
+	} else {
+		a.SetFlash(c, "success", "商品已删除")
+	}
+	c.Redirect(http.StatusFound, "/admin/shop")
+}
+
+// 后台：订单管理
+
+func (a *App) adminOrders(c *gin.Context) {
+	status := c.Query("status")
+	if status != "" && !validOrderStatus(status) {
+		status = ""
+	}
+	const perPage = 20
+
+	q := a.db.Model(&Order{})
+	if status != "" {
+		q = q.Where("status = ?", status)
+	}
+	var total int64
+	q.Count(&total)
+	pager := a.paginate(c, atoiDefault(c.Query("page"), 1), perPage, int(total))
+
+	var orders []Order
+	listQ := a.db.Preload("User").Preload("Product")
+	if status != "" {
+		listQ = listQ.Where("status = ?", status)
+	}
+	listQ.Order("created_at desc, id desc").
+		Limit(perPage).Offset((pager.Page - 1) * perPage).Find(&orders)
+
+	counts := map[string]int64{}
+	type row struct {
+		Status string
+		Cnt    int64
+	}
+	var rows []row
+	a.db.Model(&Order{}).Select("status, count(*) as cnt").Group("status").Scan(&rows)
+	for _, r := range rows {
+		counts[r.Status] = r.Cnt
+	}
+
+	a.adminRender(c, http.StatusOK, "admin/orders", gin.H{
+		"title":      "订单",
+		"active":     "shop-orders",
+		"orders":     orders,
+		"pagination": pager,
+		"total":      total,
+		"status":     status,
+		"statuses":   orderStatuses(),
+		"counts":     counts,
+	})
+}
+
+func (a *App) adminOrderDetail(c *gin.Context) {
+	id := parseUint(c.Param("id"))
+	var o Order
+	if id == 0 || a.db.Preload("User").Preload("Product").First(&o, id).Error != nil {
+		a.SetFlash(c, "error", "订单不存在")
+		c.Redirect(http.StatusFound, "/admin/orders")
+		return
+	}
+	a.adminRender(c, http.StatusOK, "admin/order", gin.H{
+		"title":    "订单 " + o.OrderNo,
+		"active":   "shop-orders",
+		"order":    o,
+		"statuses": orderStatuses(),
+	})
+}
+
+// adminOrderStatus 推进订单状态；取消时把库存还回去。
+func (a *App) adminOrderStatus(c *gin.Context) {
+	id := parseUint(c.Param("id"))
+	var o Order
+	if id == 0 || a.db.First(&o, id).Error != nil {
+		a.SetFlash(c, "error", "订单不存在")
+		c.Redirect(http.StatusFound, "/admin/orders")
+		return
+	}
+
+	next := c.PostForm("status")
+	if !validOrderStatus(next) {
+		a.SetFlash(c, "error", "未知的订单状态")
+		c.Redirect(http.StatusFound, "/admin/orders/"+strconv.FormatUint(uint64(o.ID), 10))
+		return
+	}
+
+	err := a.db.Transaction(func(tx *gorm.DB) error {
+		if next == OrderCanceled && o.Status != OrderCanceled {
+			var p Product
+			if tx.First(&p, o.ProductID).Error == nil && p.Stock >= 0 {
+				if err := tx.Model(&Product{}).Where("id = ?", p.ID).
+					UpdateColumn("stock", gorm.Expr("stock + ?", o.Quantity)).Error; err != nil {
+					return err
+				}
+			}
+		}
+		updates := map[string]any{"status": next}
+		if note := strings.TrimSpace(c.PostForm("admin_note")); note != "" {
+			updates["admin_note"] = truncateRunes(note, 2000)
+		}
+		return tx.Model(&o).Updates(updates).Error
+	})
+	if err != nil {
+		a.SetFlash(c, "error", "更新失败："+err.Error())
+	} else {
+		a.SetFlash(c, "success", "订单状态已改为「"+orderStatusName(next)+"」")
+	}
+	c.Redirect(http.StatusFound, "/admin/orders/"+strconv.FormatUint(uint64(o.ID), 10))
+}
+
+// validOrderStatus 判断状态值是否在白名单内，避免把任意字符串写进库。
+func validOrderStatus(s string) bool {
+	for _, v := range orderStatuses() {
+		if v == s {
+			return true
+		}
+	}
+	return false
+}
+
+// seoProduct 为商品详情页计算 SEO 信息，商品没有单独填 meta 的字段，用标题和简介。
+func (a *App) seoProduct(c *gin.Context, p Product) seoMeta {
+	site := a.SiteSettings()
+	desc := strings.TrimSpace(p.Summary)
+	if desc == "" {
+		desc = stripMarkdown(p.Description)
+	}
+	image := strings.TrimSpace(p.Cover)
+	if image == "" {
+		image = strings.TrimSpace(site.OGImage)
+	}
+	if image != "" && !isAbsoluteURL(image) {
+		image = absoluteURL(c, site, image)
+	}
+	return seoMeta{
+		Title:       p.Title,
+		Description: truncateRunes(desc, 160),
+		Canonical:   absoluteURL(c, site, p.URL()),
+		Image:       image,
+		Type:        "product",
+		SiteName:    site.Title,
+		Keywords:    site.Keywords,
+	}
+}
+
+// productJSONLD 生成 schema.org Product 结构化数据（价格用元，schema 要求浮点）。
+func productJSONLD(p Product, site SiteSettings) template.JS {
+	base := strings.TrimRight(site.URL, "/")
+	availability := "https://schema.org/InStock"
+	if p.SoldOut() {
+		availability = "https://schema.org/OutOfStock"
+	}
+	return jsonLD(map[string]any{
+		"@context":    "https://schema.org",
+		"@type":       "Product",
+		"name":        p.Title,
+		"description": truncateRunes(stripMarkdown(p.Description), 300),
+		"url":         base + p.URL(),
+		"image":       base + p.Cover,
+		"offers": map[string]any{
+			"@type":         "Offer",
+			"price":         strconv.FormatFloat(float64(p.Price)/100, 'f', 2, 64),
+			"priceCurrency": "CNY",
+			"availability":  availability,
+			"url":           base + p.URL(),
+		},
+	})
+}

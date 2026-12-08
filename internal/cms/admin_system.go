@@ -373,6 +373,7 @@ func (a *App) settingsKVFromForm(c *gin.Context) map[string]string {
 		"sidebar_replies_enabled":   formFlag(c, "sidebar_replies_enabled"),
 		"sidebar_subscribe_enabled": formFlag(c, "sidebar_subscribe_enabled"),
 		"community_enabled":         formFlag(c, "community_enabled"),
+		"shop_enabled":              formFlag(c, "shop_enabled"),
 		"sensitive_words_enabled":   formFlag(c, "sensitive_words_enabled"),
 	}
 	perPage := atoiDefault(c.PostForm("posts_per_page"), 10)
@@ -385,6 +386,11 @@ func (a *App) settingsKVFromForm(c *gin.Context) map[string]string {
 		forumPerPage = 15
 	}
 	kv["community_per_page"] = strconv.Itoa(forumPerPage)
+	shopPerPage := atoiDefault(c.PostForm("shop_per_page"), 12)
+	if shopPerPage < 4 || shopPerPage > 48 {
+		shopPerPage = 12
+	}
+	kv["shop_per_page"] = strconv.Itoa(shopPerPage)
 	action := strings.TrimSpace(c.PostForm("sensitive_words_action"))
 	if action != "mask" && action != "block" {
 		action = "mask"

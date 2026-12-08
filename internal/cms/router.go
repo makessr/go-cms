@@ -82,6 +82,13 @@ func (a *App) buildRouter() *gin.Engine {
 	r.GET("/unsubscribe", a.unsubscribePage)
 	r.POST("/unsubscribe", a.unsubscribeSubmit)
 
+	// 商城：商品浏览 + 下单，付款走线下，订单在后台处理。
+	r.GET("/shop", a.shopList)
+	r.GET("/shop/:slug", a.shopProduct)
+	r.POST("/shop/:slug/order", a.shopOrderCreate)
+	r.GET("/orders", a.myOrders)
+	r.GET("/orders/:no", a.orderDetail)
+
 	// GEO / SEO
 	r.GET("/llms.txt", a.llmsTXT)
 	r.GET("/robots.txt", a.robotsTXT)
@@ -180,6 +187,16 @@ func (a *App) buildRouter() *gin.Engine {
 			auth.GET("/profile", a.adminProfileGet)
 			auth.POST("/profile", a.adminProfileSave)
 			auth.POST("/profile/password", a.adminPasswordSave)
+
+			// 商城管理
+			auth.GET("/shop", a.adminProducts)
+			auth.GET("/shop/new", a.adminProductNew)
+			auth.GET("/shop/edit/:id", a.adminProductEdit)
+			auth.POST("/shop/save", a.adminProductSave)
+			auth.POST("/shop/delete/:id", a.adminProductDelete)
+			auth.GET("/orders", a.adminOrders)
+			auth.GET("/orders/:id", a.adminOrderDetail)
+			auth.POST("/orders/:id/status", a.adminOrderStatus)
 		}
 	}
 

@@ -1,4 +1,4 @@
-﻿{{define "content"}}
+{{define "content"}}
 {{if eq .pagination.Page 1}}
 {{if .slides}}
 <section class="hero-slides" id="heroSlides">
@@ -47,8 +47,15 @@
 </div>
 
 {{if .cards}}
-<div class="feed-list">
+<div class="feed-list" id="feedList">
   {{range .cards}}{{template "postcard" .}}{{end}}
+</div>
+<div class="feed-more-wrap">
+  <button class="btn" id="feedMore" type="button"{{with .pagination}}{{if .HasNext}} data-next="{{.NextURL}}"{{end}}{{end}}>{{T $.lang `加载更多`}}</button>
+  <p class="feed-more-hint" id="feedMoreHint" role="status"
+     data-loading="{{T $.lang `正在加载…`}}"
+     data-done="{{T $.lang `已经到底了。`}}"
+     data-failed="{{T $.lang `加载失败，点按钮重试，或用底部分页。`}}"></p>
 </div>
 {{template "pagination" .}}
 {{else}}

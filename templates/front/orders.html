@@ -1,0 +1,37 @@
+{{define "content"}}
+<section class="page-head">
+  <p class="eyebrow">{{T $.lang `商城`}}</p>
+  <h1>{{T $.lang `我的订单`}}</h1>
+  <p class="page-sub">{{T $.lang `下单后在这里查看处理进度，付款由站长线下确认。`}}</p>
+</section>
+
+{{if .orders}}
+<div class="order-list">
+  {{range .orders}}
+  <article class="order-card">
+    <a class="order-thumb" href="{{.URL}}" aria-hidden="true" tabindex="-1">
+      {{if .Product.Cover}}<img src="{{.Product.Cover}}" alt="" loading="lazy">{{else}}<span class="product-ph">{{initial .Title}}</span>{{end}}
+    </a>
+    <div class="order-body">
+      <div class="order-head">
+        <a class="order-title" href="{{.URL}}">{{.Title}}</a>
+        <span class="order-badge is-{{.Status}}">{{orderStatus .Status}}</span>
+      </div>
+      <p class="order-meta">
+        <span>{{T $.lang `订单号`}} {{.OrderNo}}</span>
+        <span>{{T $.lang `数量`}} {{.Quantity}}</span>
+        <span>{{T $.lang `合计`}} {{money .Total}}</span>
+        <span>{{datetime .CreatedAt}}</span>
+      </p>
+    </div>
+  </article>
+  {{end}}
+</div>
+{{else}}
+<div class="empty">
+  <h3>{{T $.lang `还没有订单`}}</h3>
+  <p>{{T $.lang `去商城看看有什么。`}}</p>
+  <a class="btn is-primary" href="/shop">{{T $.lang `逛商城`}}</a>
+</div>
+{{end}}
+{{end}}

@@ -84,7 +84,7 @@ export CMS_DB_DSN='gocms:强密码@tcp(127.0.0.1:3306)/gocms?charset=utf8mb4&par
 ./gocms
 ```
 
-启动时会自动迁移 26 张表并写入默认数据。已在本机 MySQL 8.4 上实测（见第 9 节），MariaDB 10.x 语法兼容，未单独实测。
+启动时会自动迁移 28 张表（含商城 products / orders）并写入默认数据。已在本机 MySQL 8.4 上实测（见第 9 节），MariaDB 10.x 语法兼容，未单独实测。
 
 MySQL 下后台「备份」页会提示「请在数据库端备份」，用 `mysqldump`：
 
@@ -211,7 +211,7 @@ server {
 | 项目 | 结论 |
 | --- | --- |
 | SQLite | 全量 `go test ./...` 通过；前台首页、文章页、社区、搜索、RSS、sitemap 均 200 |
-| MySQL 8.4 | 起容器 `mysql:8.4` 实测：自动迁移 26 张表、种子数据 40 条配置；管理员登录、发文（含标签）、前台文章页与首页卡片、社区注册发问、20+ 个后台页面全部正常 |
+| MySQL 8.4 | 起容器 `mysql:8.4` 实测：自动迁移 28 张表、写入默认站点配置；管理员登录、发文（含标签）、前台文章页与首页卡片、社区注册发问、20+ 个后台页面全部正常 |
 | MySQL 方言修正 | 修了 3 处 SQLite 特有写法：`settings.key` 是 MySQL 保留字（改为结构化条件自动加引号）、按天统计的 `strftime`（改为按驱动分支）、后台备份入口在非 SQLite 下给出明确提示 |
 | PostgreSQL | 语法已按驱动适配，但本机拉不到 `postgres` 镜像（registry 网络不可达），**未做真实联调** |
 | SMTP | 本机起最小 SMTP 收件端实测：后台「保存并发送测试邮件」能真实投递，抓到的邮件是 `multipart/alternative`，纯文本与 HTML 两段 base64 正常，中文主题正确编码；本轮补上了缺失的 `Date` 与 `Message-ID` 头；SMTP 端口不通时错误会原样显示在后台提示里 |

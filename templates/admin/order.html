@@ -1,0 +1,59 @@
+{{define "content"}}
+<div class="page-head">
+  <div>
+    <h1>订单 {{.order.OrderNo}}</h1>
+    <p class="muted">{{datetime .order.CreatedAt}} 下单 · 当前状态 {{orderStatus .order.Status}}</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn" href="/admin/orders">返回列表</a>
+  </div>
+</div>
+
+<div class="order-grid">
+  <section class="card">
+    <h2 class="block-title">商品</h2>
+    <div class="order-item">
+      {{if .order.Product.Cover}}<img class="mall-thumb" src="{{.order.Product.Cover}}" alt="" loading="lazy">{{else}}<span class="mall-thumb is-ph">{{initial .order.Title}}</span>{{end}}
+      <div>
+        <a class="title-link" href="/shop/{{.order.Product.Slug}}" target="_blank" rel="noopener">{{.order.Title}}</a>
+        <p class="row-meta">{{money .order.UnitPrice}} × {{.order.Quantity}} = <strong>{{money .order.Total}}</strong></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 class="block-title">买家与收货</h2>
+    <dl class="order-facts">
+      <dt>买家</dt><dd>{{with .order.User}}<a href="/u/{{.Username}}" target="_blank" rel="noopener">{{.Name}}</a>{{else}}·{{end}}</dd>
+      <dt>称呼</dt><dd>{{.order.Contact}}</dd>
+      <dt>联系方式</dt><dd>{{.order.Phone}}</dd>
+      {{if .order.Address}}<dt>收货地址</dt><dd>{{.order.Address}}</dd>{{end}}
+      {{if .order.Note}}<dt>买家备注</dt><dd>{{.order.Note}}</dd>{{end}}
+    </dl>
+  </section>
+</div>
+
+<section class="card">
+  <h2 class="block-title">处理订单</h2>
+  <form method="post" action="/admin/orders/{{.order.ID}}/status" class="form">
+    {{.csrf}}
+    <div class="field-row">
+      <label class="field">
+        <span>改为状态</span>
+        <select name="status">
+          {{range .statuses}}<option value="{{.}}"{{if eq $.order.Status .}} selected{{end}}>{{orderStatus .}}</option>{{end}}
+        </select>
+      </label>
+    </div>
+    <label class="field">
+      <span>给买家的留言（可选）</span>
+      <textarea name="admin_note" rows="3" placeholder="例如：已收到转账，今天发出；或改约时间">{{.order.AdminNote}}</textarea>
+      <small class="hint">会显示在买家的订单详情里；留空则不覆盖已有留言。</small>
+    </label>
+    <p class="hint">取消订单会自动把库存加回去。</p>
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">保存状态</button>
+    </div>
+  </form>
+</section>
+{{end}}

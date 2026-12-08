@@ -1,0 +1,52 @@
+{{define "content"}}
+<div class="page-head page-head-row">
+  <div>
+    <h1>订单</h1>
+    <p class="muted">用户下单后由这里处理：确认收款、发货、标记完成。付款走线下，记得核对转账记录再改状态。</p>
+  </div>
+</div>
+
+<div class="tabs">
+  <a class="tab {{if eq .status ""}}active{{end}}" href="/admin/orders">全部</a>
+  {{range .statuses}}
+  <a class="tab {{if eq $.status .}}active{{end}}" href="/admin/orders?status={{.}}">{{orderStatus .}} <span class="count">{{index $.counts .}}</span></a>
+  {{end}}
+</div>
+
+<section class="card card-flush">
+  {{if .orders}}
+  <table class="table">
+    <thead>
+      <tr>
+        <th style="width:170px">订单号</th>
+        <th class="col-main">商品</th>
+        <th style="width:120px">买家</th>
+        <th style="width:100px">金额</th>
+        <th style="width:90px">状态</th>
+        <th style="width:130px">下单时间</th>
+        <th style="width:70px">操作</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .orders}}
+      <tr>
+        <td><a class="title-link" href="/admin/orders/{{.ID}}">{{.OrderNo}}</a></td>
+        <td class="col-main">
+          <strong>{{.Title}}</strong>
+          <p class="row-meta">数量 {{.Quantity}}{{if .Contact}} · {{.Contact}}{{end}}{{if .Phone}} · {{.Phone}}{{end}}</p>
+        </td>
+        <td>{{with .User}}{{.Name}}{{else}}·{{end}}</td>
+        <td><strong>{{money .Total}}</strong></td>
+        <td><span class="badge badge-{{.Status}}">{{orderStatus .Status}}</span></td>
+        <td class="muted small">{{datetime .CreatedAt}}</td>
+        <td><a class="link-btn" href="/admin/orders/{{.ID}}">处理</a></td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <div class="empty-state"><p>这个状态下没有订单。</p></div>
+  {{end}}
+</section>
+{{template "pagination" .}}
+{{end}}
