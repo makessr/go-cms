@@ -24,9 +24,15 @@
         </a>
         <div>
           <a class="order-title" href="{{.order.Product.URL}}">{{.order.Title}}</a>
-          <p class="order-meta"><span>{{money .order.UnitPrice}} × {{.order.Quantity}}</span><span>{{T $.lang `合计`}} {{money .order.Total}}</span></p>
+          <p class="order-meta"><span>{{money .order.UnitPrice}} × {{.order.Quantity}}</span></p>
         </div>
       </div>
+      <dl class="order-facts">
+        <dt>{{T $.lang `商品金额`}}</dt><dd>{{money .order.GoodsAmount}}</dd>
+        <dt>{{T $.lang `运费`}}</dt><dd>{{money .order.ShippingFee}}</dd>
+        <dt>{{T $.lang `优惠`}}</dt><dd>{{if .order.CouponCode}}-{{money .order.Discount}}（{{.order.CouponCode}}）{{else}}{{money .order.Discount}}{{end}}</dd>
+        <dt>{{T $.lang `实付`}}</dt><dd><strong>{{money .order.Total}}</strong></dd>
+      </dl>
     </section>
 
     <section class="order-panel">

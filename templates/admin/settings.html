@@ -377,8 +377,18 @@
         <input type="number" name="shop_per_page" min="4" max="48" value="{{if index .settings "shop_per_page"}}{{index .settings "shop_per_page"}}{{else}}12{{end}}">
         <span class="field-hint">4–48，默认 12。</span>
       </label>
+      <label class="field">
+        <span class="field-label">运费（元）</span>
+        <input type="number" name="shop_shipping_fee" min="0" step="0.01" value="{{centsInput (index .settings "shop_shipping_fee")}}">
+        <span class="field-hint">默认 0（免运费）；下单时计入订单总价。</span>
+      </label>
+      <label class="field">
+        <span class="field-label">免运费门槛（元）</span>
+        <input type="number" name="shop_free_shipping" min="0" step="0.01" value="{{centsInput (index .settings "shop_free_shipping")}}">
+        <span class="field-hint">商品金额满此值免运费；0 表示不设门槛。</span>
+      </label>
     </div>
-    <p class="hint">商品与订单在「商城 → 商品 / 订单」管理，付款由站长线下确认。</p>
+    <p class="hint">商品、订单与优惠券在「商城」分组管理，付款由站长线下确认。</p>
   </section>
   <section class="card" id="payment">
     <h2 class="card-title">在线支付</h2>

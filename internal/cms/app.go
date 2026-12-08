@@ -158,7 +158,7 @@ func (a *App) migrate() error {
 		&Question{}, &Answer{}, &ForumComment{}, &ForumTag{}, &SensitiveWord{}, &QuestionFollow{}, &Notification{}, &Message{}, &Report{},
 		&NotificationPreference{}, &SensitiveHit{}, &MessageBlock{},
 		&Announcement{},
-		&Product{}, &Order{},
+		&Product{}, &Order{}, &Coupon{},
 		&MailLog{},
 	); err != nil {
 		return fmt.Errorf("数据库迁移失败: %w", err)
@@ -203,6 +203,8 @@ var defaultSettings = map[string]string{
 	"community_per_page":      "15",
 	"shop_enabled":            "1",
 	"shop_per_page":           "12",
+	"shop_shipping_fee":       "0",
+	"shop_free_shipping":      "0",
 	"menu_shop_added":         "0",
 	"pay_enabled":             "0",
 	"pay_provider":            "epay",
@@ -485,10 +487,13 @@ type SiteSettings struct {
 	// 四类页面的右栏模块布局（值形如 "announce:1,stats:2"）。
 	SidebarLayouts map[string]string
 
-	CommunityEnabled   bool
-	CommunityPerPage   int
-	ShopEnabled        bool
-	ShopPerPage        int
+	CommunityEnabled bool
+	CommunityPerPage int
+	ShopEnabled      bool
+	ShopPerPage      int
+	// 商城运费，单位均为分。ShopFreeShipping 为 0 表示不设免运费门槛。
+	ShopShippingFee    int64
+	ShopFreeShipping   int64
 	SensitiveEnabled   bool
 	SensitiveAction    string
 	SensitiveWhitelist string
@@ -575,6 +580,8 @@ func (a *App) SiteSettings() SiteSettings {
 		CommunityPerPage: atoiDefault(get("community_per_page", "15"), 15),
 		ShopEnabled:      get("shop_enabled", "1") == "1",
 		ShopPerPage:      atoiDefault(get("shop_per_page", "12"), 12),
+		ShopShippingFee:  parseCents(get("shop_shipping_fee", "0")),
+		ShopFreeShipping: parseCents(get("shop_free_shipping", "0")),
 		PayEnabled:       get("pay_enabled", "0") == "1",
 		PayProvider:      get("pay_provider", PayProviderEpay),
 		EpayGateway:      get("epay_gateway", ""),
@@ -603,6 +610,15 @@ func (a *App) SiteSettings() SiteSettings {
 		ContentWidth: atoiDefault(get("theme_content_width", "1200"), 1200),
 		FontScale:    atoiDefault(get("theme_font_scale", "100"), 100),
 	}
+}
+
+// parseCents 读取以「分」为单位的设置值，非法或负数按 0 处理。
+func parseCents(s string) int64 {
+	n, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64)
+	if err != nil || n < 0 {
+		return 0
+	}
+	return n
 }
 
 func newMarkdown() goldmark.Markdown {

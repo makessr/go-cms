@@ -1,0 +1,62 @@
+{{define "content"}}
+<div class="page-head">
+  <div>
+    <h1>优惠券</h1>
+    <p class="muted">前台商品页下单时可填优惠码。优惠只抵扣商品金额，不抵扣运费。</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-primary" href="/admin/coupons/new">新建优惠券</a>
+  </div>
+</div>
+
+<section class="card card-flush">
+  <table class="table">
+    <thead>
+      <tr>
+        <th class="col-main">优惠码</th>
+        <th>类型</th>
+        <th>面值</th>
+        <th>最低商品金额</th>
+        <th>已用 / 上限</th>
+        <th>有效期</th>
+        <th>状态</th>
+        <th class="ta-right">操作</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .coupons}}
+      <tr>
+        <td class="col-main"><strong class="mono">{{.Code}}</strong></td>
+        <td>{{.KindName}}</td>
+        <td>{{.ValueText}}</td>
+        <td>{{if .MinTotal}}{{money .MinTotal}}{{else}}不限{{end}}</td>
+        <td>{{.Used}} / {{.MaxUsesText}}</td>
+        <td class="muted small">
+          {{if .StartsAt}}{{datetime .StartsAt}}{{else}}立即{{end}}
+          –
+          {{if .ExpiresAt}}{{datetime .ExpiresAt}}{{else}}不限{{end}}
+        </td>
+        <td>
+          {{if not .Enabled}}<span class="badge">已停用</span>
+          {{else if .Expired $.now}}<span class="badge">已过期</span>
+          {{else}}<span class="badge badge-publish">可用</span>{{end}}
+        </td>
+        <td class="ta-right">
+          <div class="row-actions">
+            <a class="link-btn" href="/admin/coupons/edit/{{.ID}}">编辑</a>
+            <form method="post" action="/admin/coupons/delete/{{.ID}}" class="inline-form" data-confirm="确定删除这张优惠券吗？已下单的订单会保留优惠记录。">
+              {{$.csrf}}
+              <button type="submit" class="link-btn danger">删除</button>
+            </form>
+          </div>
+        </td>
+      </tr>
+      {{else}}
+      <tr>
+        <td colspan="8" class="muted">还没有优惠券，点右上角「新建优惠券」创建第一张。</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</section>
+{{end}}

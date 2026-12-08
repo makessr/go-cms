@@ -1,6 +1,7 @@
 package cms
 
 import (
+	"errors"
 	"fmt"
 	"html/template"
 	"log"
@@ -114,13 +115,17 @@ type Order struct {
 	Title     string  `gorm:"size:200"` // 下单时的商品名快照
 	UnitPrice int64   `gorm:"default:0"`
 	Quantity  int     `gorm:"default:1"`
-	Total     int64   `gorm:"default:0"`
-	Contact   string  `gorm:"size:100"`
-	Phone     string  `gorm:"size:50"`
-	Address   string  `gorm:"size:500"`
-	Note      string  `gorm:"type:text"`
-	Status    string  `gorm:"size:20;index;default:pending"`
-	AdminNote string  `gorm:"type:text"`
+	// Total 是实付金额 = 商品金额 + 运费 - 优惠（不低于 0）。
+	Total       int64  `gorm:"default:0"`
+	ShippingFee int64  `gorm:"default:0"` // 运费，单位：分
+	CouponCode  string `gorm:"size:64"`   // 下单时使用的优惠码，空表示未用券
+	Discount    int64  `gorm:"default:0"` // 优惠金额，单位：分
+	Contact     string `gorm:"size:100"`
+	Phone       string `gorm:"size:50"`
+	Address     string `gorm:"size:500"`
+	Note        string `gorm:"type:text"`
+	Status      string `gorm:"size:20;index;default:pending"`
+	AdminNote   string `gorm:"type:text"`
 
 	// 在线支付相关：下单时选中的网关、网关交易号、支付渠道与到账时间。
 	Provider   string `gorm:"size:20"`
@@ -143,6 +148,21 @@ type Order struct {
 
 // URL 返回订单详情地址。
 func (o Order) URL() string { return "/orders/" + o.OrderNo }
+
+// GoodsAmount 返回订单的商品金额（单价 × 数量），不含运费与优惠。
+func (o Order) GoodsAmount() int64 { return o.UnitPrice * int64(o.Quantity) }
+
+// shippingFeeFor 按站点设置计算订单运费：商品金额达到免运费门槛时不收运费。
+// shop_free_shipping 为 0 表示不设门槛；商品金额为 0 时也不收运费。
+func shippingFeeFor(goods int64, site SiteSettings) int64 {
+	if goods <= 0 || site.ShopShippingFee <= 0 {
+		return 0
+	}
+	if site.ShopFreeShipping > 0 && goods >= site.ShopFreeShipping {
+		return 0
+	}
+	return site.ShopShippingFee
+}
 
 // orderStatusName 返回订单状态的中文名。
 func orderStatusName(s string) string {
@@ -304,6 +324,11 @@ func (a *App) shopProduct(c *gin.Context) {
 		"jsonLD":   productJSONLD(p, site),
 		"payReady": a.payConfig().ready(),
 		"payName":  payProviderName(a.payConfig().provider()),
+		// 表单默认值，避免未登录或没有历史订单时模板渲染出空值标记。
+		"contact": "",
+		"phone":   "",
+		"address": "",
+		"coupon":  "",
 	}
 	if u := a.CurrentUser(c); u != nil {
 		// 上次下单填过的联系方式直接回填，省得重复输入。
@@ -343,6 +368,7 @@ func (a *App) shopOrderCreate(c *gin.Context) {
 	phone := strings.TrimSpace(c.PostForm("phone"))
 	address := strings.TrimSpace(c.PostForm("address"))
 	note := strings.TrimSpace(c.PostForm("note"))
+	couponInput := strings.TrimSpace(c.PostForm("coupon"))
 
 	renderErr := func(msg string) {
 		a.publicRender(c, http.StatusBadRequest, "front/shop_product", gin.H{
@@ -357,6 +383,7 @@ func (a *App) shopOrderCreate(c *gin.Context) {
 			"address": address,
 			"note":    note,
 			"qty":     qty,
+			"coupon":  couponInput,
 		})
 	}
 
@@ -385,20 +412,22 @@ func (a *App) shopOrderCreate(c *gin.Context) {
 		return
 	}
 
+	goodsAmount := p.Price * int64(qty)
 	order := Order{
-		OrderNo:   newOrderNo(),
-		ProductID: p.ID,
-		UserID:    u.ID,
-		Title:     p.Title,
-		UnitPrice: p.Price,
-		Quantity:  qty,
-		Total:     p.Price * int64(qty),
-		Contact:   truncateRunes(contact, 100),
-		Phone:     truncateRunes(phone, 50),
-		Address:   truncateRunes(address, 500),
-		Note:      truncateRunes(note, 2000),
-		Status:    OrderPending,
+		OrderNo:     newOrderNo(),
+		ProductID:   p.ID,
+		UserID:      u.ID,
+		Title:       p.Title,
+		UnitPrice:   p.Price,
+		Quantity:    qty,
+		ShippingFee: shippingFeeFor(goodsAmount, site),
+		Contact:     truncateRunes(contact, 100),
+		Phone:       truncateRunes(phone, 50),
+		Address:     truncateRunes(address, 500),
+		Note:        truncateRunes(note, 2000),
+		Status:      OrderPending,
 	}
+	couponCode := normalizeCouponCode(couponInput)
 
 	err := a.db.Transaction(func(tx *gorm.DB) error {
 		if p.Stock >= 0 {
@@ -411,11 +440,28 @@ func (a *App) shopOrderCreate(c *gin.Context) {
 				return errStockShort
 			}
 		}
+		if couponCode != "" {
+			cp, discount, err := consumeCoupon(tx, couponCode, goodsAmount, time.Now())
+			if err != nil {
+				return err
+			}
+			order.CouponCode = cp.Code
+			order.Discount = discount
+		}
+		order.Total = goodsAmount + order.ShippingFee - order.Discount
+		if order.Total < 0 {
+			order.Total = 0
+		}
 		return tx.Create(&order).Error
 	})
 	if err != nil {
 		if err == errStockShort {
 			renderErr("库存不足，换个小一点的数量试试。")
+			return
+		}
+		var reject couponReject
+		if errors.As(err, &reject) {
+			renderErr(reject.reason)
 			return
 		}
 		log.Printf("创建订单失败: %v", err)
@@ -424,9 +470,14 @@ func (a *App) shopOrderCreate(c *gin.Context) {
 	}
 
 	cfg := a.payConfig()
-	if cfg.ready() {
+	if cfg.ready() && order.Total > 0 {
 		a.SetFlash(c, "success", "下单成功，订单号 "+order.OrderNo+"，请完成支付。")
 		c.Redirect(http.StatusFound, "/pay/order/"+order.OrderNo)
+		return
+	}
+	if order.Total == 0 {
+		a.SetFlash(c, "success", "下单成功，订单号 "+order.OrderNo+"，订单金额已为 0，无需在线支付。")
+		c.Redirect(http.StatusFound, order.URL())
 		return
 	}
 	a.SetFlash(c, "success", "下单成功，订单号 "+order.OrderNo+"，站长会尽快联系你确认付款。")
@@ -485,7 +536,7 @@ func (a *App) orderDetail(c *gin.Context) {
 		"order":      o,
 		"isStaff":    a.can(u, RoleAuthor),
 		"timeline":   orderTimeline(o),
-		"canPay":     o.Status == OrderPending && o.UserID == u.ID && cfg.ready(),
+		"canPay":     o.Status == OrderPending && o.UserID == u.ID && cfg.ready() && o.Total > 0,
 		"payEnabled": cfg.Enabled,
 		"payName":    payProviderName(o.Provider),
 	})
@@ -860,6 +911,14 @@ func (a *App) transitionOrder(o *Order, next, adminNote, refundNote string, refu
 		}
 		if restore {
 			o.StockRestored = true
+		}
+		// 取消订单退回优惠券次数（不低于 0）。退款不回退，避免同一张券
+		// 在退款后还能再次使用；该规则同样写在 README。
+		if next == OrderCanceled && o.CouponCode != "" {
+			if err := tx.Model(&Coupon{}).Where("code = ? AND used > 0", o.CouponCode).
+				UpdateColumn("used", gorm.Expr("used - 1")).Error; err != nil {
+				return err
+			}
 		}
 		return nil
 	})

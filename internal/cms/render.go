@@ -255,6 +255,14 @@ func (a *App) templateFuncs() template.FuncMap {
 		"money":       formatMoney,
 		"moneyInput":  formatMoneyInput,
 		"orderStatus": orderStatusName,
+		// 设置里的金额以「分」存储，编辑表单按「元」回填。
+		"centsInput": func(s string) string {
+			v := parseCents(s)
+			if v == 0 {
+				return "0"
+			}
+			return formatMoneyInput(v)
+		},
 		// 支付网关中文名，后台订单详情与前台订单页共用。
 		"payProviderName": payProviderName,
 		"productKind": func(k string) string {

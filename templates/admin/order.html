@@ -16,9 +16,15 @@
       {{if .order.Product.Cover}}<img class="mall-thumb" src="{{.order.Product.Cover}}" alt="" loading="lazy">{{else}}<span class="mall-thumb is-ph">{{initial .order.Title}}</span>{{end}}
       <div>
         <a class="title-link" href="/shop/{{.order.Product.Slug}}" target="_blank" rel="noopener">{{.order.Title}}</a>
-        <p class="row-meta">{{money .order.UnitPrice}} × {{.order.Quantity}} = <strong>{{money .order.Total}}</strong></p>
+        <p class="row-meta">{{money .order.UnitPrice}} × {{.order.Quantity}}</p>
       </div>
     </div>
+    <dl class="order-facts">
+      <dt>商品金额</dt><dd>{{money .order.GoodsAmount}}</dd>
+      <dt>运费</dt><dd>{{money .order.ShippingFee}}</dd>
+      <dt>优惠</dt><dd>{{if .order.CouponCode}}-{{money .order.Discount}}（{{.order.CouponCode}}）{{else}}{{money .order.Discount}}{{end}}</dd>
+      <dt>实付</dt><dd><strong>{{money .order.Total}}</strong></dd>
+    </dl>
   </section>
 
   <section class="card">
@@ -85,7 +91,7 @@
       <span>我确认已经通过原支付渠道退款，并已核对金额</span>
     </label>
     {{end}}
-    <p class="hint">未付款取消、未发货退款会自动回补库存；已发货或已完成的订单默认不改库存。</p>
+    <p class="hint">未付款取消、未发货退款会自动回补库存；已发货或已完成的订单默认不改库存。取消订单会退回优惠券次数，退款不退券。</p>
     <div class="form-actions">
       <button type="submit" class="btn btn-primary">保存状态</button>
     </div>

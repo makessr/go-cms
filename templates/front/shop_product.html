@@ -25,6 +25,9 @@
       {{else if ge .product.Stock 0}}<span class="stock">{{T $.lang `库存`}} {{.product.Stock}}</span>
       {{else}}<span class="stock is-in">{{T $.lang `现货，不限量`}}</span>{{end}}
     </div>
+    <p class="product-note">
+      {{if gt .site.ShopShippingFee 0}}运费 {{money .site.ShopShippingFee}}{{if gt .site.ShopFreeShipping 0}}，商品金额满 {{money .site.ShopFreeShipping}} 免运费{{end}}{{else}}免运费{{end}}
+    </p>
 
     {{if .error}}<div class="flash flash-error" role="alert"><span>{{.error}}</span></div>{{end}}
 
@@ -60,6 +63,10 @@
       <label class="field">
         <span>{{T $.lang `备注`}}</span>
         <textarea name="note" rows="3" maxlength="500" placeholder="{{T $.lang `选填，例如尺码、颜色、期望发货时间`}}">{{.note}}</textarea>
+      </label>
+      <label class="field">
+        <span>{{T $.lang `优惠码`}}</span>
+        <input type="text" name="coupon" value="{{.coupon}}" maxlength="64" placeholder="{{T $.lang `选填，提交时校验`}}" autocomplete="off">
       </label>
       <p class="buy-hint">{{if .payReady}}{{T $.lang `提交后跳转支付，付款成功后订单自动变为已付款。`}}{{else}}{{T $.lang `提交后生成订单，付款方式由站长线下确认（微信 / 支付宝 / 转账），确认付款后安排发货。`}}{{end}}</p>
       <button class="btn is-primary btn-block" type="submit">{{T $.lang `提交订单`}}</button>
