@@ -191,7 +191,7 @@ func (a *App) seed() error {
 	// 站点配置
 	for k, v := range defaultSettings {
 		var s Setting
-		err := a.db.First(&s, "key = ?", k).Error
+		err := a.db.Where(&Setting{Key: k}).First(&s).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			if err := a.db.Create(&Setting{Key: k, Value: v}).Error; err != nil {
 				return fmt.Errorf("写入默认配置失败: %w", err)
@@ -312,7 +312,7 @@ func (a *App) seed() error {
 // setting 读取单个配置，不存在时返回默认值。
 func (a *App) setting(key, fallback string) string {
 	var s Setting
-	if err := a.db.First(&s, "key = ?", key).Error; err != nil {
+	if err := a.db.Where(&Setting{Key: key}).First(&s).Error; err != nil {
 		return fallback
 	}
 	return s.Value

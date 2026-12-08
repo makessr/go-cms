@@ -273,6 +273,8 @@ func buildMailMessageHTML(from, to, subject, text, htmlBody string) []byte {
 	b.WriteString("From: " + from + "\r\n")
 	b.WriteString("To: " + to + "\r\n")
 	b.WriteString("Subject: " + subject + "\r\n")
+	b.WriteString("Date: " + time.Now().Format(time.RFC1123Z) + "\r\n")
+	b.WriteString("Message-ID: <" + randomHex(16) + "@" + mailIDDomain(from) + ">\r\n")
 	b.WriteString("MIME-Version: 1.0\r\n")
 
 	if htmlBody == "" {
@@ -306,6 +308,17 @@ func writeBase64Lines(b *strings.Builder, body string) {
 	for _, chunk := range chunkString(encoded, 76) {
 		b.WriteString(chunk + "\r\n")
 	}
+}
+
+// mailIDDomain 从发件地址里取域名，用于拼 Message-ID；取不到时用 gocms.local。
+func mailIDDomain(from string) string {
+	if i := strings.LastIndex(from, "@"); i >= 0 && i < len(from)-1 {
+		domain := strings.TrimRight(strings.TrimSpace(from[i+1:]), ">")
+		if domain != "" && !strings.ContainsAny(domain, " <>\"") {
+			return domain
+		}
+	}
+	return "gocms.local"
 }
 
 func chunkString(s string, size int) []string {

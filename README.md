@@ -37,6 +37,15 @@ go run .
 
 > 登录后请立刻在「个人资料」里改密码。
 
+### 打包与部署
+
+```powershell
+pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1      # Windows
+bash scripts/build.sh                                                # Linux / macOS
+```
+
+产出 `dist/gocms-<os>-<arch>/`（含模板、静态资源、主题、`assets/`、空的 `data/uploads/`）和对应压缩包，默认 `windows/amd64`、`linux/amd64`、`linux/arm64`。数据库选型、Nginx、systemd、备份与上线清单见 [docs/DEPLOY.md](docs/DEPLOY.md)。
+
 ### 环境变量
 
 | 变量 | 默认值 | 说明 |
@@ -92,6 +101,8 @@ templates/
   front/                    前台布局与页面
 static/                     admin.css / admin.js / front.css / front.js
 themes/                     可切换主题包（<名称>/theme.json + static/theme.css + 可选 templates/）
+scripts/                    构建脚本：build.ps1（Windows）/ build.sh（Linux、macOS）
+docs/DEPLOY.md              部署手册：反向代理、systemd、数据库、备份、安全清单
 docs/screenshots/           前台真实渲染截图
 assets/ip2region_v4.xdb     离线 IP 归属地库（11 MB）
 data/                       运行时生成：cms.db、uploads/、config.json
@@ -378,7 +389,7 @@ data/                       运行时生成：cms.db、uploads/、config.json
 Logo / 图标与页面宽度实测：后台上传 128×128 PNG 作为 Logo（自动转 WebP）后，前台 `.brand-mark` 变为 `<img>`、`<link rel="icon">` 指向同一文件，`--shell-w` 由 1080 生效（内容区明显收窄）；把 `site_logo` / `site_favicon` 清空、宽度改回 1200 后，前台恢复内置六边形图标与 1200px。`localAssetURL` 只放行 `/` 开头或 `http(s)://`，`javascript:` 等被丢弃，宽度超出 960–1600 回落 1200，均有单测覆盖（`TestSettingsKVFromFormBrandFields`、`TestLocalAssetURL`）。
 
 后台导航折叠实测（CDP）：登 录后台后折叠「系统」分组，`.nav-item.is-hidden` 生效且 `localStorage.cms-nav-collapsed` 记录「系统」；刷新页面分组保持折叠；进入 `/admin/settings` 时该分组自动展开并显示高亮的「设置」，不会出现「当前页被折叠看不到」的情况。
-安装向导实测（全新临时数据目录 + 空端口）：未安装时 `/` 与 `/admin` 均 302 到 `/install`，安装页可渲染；「测试连接」对 SQLite 返回「连接成功」；提交后 302 到 `/admin/login`，`data/config.json` 写入 `{"driver":"sqlite","dsn":"<绝对路径>"}`，用向导里设置的管理员登录返回 302、`/admin` 返回 200，站点标题按向导填写生效，示例文章按数量生成。已安装后再次访问 `/install` 会 302 回 `/admin`。MySQL / PostgreSQL 的 DSN 拼接有单元测试覆盖（默认端口 3306 / 5432、sslmode 默认 disable、非法驱动报错），**本机没有 MySQL / PostgreSQL 实例，未做真实连接联调**。
+安装向导实测（全新临时数据目录 + 空端口）：未安装时 `/` 与 `/admin` 均 302 到 `/install`，安装页可渲染；「测试连接」对 SQLite 返回「连接成功」；提交后 302 到 `/admin/login`，`data/config.json` 写入 `{"driver":"sqlite","dsn":"<绝对路径>"}`，用向导里设置的管理员登录返回 302、`/admin` 返回 200，站点标题按向导填写生效，示例文章按数量生成。已安装后再次访问 `/install` 会 302 回 `/admin`。MySQL / PostgreSQL 的 DSN 拼接有单元测试覆盖（默认端口 3306 / 5432、sslmode 默认 disable、非法驱动报错）；MySQL 已在 8.4 实例上真实联调（见下文「数据库与邮件实测」），PostgreSQL 因本机拉不到镜像仍未联调。
 
 200 篇示例文章实测：`CMS_SEED_DEMO=200` 启动后总数为 210 篇（原有 10 篇 + 200 篇教程），首页分页到第 21 页仍 200，`/archives/md-tutorial-200` 200，`/sitemap.xml` 共 215 条 URL；随机抽查第 100 篇正文约 2500 字，含「系列导航」上下篇链接、「核心要点」「最小示例」代码块、「常见坑」「常见问题」「小结」共 14 个二级标题；重复执行不会产生重复文章（按 slug 跳过）。
 
@@ -389,7 +400,7 @@ Logo / 图标与页面宽度实测：后台上传 128×128 PNG 作为 Logo（自
 - 通知偏好：关闭「回答提醒」后，他人再次回答不再产生 answer 通知；`@` 提醒与私信提醒不受影响。
 - 敏感词命中：添加普通词后，成员评论「再来一句坏话做测试」被等长打码，后台「社区 → 命中记录」出现 1 条（已打码、命中词、查看链接指向原评论），单条删除与清空均生效。
 - 私信黑名单与搜索：`/messages?q=评审` 只显示命中的会话并展示命中片段；拉黑后双方发送均被拦下（提示「你已把对方加入黑名单」/「对方已将你加入黑名单」），被拉黑方的会话从收件箱隐藏、出现在 `/messages/blocked`，解除后恢复。
-- 邮件：只验证了「未配置 SMTP 时提示未启用」的分支，本机没有可用 SMTP 服务器，真实发信未联调。
+- 邮件：只验证了「未配置 SMTP 时提示未启用」的分支；后续用本机 SMTP 收件端做了真实投递实测（见「数据库与邮件实测」）。
 
 本轮（前端收尾 / 备份 / 缓存 / 邮件与命中统计）实测：
 
@@ -399,7 +410,7 @@ Logo / 图标与页面宽度实测：后台上传 128×128 PNG 作为 Logo（自
 - 备份：`/admin/backup/download` 下载的 zip 含 `cms.db` + `uploads/*` + `manifest.json`（278 KB），恢复同一份快照后公告、附件、登录态都回到备份时状态，旧库保留为 `cms.db.bak-<时间戳>`；用上一轮会话之前下载的旧快照恢复会跳回登录页，属预期。单测覆盖 zip-slip（`../evil.sh`）、未知条目、缺库、坏库、伪造 `manifest.json` 五种拒绝路径。
 - 缓存：`/static/front.css?v=<hash>` 返回 `Cache-Control: public, max-age=31536000, immutable`，带 `If-None-Match` 再次请求 304 且响应体为空；不带 `v` 时降为 1 小时；`/uploads/2026/12/*.webp` 为 30 天；首页 HTML 返回强 `ETag` + `no-cache`，同一 cookie 下二次请求 304。注意用 PowerShell 5.1 的 `curl.exe -H` 传 ETag 时要写成 `W/\"…\"`，否则引号会被吞掉，看起来像 304 不生效。
 - 敏感词命中：列表页新增「当前筛选命中 / 涉及成员 / 高频命中词」三张统计卡与来源分布，`/admin/forum/hits/export.csv` 导出带 UTF-8 BOM，命中词里的 `=`、`+`、`-`、`@` 开头会被加 `'` 转义防公式注入；单测覆盖聚合排序、来源中文标签、去重成员数、CSV 表头与行数。
-- 邮件：多条通知按 3 分钟窗口合并成一封（超过 50 条立即发），同时产出纯文本与 HTML 两个版本，正文带退订链接；退订令牌是 `HMAC(站点密钥, "unsub:<用户ID>")`，链接可直接打开确认页，提交后只关闭邮件、站内提醒保留，换一个站点密钥（新库）后旧令牌立即失效。**没有可用 SMTP，真实发信仍未联调**；`/admin/settings/mail-test` 现在会同时发 HTML 版本，方便上线后肉眼核对排版。
+- 邮件：多条通知按 3 分钟窗口合并成一封（超过 50 条立即发），同时产出纯文本与 HTML 两个版本，正文带退订链接；退订令牌是 `HMAC(站点密钥, "unsub:<用户ID>")`，链接可直接打开确认页，提交后只关闭邮件、站内提醒保留，换一个站点密钥（新库）后旧令牌立即失效。`/admin/settings/mail-test` 会同时发 HTML 版本；真实投递已用本机 SMTP 收件端实测（见「数据库与邮件实测」）。
 
 本轮（头像与身份标识）实测：
 
@@ -412,9 +423,27 @@ Logo / 图标与页面宽度实测：后台上传 128×128 PNG 作为 Logo（自
 
 页脚实测：设置页「页脚文字」改成 textarea 且支持 HTML（写入 `© 2026 拾光笔记 · 由 <a href="/page/about">拾光</a> 用 Go 搭建` 后前台渲染成链接，并自动补 `rel="noopener noreferrer"`）；新增「页脚链接」按「文字|链接」每行一条，`mailto:`、`//` 开头等非法地址被丢弃，最多 8 条、文字截到 20 字，留空回落默认的 RSS / 关于 / 管理后台。页脚也从正文列移到页面级容器（`max-width:1400px; margin:0 auto`），实测 `.foot` 左缘 13px、宽 1400px、中心 713px 与视口中心一致；单测覆盖 `parseFooterLinks` 与 `cleanLinkURL`。
 
+## 数据库与邮件实测（本轮）
+
+数据库：用容器 `mysql:8.4`（端口 3307，库 `gocms`，utf8mb4）做真实联调。启动时自动迁移 26 张表并写入 40 条默认配置；`admin` 登录（302 → `/admin`）、后台仪表盘/文章/评论/分类/标签/媒体/菜单/公告/设置/用户/主题/社区五个页面/资料页/页面编辑/版本历史/媒体 JSON 全部 200；发文走 `POST /admin/posts/save` 后 `/archives/mysql-smoke-post` 200 且标签、分类正确，首页出现该卡片；社区注册后自动登录、提问后 `/community/q/1` 可访问；MySQL 下后台备份页按预期提示「当前数据库不是 SQLite，请在数据库端备份」。
+
+修掉三处只有 MySQL 才暴露的问题：
+
+- `settings.key` 在 MySQL 里是保留字，`"key = ?"` 写法直接让启动失败（`Error 1064 near 'key = ?'`）。改成 `Where(&Setting{Key: k})` 让 GORM 自动加反引号（`app.go:194`、`app.go:315`）。
+- 论坛「注册趋势」用了 SQLite 的 `strftime`（`forum.go:378`）。新增 `dayExpr(column)` 按驱动分支：MySQL `DATE_FORMAT`、PostgreSQL `to_char`、SQLite `strftime`。
+- 反向代理终止 HTTPS 时 `c.Request.TLS` 为空，登录 Cookie 一直不带 `Secure`。新增 `requestSecure()` 同时识别 `X-Forwarded-Proto`（`render.go`），会话 / CSRF / Flash 三处 Cookie 统一使用；实测带 `X-Forwarded-Proto: https` 的响应为 `cms_csrf=…; HttpOnly; Secure; SameSite=Lax`，不带该头则没有 `Secure`。
+
+新增集成测试 `TestDatabaseDialect`（`internal/cms/dialect_integration_test.go`），用 `CMS_TEST_MYSQL_DSN` / `CMS_TEST_PG_DSN` 门控，未设置时 skip，不会污染日常 `go test`。覆盖：站点设置读写与 upsert、文章排序分页（`published_at desc, id desc` + Limit/Offset）、分类与标签预加载、模糊搜索、浏览量自增、论坛标签聚合（`count(*)` + 多表 Join + 排序）、注册趋势统计。本机 MySQL 分支通过（11.2s），PostgreSQL 分支跳过。
+
+PostgreSQL：建表迁移与查询里的 SQLite 特有写法已按驱动分支适配，但本机 `docker pull postgres` 连不上 registry，**没有真实实例，未联调**。有实例时按 `docs/DEPLOY.md` 第 4 节设置 `CMS_TEST_PG_DSN` 后跑 `go test ./internal/cms -run TestDatabaseDialect -v` 即可复验。
+
+邮件：用标准库写了一个最小 SMTP 收件端（`.tmp/smtp_sink.py`，127.0.0.1:2525，支持 EHLO/MAIL/RCPT/DATA，不支持 STARTTLS），后台「设置 → 保存并发送测试邮件」真实投递成功：抓到 `multipart/alternative`（`text/plain` + `text/html`，都是 base64），中文主题按 RFC 2047 编码。本机发出的邮件缺 `Date` 与 `Message-ID` 会被不少邮件服务判为可疑，已补上（`mailer.go`）。把 SMTP 端口改成没有监听的 2527 后，后台提示里原样出现 `dial tcp 127.0.0.1:2527: connectex: No connection could be made…`，失败路径也没问题。
+
+构建与部署：`scripts/build.ps1`（Windows，支持 `-Targets`、`-Version`、`-NoArchive`）与 `scripts/build.sh` 用 `CGO_ENABLED=0 -trimpath -ldflags "-s -w"` 产出 windows/amd64、linux/amd64、linux/arm64 三个目录与压缩包，把模板、静态资源、主题、`assets/`、`docs/DEPLOY.md` 一并打进去。实测 `dist/gocms-windows-amd64.zip` 18.2 MB、`dist/gocms-linux-amd64.tar.gz` 17.2 MB。`docs/DEPLOY.md` 覆盖产物结构、环境变量、三种数据库、systemd 与 Windows 服务、Nginx 反向代理（含 `X-Forwarded-Proto` 与上传体积）、备份升级、上线安全清单和排查表。
+
 ## 后续可以做的
 
-1. MySQL / PostgreSQL 真实实例联调，并提供从 SQLite 迁移数据的向导
+1. PostgreSQL 真实实例联调（MySQL 已联调），并提供从 SQLite 迁移数据的向导
 2. 安装向导补充目录写权限检查、HTTPS 提示、导入已有站点配置
 3. 邮件：可编辑的邮件模板（目前模板写死在 `mailer.go`）、退订后的原因收集
 4. 社区：举报申诉与导出、私信附件、拉黑后的消息拒绝提示细化
@@ -422,4 +451,4 @@ Logo / 图标与页面宽度实测：后台上传 128×128 PNG 作为 Logo（自
 6. 缓存：按 `Cookie` 分键的 CDN 配置样例（整页共享缓存依赖每会话 CSRF token 的改造）
 7. 示例文章正文偏短（保留的 10 篇多为 130–420 字的短记），要当作品集用可以再扩写成完整长文
 
-> 已完成：安装向导与 SQLite / MySQL / PostgreSQL 支持、200 篇 Markdown 教程示例、主题系统（`themes/` 目录 + 外观设置）、富文本编辑器、媒体库批量删除与替换、菜单二级子菜单与拖拽排序、菜单与侧栏开关、侧栏小部件自定义标题/内容、批量操作/版本历史/自动保存、固定链接与 SEO 字段、后台与前台中/英界面、缓存层、后台 UI 视觉升级、编辑器上传与媒体库选择、对象存储、社区通知/@ 提醒/关注/举报/私信、敏感词正则与白名单、通知偏好与邮件通知、敏感词命中记录、私信黑名单与搜索、相对时间与剩余文案翻译、按页面类型配置侧栏模块、多条站点公告、侧栏顺序 ↑↓ 调整、SQLite 备份下载与恢复、静态资源内容指纹与 ETag/304、通知邮件合并与 HTML 版本 + 退订链接、敏感词命中聚合与 CSV 导出、前台外观对齐参考站（固定左栏 + 单列大条目 + 悬浮工具条）、用户头像上传与站长/编辑/作者/普通用户/游客身份徽章、成员资料页 `/u/:username`、示例内容整理（200 篇教程转草稿、保留的 10 篇配封面图、横幅与公告改指向现存文章、截图更新）。
+> 已完成：安装向导与 SQLite / MySQL / PostgreSQL 支持、200 篇 Markdown 教程示例、主题系统（`themes/` 目录 + 外观设置）、富文本编辑器、媒体库批量删除与替换、菜单二级子菜单与拖拽排序、菜单与侧栏开关、侧栏小部件自定义标题/内容、批量操作/版本历史/自动保存、固定链接与 SEO 字段、后台与前台中/英界面、缓存层、后台 UI 视觉升级、编辑器上传与媒体库选择、对象存储、社区通知/@ 提醒/关注/举报/私信、敏感词正则与白名单、通知偏好与邮件通知、敏感词命中记录、私信黑名单与搜索、相对时间与剩余文案翻译、按页面类型配置侧栏模块、多条站点公告、侧栏顺序 ↑↓ 调整、SQLite 备份下载与恢复、静态资源内容指纹与 ETag/304、通知邮件合并与 HTML 版本 + 退订链接、敏感词命中聚合与 CSV 导出、前台外观对齐参考站（固定左栏 + 单列大条目 + 悬浮工具条）、用户头像上传与站长/编辑/作者/普通用户/游客身份徽章、成员资料页 `/u/:username`、示例内容整理（200 篇教程转草稿、保留的 10 篇配封面图、横幅与公告改指向现存文章、截图更新）、MySQL 8.4 真实联调与方言修正（保留字、按天统计、备份分支）、跨数据库集成测试、反向代理下的 Secure Cookie、SMTP 真实投递实测、跨平台构建脚本与 `docs/DEPLOY.md` 部署手册。

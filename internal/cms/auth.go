@@ -138,7 +138,7 @@ func (a *App) startSession(c *gin.Context, userID uint, remember bool) error {
 		Path:     "/",
 		MaxAge:   int(ttl.Seconds()),
 		HttpOnly: true,
-		Secure:   c.Request.TLS != nil,
+		Secure:   requestSecure(c),
 		SameSite: http.SameSiteLaxMode,
 	})
 	return nil
@@ -151,6 +151,7 @@ func clearSessionCookie(c *gin.Context) {
 		Path:     "/",
 		MaxAge:   -1,
 		HttpOnly: true,
+		Secure:   requestSecure(c),
 		SameSite: http.SameSiteLaxMode,
 	})
 }

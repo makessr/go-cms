@@ -375,7 +375,7 @@ func (a *App) registrationStats(days int) []DayCount {
 	}
 	since := time.Now().AddDate(0, 0, -(days - 1)).Truncate(24 * time.Hour)
 	var rows []DayCount
-	a.db.Raw(`SELECT strftime('%Y-%m-%d', created_at) AS day, count(*) AS count
+	a.db.Raw(`SELECT `+a.dayExpr("created_at")+` AS day, count(*) AS count
 	          FROM users WHERE created_at >= ? GROUP BY day`, since).Scan(&rows)
 
 	byDay := map[string]int64{}

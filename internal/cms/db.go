@@ -138,3 +138,15 @@ func sqliteDSN(path string) string {
 	}
 	return path + "?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"
 }
+
+// dayExpr 返回把时间戳截到「天」的 SQL 表达式；三种驱动语法各不相同。
+func (a *App) dayExpr(column string) string {
+	switch a.cfg.Driver {
+	case DriverMySQL:
+		return "DATE_FORMAT(" + column + ", '%Y-%m-%d')"
+	case DriverPostgres:
+		return "to_char(" + column + ", 'YYYY-MM-DD')"
+	default:
+		return "strftime('%Y-%m-%d', " + column + ")"
+	}
+}

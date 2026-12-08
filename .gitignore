@@ -5,6 +5,7 @@
 /gocms
 /gocms.exe
 /bin/
+/dist/
 
 # 数据库临时文件
 *.db

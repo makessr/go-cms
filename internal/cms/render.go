@@ -432,6 +432,7 @@ func (a *App) SetFlash(c *gin.Context, kind, message string) {
 		MaxAge:   60,
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
+		Secure:   requestSecure(c),
 	})
 }
 
@@ -471,6 +472,19 @@ func (a *App) flashMiddleware() gin.HandlerFunc {
 	}
 }
 
+// requestSecure 判断当前请求是否走 HTTPS：直连 TLS，或反向代理声明了
+// X-Forwarded-Proto: https。放在 Nginx 后面时后者才让 Cookie 带上 Secure。
+func requestSecure(c *gin.Context) bool {
+	if c.Request.TLS != nil {
+		return true
+	}
+	proto := strings.TrimSpace(c.GetHeader("X-Forwarded-Proto"))
+	if i := strings.IndexByte(proto, ','); i >= 0 {
+		proto = proto[:i]
+	}
+	return strings.EqualFold(strings.TrimSpace(proto), "https")
+}
+
 // csrfMiddleware 采用 double-submit cookie：Cookie 与表单值必须一致。
 func (a *App) csrfMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -484,7 +498,7 @@ func (a *App) csrfMiddleware() gin.HandlerFunc {
 				MaxAge:   7 * 24 * 3600,
 				HttpOnly: true,
 				SameSite: http.SameSiteLaxMode,
-				Secure:   c.Request.TLS != nil,
+				Secure:   requestSecure(c),
 			})
 		}
 		c.Set("cms_csrf", token)
