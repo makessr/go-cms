@@ -94,6 +94,13 @@ func (a *App) buildRouter() *gin.Engine {
 	r.GET("/shop", a.shopList)
 	r.GET("/shop/:slug", a.shopProduct)
 	r.POST("/shop/:slug/order", a.shopOrderCreate)
+	// 购物车：顶层路径，避免和 /shop/:slug 冲突。登录用户按 user_id，
+	// 访客按 cms_cart Cookie 里的令牌，登录后自动合并。
+	r.GET("/cart", a.cartView)
+	r.POST("/cart/add", a.cartAdd)
+	r.POST("/cart/update", a.cartUpdate)
+	r.POST("/cart/remove", a.cartRemove)
+	r.POST("/cart/checkout", a.cartCheckout)
 	r.GET("/orders", a.myOrders)
 	r.GET("/orders/:no", a.orderDetail)
 

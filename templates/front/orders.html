@@ -14,12 +14,12 @@
     </a>
     <div class="order-body">
       <div class="order-head">
-        <a class="order-title" href="{{.URL}}">{{.Title}}</a>
+        <a class="order-title" href="{{.URL}}">{{if gt (len .Items) 1}}{{.Title}} 等 {{.ItemCount}} 件{{else}}{{.Title}}{{end}}</a>
         <span class="order-badge is-{{.Status}}">{{orderStatus .Status}}</span>
       </div>
       <p class="order-meta">
         <span>{{T $.lang `订单号`}} {{.OrderNo}}</span>
-        <span>{{T $.lang `数量`}} {{.Quantity}}</span>
+        <span>{{T $.lang `数量`}} {{.ItemCount}}</span>
         <span>{{T $.lang `合计`}} {{money .Total}}</span>
         <span>{{datetime .CreatedAt}}</span>
       </p>

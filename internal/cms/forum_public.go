@@ -566,6 +566,7 @@ func (a *App) registerPost(c *gin.Context) {
 		renderErr("注册成功，但登录失败，请手动登录")
 		return
 	}
+	a.mergeGuestCart(c, u.ID)
 	a.SetFlash(c, "success", "欢迎加入社区，"+u.Name())
 	c.Redirect(http.StatusFound, "/community")
 }
@@ -622,6 +623,7 @@ func (a *App) frontLoginPost(c *gin.Context) {
 		})
 		return
 	}
+	a.mergeGuestCart(c, u.ID)
 	a.SetFlash(c, "success", "欢迎回来，"+u.Name())
 	c.Redirect(http.StatusFound, next)
 }

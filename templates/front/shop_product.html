@@ -34,7 +34,15 @@
     {{if .product.SoldOut}}
     <p class="product-note">{{T $.lang `这件商品暂时售罄，可以先看看其它商品。`}}</p>
     <a class="btn" href="/shop">{{T $.lang `返回商城`}}</a>
-    {{else if not .user}}
+    {{else}}
+    <form class="cart-add-form" method="post" action="/cart/add">
+      {{$.csrf}}
+      <input type="hidden" name="slug" value="{{.product.Slug}}">
+      <input type="hidden" name="quantity" value="1">
+      <button class="btn btn-block" type="submit">{{T $.lang `加入购物车`}}</button>
+      <a class="product-note" href="/cart">{{T $.lang `查看购物车`}}</a>
+    </form>
+    {{if not .user}}
     <p class="product-note">{{T $.lang `下单需要先登录，登录后回到这个页面继续。`}}</p>
     <a class="btn is-primary" href="/login?next={{.path}}">{{T $.lang `登录后下单`}}</a>
     {{else}}
@@ -71,6 +79,7 @@
       <p class="buy-hint">{{if .payReady}}{{T $.lang `提交后跳转支付，付款成功后订单自动变为已付款。`}}{{else}}{{T $.lang `提交后生成订单，付款方式由站长线下确认（微信 / 支付宝 / 转账），确认付款后安排发货。`}}{{end}}</p>
       <button class="btn is-primary btn-block" type="submit">{{T $.lang `提交订单`}}</button>
     </form>
+    {{end}}
     {{end}}
   </div>
 </article>

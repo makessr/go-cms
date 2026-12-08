@@ -15,7 +15,7 @@ import (
 // adminOrdersExport 导出订单 CSV。含买家联系方式，仅管理员可用。
 func (a *App) adminOrdersExport(c *gin.Context) {
 	status := strings.TrimSpace(c.Query("status"))
-	q := a.db.Model(&Order{}).Preload("User")
+	q := a.db.Model(&Order{}).Preload("User").Preload("Items")
 	if status != "" {
 		q = q.Where("status = ?", status)
 	}
@@ -32,7 +32,7 @@ func (a *App) adminOrdersExport(c *gin.Context) {
 	w := csv.NewWriter(c.Writer)
 	_ = w.Write([]string{
 		"订单号", "下单时间", "支付时间", "状态", "商品", "单价(元)", "数量",
-		"商品金额(元)", "运费(元)", "优惠(元)", "实付(元)", "优惠码",
+		"商品金额(元)", "运费(元)", "优惠(元)", "实付(元)", "优惠码", "行小计(元)",
 		"支付方式", "交易号", "买家", "邮箱", "联系电话", "收货人", "收货地址", "备注", "管理员备注",
 		"退款时间", "退款金额(元)", "退款原因",
 	})
@@ -48,32 +48,52 @@ func (a *App) adminOrdersExport(c *gin.Context) {
 		if o.RefundedAt != nil {
 			refundedAt = o.RefundedAt.Format("2006-01-02 15:04:05")
 		}
-		_ = w.Write([]string{
-			csvCell(o.OrderNo),
-			o.CreatedAt.Format("2006-01-02 15:04:05"),
-			paidAt,
-			orderStatusName(o.Status),
-			csvCell(o.Title),
-			money(o.UnitPrice),
-			strconv.Itoa(o.Quantity),
-			money(o.GoodsAmount()),
-			money(o.ShippingFee),
-			money(o.Discount),
-			money(o.Total),
-			csvCell(o.CouponCode),
-			csvCell(payMethodLabel(o)),
-			csvCell(o.TradeNo),
-			csvCell(o.User.Name()),
-			csvCell(email),
-			csvCell(o.Phone),
-			csvCell(o.Contact),
-			csvCell(o.Address),
-			csvCell(o.Note),
-			csvCell(o.AdminNote),
-			refundedAt,
-			money(o.RefundAmount),
-			csvCell(o.RefundNote),
-		})
+
+		// 一行一个商品；旧订单没有明细时用订单快照合成一行。
+		type exportLine struct {
+			title    string
+			price    int64
+			quantity int
+			subtotal int64
+		}
+		lines := make([]exportLine, 0, len(o.Items))
+		if len(o.Items) == 0 {
+			lines = append(lines, exportLine{title: o.Title, price: o.UnitPrice, quantity: o.Quantity, subtotal: o.GoodsAmount()})
+		} else {
+			for _, item := range o.Items {
+				lines = append(lines, exportLine{title: item.Title, price: item.UnitPrice, quantity: item.Quantity, subtotal: item.Subtotal})
+			}
+		}
+
+		for _, line := range lines {
+			_ = w.Write([]string{
+				csvCell(o.OrderNo),
+				o.CreatedAt.Format("2006-01-02 15:04:05"),
+				paidAt,
+				orderStatusName(o.Status),
+				csvCell(line.title),
+				money(line.price),
+				strconv.Itoa(line.quantity),
+				money(o.GoodsAmount()),
+				money(o.ShippingFee),
+				money(o.Discount),
+				money(o.Total),
+				csvCell(o.CouponCode),
+				money(line.subtotal),
+				csvCell(payMethodLabel(o)),
+				csvCell(o.TradeNo),
+				csvCell(o.User.Name()),
+				csvCell(email),
+				csvCell(o.Phone),
+				csvCell(o.Contact),
+				csvCell(o.Address),
+				csvCell(o.Note),
+				csvCell(o.AdminNote),
+				refundedAt,
+				money(o.RefundAmount),
+				csvCell(o.RefundNote),
+			})
+		}
 	}
 	w.Flush()
 }
