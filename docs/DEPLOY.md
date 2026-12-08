@@ -216,7 +216,9 @@ server {
 - SQLite 的快照用 `VACUUM INTO` 生成，恢复前会把旧库重命名为 `cms.db.bak-<时间戳>`。
 - MySQL / PostgreSQL 的 `dump.sql` 在同一个只读一致性快照里生成，只含数据；恢复前目标库要先由同版本 GoCMS 建好表结构（启动一次即可）；恢复在单连接事务里执行，失败回滚。仍建议保留 `mysqldump --single-transaction` / `pg_dump -Fc` 的定时任务作为第二份备份。
 - 备份包含用户密码哈希与设置里的密钥，请按敏感文件保管；上传到对象存储时不要公开读。
-- 升级：停服务 → 备份 → 覆盖二进制与 `templates/ static/ assets/ themes/` → 启动。启动时自动做数据库迁移，旧表只加不删；确认没问题再删旧备份。
+- 自动备份：设置 `CMS_BACKUP_DIR`（默认 `data/backups`）、`CMS_BACKUP_INTERVAL`（默认 `24h`，`0` 关闭）、`CMS_BACKUP_KEEP`（默认 7）、可选的 `CMS_BACKUP_REMOTE_DIR`（第二块盘 / UNC）；状态在 `status.json`，后台「备份」页能看到上次成功/失败与下次计划。系统计划任务也可以直接调后台的「立即备份」接口，但需要管理员会话，独立定时推荐用环境变量。
+- 升级：停服务 → 备份（或依赖启动时自动的 `pre-upgrade-*.zip`）→ 保留旧目录 → 解压新版本 → 启动。启动时自动做数据库迁移，旧表只加不删；`settings.schema_version` 高于当前程序时**旧版本会拒绝启动**，回滚必须同时恢复升级前备份。确认没问题再删旧备份。
+- 发布包带 `VERSION` 与 `SHA256SUMS`；`./gocms version` 输出的版本应与目录里的 `VERSION` 一致，不一致说明拿错了包或构建没注入版本。
 
 ## 9. 上线安全清单
 
@@ -242,6 +244,11 @@ server {
 | SMTP | 本机起最小 SMTP 收件端实测：后台「保存并发送测试邮件」能真实投递，抓到的邮件是 `multipart/alternative`，纯文本与 HTML 两段 base64 正常，中文主题正确编码；本轮补上了缺失的 `Date` 与 `Message-ID` 头；SMTP 端口不通时错误会原样显示在后台提示里 |
 | 构建脚本 | `scripts/build.ps1` 与 `scripts/build.sh` 产出 windows/amd64、linux/amd64、linux/arm64 三个目录与压缩包，产物自带模板/静态资源/主题/assets |
 | 在线支付 | 用本地假网关（Python 实现 `submit.php` 与 `/payment/do.html`）加独立临时实例跑 26 条端到端断言，全部通过：易支付跳转与签名、虎皮椒 JSON 下单与二维码页、两类回调改状态、重复通知幂等、坏签名被拒、后台参数保存与密钥留空不覆盖；真实商户号未接入，**上线前需要用真实网关小额验证一次** |
+| 版本与升级备份 | `VERSION` 1.0.0 注入 `gocms version` 与启动日志；`backup_schedule_test.go` 覆盖备份落盘/status 重载/保留 2 份裁剪/升级前备份命名不重复；`TestMigrateRejectsNewerSchema` 验证 `schema_version` 更高时拒绝迁移 |
+| 订单导出与对账 | `admin_reports_test.go` 覆盖 CSV 表头/买家邮箱/BOM 文件名、举报状态 `all` 归一化、举报 CSV、schema 拒绝；后台 `/admin/reports` 与 `/admin/orders/export` 在 8123 冒烟实例上 200 |
+| 邮件模板与日志 | 测试覆盖 `{items}` 模板替换与 `mail_logs` 落库；后台 `/admin/mail-logs` 空态与统计正常；模板在设置页可编辑，保留天数 1–365 |
+| SEO | sitemap 尊重 `seo_sitemap_enabled`/`no_index`/分类标签开关并带稳定 ETag（`If-None-Match` 304 实测，注意 curl 经 PowerShell 会吞引号，改用 `Invoke-WebRequest` 验证）；robots 可关后台路径；搜索查询转义 `% _ \` 并加 noindex |
+| 冒烟 | 8123 临时实例（`.tmp\smoke-p3`）完成安装 → 登录 → `/admin/reports`、`/admin/orders/export`、`/admin/mail-logs`、`/admin/settings`、`/admin/backup`、`/admin/forum/reports`、`/sitemap.xml`、`/robots.txt` 全部 200 |
 
 ## 11. 排查
 

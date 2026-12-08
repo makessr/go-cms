@@ -262,6 +262,17 @@ type Setting struct {
 }
 
 // MenuItem 前台侧栏导航项，可在后台「外观 → 菜单」里增删排序。
+// MailLog 记录邮件投递结果，便于在后台排查「为什么没收到邮件」。
+type MailLog struct {
+	ID        uint   `gorm:"primaryKey"`
+	To        string `gorm:"size:200;index"`
+	Subject   string `gorm:"size:300"`
+	Kind      string `gorm:"size:20;index"` // digest / test / notification
+	Status    string `gorm:"size:20;index"` // sent / failed
+	Error     string `gorm:"type:text"`
+	CreatedAt time.Time
+}
+
 type MenuItem struct {
 	ID        uint   `gorm:"primaryKey"`
 	Label     string `gorm:"size:60;not null"`

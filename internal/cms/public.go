@@ -150,7 +150,7 @@ func (a *App) publicPost(c *gin.Context) {
 		"post":         &p,
 		"comments":     comments,
 		"commentCount": len(comments),
-		"jsonLD":       postJSONLD(p, a.SiteSettings()),
+		"jsonLD":       a.jsonLDScript(postJSONLD(p, a.SiteSettings())),
 		"related":      related,
 		"commentURL":   p.URL() + "#comments",
 	})
@@ -206,6 +206,11 @@ func (a *App) publicTag(c *gin.Context) {
 	})
 }
 
+// escapeLike 转义 LIKE 通配符，避免用户输入 % _ \ 干扰匹配。
+func escapeLike(q string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q)
+}
+
 func (a *App) publicSearch(c *gin.Context) {
 	q := strings.TrimSpace(c.Query("q"))
 	if q == "" {
@@ -216,12 +221,16 @@ func (a *App) publicSearch(c *gin.Context) {
 		})
 		return
 	}
-	like := "%" + q + "%"
+	if len(q) > 64 {
+		q = truncateRunes(q, 64)
+	}
+	like := "%" + escapeLike(q) + "%"
 	a.renderArchive(c, archiveQuery{
 		title:   "搜索：" + q,
 		query:   q,
 		active:  "search",
-		where:   "type = ? AND status = ? AND (title LIKE ? OR content LIKE ?)",
+		noindex: true,
+		where:   "type = ? AND status = ? AND (title LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\')",
 		args:    []any{TypePost, StatusPublish, like, like},
 		baseURL: "/search?q=" + strings.ReplaceAll(q, " ", "+"),
 	})
@@ -236,6 +245,7 @@ type archiveQuery struct {
 	where       string
 	args        []any
 	baseURL     string
+	noindex     bool
 }
 
 func (a *App) renderArchive(c *gin.Context, q archiveQuery) {
@@ -267,6 +277,7 @@ func (a *App) renderArchive(c *gin.Context, q archiveQuery) {
 		Find(&posts)
 
 	seo := a.seoSite(c, q.title, q.description)
+	seo.NoIndex = q.noindex
 	a.publicRender(c, http.StatusOK, "front/archive", gin.H{
 		"seo":         seo,
 		"title":       q.title,
@@ -415,9 +426,18 @@ func (a *App) publicFeed(c *gin.Context) {
 		base = host
 	}
 
+	limit := a.settingInt("seo_rss_items", 20)
+	if limit < 1 || limit > 200 {
+		limit = 20
+	}
+	lang := strings.TrimSpace(a.setting("seo_rss_language", "zh-CN"))
+	if lang == "" {
+		lang = "zh-CN"
+	}
+
 	var posts []Post
 	a.db.Where("type = ? AND status = ?", TypePost, StatusPublish).
-		Order("published_at desc").Limit(20).Find(&posts)
+		Order("published_at desc").Limit(limit).Find(&posts)
 
 	feed := rssFeed{
 		Version: "2.0",
@@ -425,7 +445,7 @@ func (a *App) publicFeed(c *gin.Context) {
 			Title:       site.Title,
 			Link:        base,
 			Description: site.Description,
-			Language:    "zh-CN",
+			Language:    lang,
 			LastBuild:   time.Now().Format(time.RFC1123Z),
 			Items:       make([]rssItem, 0, len(posts)),
 		},
@@ -443,5 +463,7 @@ func (a *App) publicFeed(c *gin.Context) {
 			PubDate:     pub,
 		})
 	}
+	c.Header("Content-Type", "application/rss+xml; charset=utf-8")
+	c.Header("Cache-Control", "public, max-age=600")
 	c.XML(http.StatusOK, feed)
 }

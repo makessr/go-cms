@@ -8,6 +8,8 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+VERSION="${VERSION:-$(cat VERSION 2>/dev/null || echo dev)}"
+BUILD_TIME="${BUILD_TIME:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
 TARGETS="${TARGETS:-linux/amd64 linux/arm64}"
 OUT_DIR="${OUT_DIR:-dist}"
 NO_ARCHIVE="${NO_ARCHIVE:-0}"
@@ -37,13 +39,15 @@ for target in $TARGETS; do
 
   echo "构建 $goos/$goarch ..."
   CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" \
-    go build -trimpath -ldflags "-s -w" -o "$dest/$exe" .
+    go build -trimpath -ldflags "-s -w -X gocms/internal/cms.Version=$VERSION -X gocms/internal/cms.BuildTime=$BUILD_TIME" -o "$dest/$exe" .
 
   for dir in $RUNTIME_DIRS; do
     cp -R "$dir" "$dest/$dir"
   done
   cp README.md "$dest/"
   cp docs/DEPLOY.md "$dest/"
+
+  printf '%s\n' "$VERSION" > "$dest/VERSION"
 
   mkdir -p "$dest/data/uploads"
   : > "$dest/data/.keep"
@@ -59,4 +63,8 @@ for target in $TARGETS; do
   fi
 done
 
-echo "完成，输出目录: $OUT_DIR"
+if command -v sha256sum >/dev/null 2>&1; then
+  ( cd "$OUT_DIR" && sha256sum *.zip *.tar.gz 2>/dev/null > SHA256SUMS || true )
+fi
+
+echo "完成，版本 $VERSION，输出目录: $OUT_DIR"

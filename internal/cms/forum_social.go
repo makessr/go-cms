@@ -1,6 +1,7 @@
 package cms
 
 import (
+	"encoding/csv"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -411,12 +412,80 @@ func (a *App) communityReport(c *gin.Context) {
 	c.Redirect(http.StatusFound, backURL(c, "/community"))
 }
 
-// adminForumReports 后台举报列表。
-func (a *App) adminForumReports(c *gin.Context) {
+// adminForumReportsExport 导出举报记录，便于存档或交给社区志愿者复核。
+func (a *App) adminForumReportsExport(c *gin.Context) {
 	status := c.Query("status")
 	if status != "resolved" && status != "ignored" && status != "open" {
-		status = "open"
+		status = "all"
 	}
+	q := a.db.Model(&Report{})
+	if status != "all" {
+		q = q.Where("status = ?", status)
+	}
+	var reports []Report
+	if err := q.Order("created_at desc, id desc").Limit(50000).Find(&reports).Error; err != nil {
+		c.String(http.StatusInternalServerError, "导出失败")
+		return
+	}
+	reporterIDs := make([]uint, 0, len(reports))
+	seen := map[uint]bool{}
+	for _, r := range reports {
+		if !seen[r.ReporterID] {
+			seen[r.ReporterID] = true
+			reporterIDs = append(reporterIDs, r.ReporterID)
+		}
+	}
+	names := map[uint]string{}
+	if len(reporterIDs) > 0 {
+		var users []User
+		a.db.Select("id", "username", "display_name").Where("id IN ?", reporterIDs).Find(&users)
+		for _, u := range users {
+			names[u.ID] = u.Name()
+		}
+	}
+
+	c.Header("Content-Type", "text/csv; charset=utf-8")
+	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="reports-%s.csv"`, time.Now().Format("20060102-150405")))
+	_, _ = c.Writer.Write([]byte{0xEF, 0xBB, 0xBF})
+	w := csv.NewWriter(c.Writer)
+	_ = w.Write([]string{"编号", "举报时间", "类型", "目标 ID", "原因", "补充说明", "举报人", "状态", "处理时间", "处理人 ID"})
+	for _, r := range reports {
+		who := names[r.ReporterID]
+		if who == "" {
+			who = "已注销"
+		}
+		resolved := ""
+		if r.ResolvedAt != nil {
+			resolved = r.ResolvedAt.Format("2006-01-02 15:04:05")
+		}
+		_ = w.Write([]string{
+			strconv.FormatUint(uint64(r.ID), 10),
+			r.CreatedAt.Format("2006-01-02 15:04:05"),
+			csvCell(r.TargetType),
+			strconv.FormatUint(uint64(r.TargetID), 10),
+			csvCell(r.Reason),
+			csvCell(r.Detail),
+			csvCell(who),
+			csvCell(r.Status),
+			resolved,
+			strconv.FormatUint(uint64(r.ResolvedBy), 10),
+		})
+	}
+	w.Flush()
+}
+
+// normalizeReportStatus 校验举报筛选值；非法值退回待处理，「all」表示不过滤。
+func normalizeReportStatus(raw string) string {
+	switch raw {
+	case "all", "open", "resolved", "ignored":
+		return raw
+	}
+	return "open"
+}
+
+// adminForumReports 后台举报列表。
+func (a *App) adminForumReports(c *gin.Context) {
+	status := normalizeReportStatus(c.Query("status"))
 	var counts []struct {
 		Status string
 		N      int64

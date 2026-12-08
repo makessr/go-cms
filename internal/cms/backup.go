@@ -526,9 +526,13 @@ func (a *App) reopenDatabase() error {
 // adminBackup 渲染备份页。
 func (a *App) adminBackup(c *gin.Context) {
 	a.adminRender(c, http.StatusOK, "admin/backup", gin.H{
-		"title":  "备份",
-		"active": "backup",
-		"stats":  a.backupStats(),
+		"title":    "备份",
+		"active":   "backup",
+		"stats":    a.backupStats(),
+		"schedule": a.backupStatusView(),
+		"archives": a.listBackupArchives(20),
+		"version":  Version,
+		"interval": backupIntervalText(a.cfg.BackupInterval),
 	})
 }
 

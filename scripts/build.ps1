@@ -15,7 +15,7 @@
 [CmdletBinding()]
 param(
     [string[]]$Targets = @('windows/amd64', 'linux/amd64', 'linux/arm64'),
-    [string]$Version = 'dev',
+    [string]$Version = '',
     [string]$OutDir = 'dist',
     [switch]$NoArchive
 )
@@ -26,6 +26,14 @@ $root = Split-Path -Parent $PSScriptRoot
 $Targets = @($Targets | ForEach-Object { $_ -split ',' } | Where-Object { $_ -and $_.Trim() -ne '' } | ForEach-Object { $_.Trim() })
 Push-Location $root
 try {
+    # 版本号优先用参数，其次读仓库根目录的 VERSION 文件。
+    if (-not $Version) {
+        if (Test-Path 'VERSION') { $Version = (Get-Content 'VERSION' -TotalCount 1).Trim() }
+        if (-not $Version) { $Version = 'dev' }
+    }
+    if ($Version -notmatch '^[0-9A-Za-z._+-]+$') { throw "版本号只能包含字母、数字和 . _ + -，收到: $Version" }
+    $buildTime = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+
     $runtimeDirs = @('templates', 'static', 'assets', 'themes')
     foreach ($dir in $runtimeDirs) {
         if (-not (Test-Path $dir)) { throw "缺少运行期目录: $dir" }
@@ -34,7 +42,7 @@ try {
     if (Test-Path $OutDir) { Remove-Item $OutDir -Recurse -Force }
     New-Item -ItemType Directory -Path $OutDir | Out-Null
 
-    $ldflags = "-s -w"
+    $ldflags = "-s -w -X gocms/internal/cms.Version=$Version -X gocms/internal/cms.BuildTime=$buildTime"
     $archives = @()
     foreach ($target in $Targets) {
         $parts = $target.Split('/')
@@ -61,6 +69,7 @@ try {
         }
         Copy-Item -Path 'README.md' -Destination $dest -Force
         Copy-Item -Path (Join-Path 'docs' 'DEPLOY.md') -Destination $dest -Force
+        Set-Content -Path (Join-Path $dest 'VERSION') -Value $Version -Encoding ASCII
 
         # 运行期数据目录：数据库、上传、备份都落在这里。
         New-Item -ItemType Directory -Path (Join-Path $dest 'data') -Force | Out-Null
@@ -79,6 +88,14 @@ try {
                 $archives += $tgz
             }
         }
+    }
+
+    if ($archives.Count -gt 0) {
+        $sums = foreach ($a in $archives) {
+            $hash = (Get-FileHash -LiteralPath $a -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $(Split-Path $a -Leaf)"
+        }
+        Set-Content -Path (Join-Path $OutDir 'SHA256SUMS') -Value $sums -Encoding ASCII
     }
 
     Remove-Item Env:GOOS, Env:GOARCH, Env:CGO_ENABLED -ErrorAction SilentlyContinue

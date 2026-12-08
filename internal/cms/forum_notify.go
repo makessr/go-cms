@@ -2,6 +2,7 @@ package cms
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
@@ -112,12 +113,27 @@ func (a *App) notificationSettingsSave(c *gin.Context) {
 func (a *App) adminSettingsMailTest(c *gin.Context) {
 	a.saveSettings(a.settingsKVFromForm(c))
 	site := a.SiteSettings()
-	text := "这是一封测试邮件，说明 SMTP 配置可以使用。\n\n通知邮件默认按 3 分钟合并发送，正文里带退订链接。\n\n—— Go CMS"
+	siteName := site.Title
+	if siteName == "" {
+		siteName = "Go CMS"
+	}
+	vars := map[string]string{"site": siteName}
+	subject := "Go CMS 测试邮件"
+	text := "这是一封测试邮件，说明 SMTP 配置可以使用。\n\n通知邮件默认按 3 分钟合并发送，正文里带退订链接。\n\n—— " + siteName
 	htmlBody := `<div style="font-family:-apple-system,'Microsoft YaHei',sans-serif;font-size:14px;line-height:1.7;color:#1f2430;">` +
 		`<p>这是一封 <strong>测试邮件</strong>，说明 SMTP 配置可以使用。</p>` +
 		`<p style="color:#5b6373;">通知邮件默认按 3 分钟合并发送，正文里带退订链接。</p>` +
-		`<p style="color:#8a93a6;font-size:12px;">—— Go CMS</p></div>`
-	if err := a.sendMailParts(site.AdminEmail, "Go CMS 测试邮件", text, htmlBody); err != nil {
+		`<p style="color:#8a93a6;font-size:12px;">—— ` + htmlEscape(siteName) + `</p></div>`
+	if tpl := strings.TrimSpace(a.setting("mail_tpl_test_subject", "")); tpl != "" {
+		subject = expandMailTemplate(tpl, vars)
+	}
+	if tpl := strings.TrimSpace(a.setting("mail_tpl_test_text", "")); tpl != "" {
+		text = expandMailTemplate(tpl, vars)
+	}
+	if tpl := strings.TrimSpace(a.setting("mail_tpl_test_html", "")); tpl != "" {
+		htmlBody = expandMailTemplate(tpl, vars)
+	}
+	if err := a.deliverMailKind(site.AdminEmail, subject, text, htmlBody, "test"); err != nil {
 		a.SetFlash(c, "error", "测试邮件发送失败："+err.Error())
 	} else {
 		a.SetFlash(c, "success", "测试邮件已发送到 "+site.AdminEmail+"，请查收。")

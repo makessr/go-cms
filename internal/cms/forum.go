@@ -216,8 +216,12 @@ func (a *App) forumQuestionList(f questionFilter) ([]Question, int64) {
 			db = db.Where("status IN ?", []string{StatusOpen, StatusClosed})
 		}
 		if f.Query != "" {
-			like := "%" + f.Query + "%"
-			db = db.Where("title LIKE ? OR content LIKE ?", like, like)
+			q := f.Query
+			if len(q) > 64 {
+				q = truncateRunes(q, 64)
+			}
+			like := "%" + escapeLike(q) + "%"
+			db = db.Where("title LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\'", like, like)
 		}
 		if f.TagSlug != "" {
 			db = db.Where("id IN (?)",

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -15,7 +16,16 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "version", "-version", "--version":
+			fmt.Printf("GoCMS %s\nbuilt: %s\n", cms.Version, cms.BuildTime)
+			return
+		}
+	}
 	cfg := cms.LoadConfig()
+
+	log.Printf("GoCMS %s（构建于 %s）", cms.Version, cms.BuildTime)
 
 	app, err := cms.New(cfg)
 	if err != nil {

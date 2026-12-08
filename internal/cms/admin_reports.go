@@ -1,0 +1,190 @@
+package cms
+
+import (
+	"encoding/csv"
+	"fmt"
+	"net/http"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+)
+
+// adminOrdersExport 导出订单 CSV。含买家联系方式，仅管理员可用。
+func (a *App) adminOrdersExport(c *gin.Context) {
+	status := strings.TrimSpace(c.Query("status"))
+	q := a.db.Model(&Order{}).Preload("User")
+	if status != "" {
+		q = q.Where("status = ?", status)
+	}
+	var orders []Order
+	if err := q.Order("created_at desc, id desc").Limit(50000).Find(&orders).Error; err != nil {
+		a.SetFlash(c, "error", "导出失败："+err.Error())
+		c.Redirect(http.StatusFound, "/admin/orders")
+		return
+	}
+
+	c.Header("Content-Type", "text/csv; charset=utf-8")
+	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="orders-%s.csv"`, time.Now().Format("20060102-150405")))
+	_, _ = c.Writer.Write([]byte{0xEF, 0xBB, 0xBF})
+	w := csv.NewWriter(c.Writer)
+	_ = w.Write([]string{
+		"订单号", "下单时间", "支付时间", "状态", "商品", "单价(元)", "数量", "金额(元)",
+		"支付方式", "交易号", "买家", "邮箱", "联系电话", "收货人", "收货地址", "备注", "管理员备注",
+		"退款时间", "退款金额(元)", "退款原因",
+	})
+	for _, o := range orders {
+		email := ""
+		if o.User.ID != 0 {
+			email = o.User.Email
+		}
+		paidAt, refundedAt := "", ""
+		if o.PaidAt != nil {
+			paidAt = o.PaidAt.Format("2006-01-02 15:04:05")
+		}
+		if o.RefundedAt != nil {
+			refundedAt = o.RefundedAt.Format("2006-01-02 15:04:05")
+		}
+		_ = w.Write([]string{
+			csvCell(o.OrderNo),
+			o.CreatedAt.Format("2006-01-02 15:04:05"),
+			paidAt,
+			orderStatusName(o.Status),
+			csvCell(o.Title),
+			money(o.UnitPrice),
+			strconv.Itoa(o.Quantity),
+			money(o.Total),
+			csvCell(payMethodLabel(o)),
+			csvCell(o.TradeNo),
+			csvCell(o.User.Name()),
+			csvCell(email),
+			csvCell(o.Phone),
+			csvCell(o.Contact),
+			csvCell(o.Address),
+			csvCell(o.Note),
+			csvCell(o.AdminNote),
+			refundedAt,
+			money(o.RefundAmount),
+			csvCell(o.RefundNote),
+		})
+	}
+	w.Flush()
+}
+
+func money(cents int64) string {
+	return fmt.Sprintf("%.2f", float64(cents)/100)
+}
+
+func payMethodLabel(o Order) string {
+	switch o.Provider {
+	case "epay":
+		if o.PayChannel == PayChannelWxpay {
+			return "易支付·微信"
+		}
+		return "易支付·支付宝"
+	case "hupijiao":
+		if o.PayChannel == PayChannelWxpay {
+			return "虎皮椒·微信"
+		}
+		return "虎皮椒·支付宝"
+	}
+	return "未在线支付"
+}
+
+type reportDay struct {
+	Date       string
+	Orders     int
+	PaidOrders int
+	PaidAmount int64
+	Refunded   int64
+	Net        int64
+}
+
+// adminReports 汇总最近 N 天的订单与收入，给运营对账用。
+func (a *App) adminReports(c *gin.Context) {
+	days := atoiDefault(c.Query("days"), 30)
+	if days < 1 || days > 365 {
+		days = 30
+	}
+	now := time.Now()
+	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).AddDate(0, 0, -(days - 1))
+
+	var orders []Order
+	a.db.Where("created_at >= ?", start).Order("created_at asc").Find(&orders)
+
+	byDay := make(map[string]*reportDay, days)
+	ordered := make([]string, 0, days)
+	for i := 0; i < days; i++ {
+		key := start.AddDate(0, 0, i).Format("2006-01-02")
+		byDay[key] = &reportDay{Date: key}
+		ordered = append(ordered, key)
+	}
+
+	statusCounts := map[string]int{}
+	providerCounts := map[string]int{}
+	var totalOrders, paidOrders, refundOrders int
+	var paidAmount, refundedAmount int64
+	for _, o := range orders {
+		key := o.CreatedAt.In(now.Location()).Format("2006-01-02")
+		d := byDay[key]
+		if d == nil {
+			continue
+		}
+		d.Orders++
+		totalOrders++
+		statusCounts[o.Status]++
+		providerCounts[payMethodLabel(o)]++
+		if o.Status == OrderPaid || o.Status == OrderShipped || o.Status == OrderDone || o.Status == OrderRefunded {
+			d.PaidOrders++
+			d.PaidAmount += o.Total
+			paidOrders++
+			paidAmount += o.Total
+		}
+		if o.Status == OrderRefunded {
+			d.Refunded += o.RefundAmount
+			refundedAmount += o.RefundAmount
+			refundOrders++
+		}
+		d.Net = d.PaidAmount - d.Refunded
+	}
+
+	dayRows := make([]reportDay, 0, days)
+	for _, key := range ordered {
+		dayRows = append(dayRows, *byDay[key])
+	}
+
+	type kv struct {
+		Name  string
+		Count int
+	}
+	statusRows := make([]kv, 0, len(statusCounts))
+	for _, s := range orderStatuses() {
+		if n := statusCounts[s]; n > 0 {
+			statusRows = append(statusRows, kv{orderStatusName(s), n})
+		}
+	}
+	providerRows := make([]kv, 0, len(providerCounts))
+	for name, n := range providerCounts {
+		providerRows = append(providerRows, kv{name, n})
+	}
+	sort.Slice(providerRows, func(i, j int) bool { return providerRows[i].Count > providerRows[j].Count })
+
+	a.adminRender(c, http.StatusOK, "admin/reports", gin.H{
+		"title":          "对账报表",
+		"active":         "shop-orders",
+		"days":           days,
+		"start":          start.Format("2006-01-02"),
+		"end":            now.Format("2006-01-02"),
+		"days_rows":      dayRows,
+		"totalOrders":    totalOrders,
+		"paidOrders":     paidOrders,
+		"refundOrders":   refundOrders,
+		"paidAmount":     money(paidAmount),
+		"refundedAmount": money(refundedAmount),
+		"netAmount":      money(paidAmount - refundedAmount),
+		"statusRows":     statusRows,
+		"providerRows":   providerRows,
+	})
+}

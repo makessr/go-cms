@@ -1,8 +1,11 @@
-﻿{{define "content"}}
+{{define "content"}}
 <div class="page-head page-head-row">
   <div>
     <h1>举报</h1>
     <p class="muted">成员提交的问题、回答、评论举报。处理后可标记为已处理或忽略。</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn" href="/admin/forum/reports/export.csv{{if .status}}?status={{.status}}{{end}}">导出 CSV</a>
   </div>
 </div>
 

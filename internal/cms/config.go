@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"time"
 )
 
 // Config 保存站点运行所需的全部配置，全部可通过环境变量覆盖。
@@ -21,6 +22,13 @@ type Config struct {
 	SeedEmail string
 	SeedDemo  int    // >0 时补齐对应数量的 Markdown 教程示例文章
 	BaseURL   string // 可选，用于生成绝对地址
+
+	// 自动备份：本地目录 + 可选的异地目录（挂载的网络盘、同步盘都行）。
+	BackupDir       string
+	BackupRemoteDir string
+	BackupInterval  time.Duration // 0 表示关闭定时备份
+	BackupKeep      int
+	BackupVerify    bool // 备份完成后自动校验压缩包
 }
 
 // runtimeConfig 是安装向导写入 data/config.json 的内容。
@@ -43,6 +51,22 @@ func LoadConfig() Config {
 		SeedPass:  envOr("CMS_ADMIN_PASS", "admin123"),
 		SeedEmail: envOr("CMS_ADMIN_EMAIL", "admin@example.com"),
 		BaseURL:   os.Getenv("CMS_BASE_URL"),
+	}
+	// 自动备份默认开启：每 24 小时一份，本地保留 7 份。
+	cfg.BackupDir = envOr("CMS_BACKUP_DIR", filepath.Join(dataDir, "backups"))
+	cfg.BackupRemoteDir = os.Getenv("CMS_BACKUP_REMOTE_DIR")
+	cfg.BackupInterval = 24 * time.Hour
+	cfg.BackupKeep = 7
+	cfg.BackupVerify = os.Getenv("CMS_BACKUP_VERIFY") != "0" && os.Getenv("CMS_BACKUP_VERIFY") != "false"
+	if v := os.Getenv("CMS_BACKUP_INTERVAL"); v != "" {
+		if d, err := time.ParseDuration(v); err == nil && d >= 0 {
+			cfg.BackupInterval = d
+		}
+	}
+	if v := os.Getenv("CMS_BACKUP_KEEP"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 1 && n <= 365 {
+			cfg.BackupKeep = n
+		}
 	}
 	if v := os.Getenv("CMS_SEED_DEMO"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {

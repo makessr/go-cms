@@ -266,6 +266,40 @@
     </div>
   </section>
   <section class="card">
+    <h2 class="card-title">SEO 与订阅</h2>
+    <label class="switch">
+      <input type="checkbox" name="seo_sitemap_enabled" value="1" {{if eq (index .settings "seo_sitemap_enabled") "1"}}checked{{end}}>
+      <span class="switch-track"></span>
+      <span>生成 /sitemap.xml（已设为「不索引」的文章不会出现）</span>
+    </label>
+    <label class="switch">
+      <input type="checkbox" name="seo_sitemap_taxonomies" value="1" {{if eq (index .settings "seo_sitemap_taxonomies") "1"}}checked{{end}}>
+      <span class="switch-track"></span>
+      <span>站点地图包含分类与标签页</span>
+    </label>
+    <label class="switch">
+      <input type="checkbox" name="seo_robots_admin" value="1" {{if eq (index .settings "seo_robots_admin") "1"}}checked{{end}}>
+      <span class="switch-track"></span>
+      <span>robots.txt 禁止抓取后台、搜索和账户页</span>
+    </label>
+    <label class="switch">
+      <input type="checkbox" name="seo_jsonld_enabled" value="1" {{if eq (index .settings "seo_jsonld_enabled") "1"}}checked{{end}}>
+      <span class="switch-track"></span>
+      <span>输出 JSON-LD 结构化数据</span>
+    </label>
+    <div class="field-grid">
+      <label class="field">
+        <span>RSS 条数</span>
+        <input type="number" name="seo_rss_items" min="1" max="200" value="{{index .settings "seo_rss_items"}}">
+        <small class="hint">/feed.xml 输出的最新文章数量，默认 20。</small>
+      </label>
+      <label class="field">
+        <span>RSS 语言</span>
+        <input type="text" name="seo_rss_language" maxlength="20" value="{{index .settings "seo_rss_language"}}" placeholder="zh-CN">
+      </label>
+    </div>
+  </section>
+  <section class="card">
     <h2 class="card-title">评论</h2>
     <label class="switch">
       <input type="checkbox" name="comments_enabled" value="1" {{if eq (index .settings "comments_enabled") "1"}}checked{{end}}>
@@ -518,8 +552,42 @@
       <span class="switch-track"></span>
       <span>启用邮件通知</span>
     </label>
+    <details class="mail-tpl">
+      <summary>自定义邮件模板（可选）</summary>
+      <p class="hint">占位符：<code>{site}</code> 站点名、<code>{name}</code> 收件人、<code>{count}</code> 通知条数、<code>{items}</code> 通知列表、<code>{unsubscribe}</code> 退订链接。留空使用内置模板；HTML 模板里的 <code>{items}</code> 是已转义的列表项。</p>
+      <label class="field">
+        <span>通知汇总主题</span>
+        <input type="text" name="mail_tpl_digest_subject" maxlength="300" value="{{index .settings "mail_tpl_digest_subject"}}" placeholder="{site} 有 {count} 条新通知">
+      </label>
+      <label class="field">
+        <span>通知汇总纯文本</span>
+        <textarea name="mail_tpl_digest_text" rows="4" placeholder="你好，{name}：&#10;{items}&#10;—— {site}">{{index .settings "mail_tpl_digest_text"}}</textarea>
+      </label>
+      <label class="field">
+        <span>通知汇总 HTML</span>
+        <textarea name="mail_tpl_digest_html" rows="5" placeholder="&lt;div&gt;&lt;p&gt;你好，{name}：&lt;/p&gt;&lt;ul&gt;{items}&lt;/ul&gt;&lt;/div&gt;">{{index .settings "mail_tpl_digest_html"}}</textarea>
+      </label>
+      <label class="field">
+        <span>测试邮件主题</span>
+        <input type="text" name="mail_tpl_test_subject" maxlength="300" value="{{index .settings "mail_tpl_test_subject"}}" placeholder="{site} 测试邮件">
+      </label>
+      <label class="field">
+        <span>测试邮件纯文本</span>
+        <textarea name="mail_tpl_test_text" rows="3">{{index .settings "mail_tpl_test_text"}}</textarea>
+      </label>
+      <label class="field">
+        <span>测试邮件 HTML</span>
+        <textarea name="mail_tpl_test_html" rows="3">{{index .settings "mail_tpl_test_html"}}</textarea>
+      </label>
+      <label class="field">
+        <span>投递记录保留天数</span>
+        <input type="number" name="mail_log_retention_days" min="1" max="365" value="{{if index .settings "mail_log_retention_days"}}{{index .settings "mail_log_retention_days"}}{{else}}30{{end}}">
+        <small class="hint">每次发信都会写一条记录（收件人、主题、成功/失败原因），超过天数的记录自动清理。</small>
+      </label>
+    </details>
     <div class="form-actions">
       <button type="submit" class="btn" formaction="/admin/settings/mail-test" formmethod="post">保存并发送测试邮件</button>
+      <a class="btn" href="/admin/mail-logs">查看发信记录</a>
     </div>
     <small class="hint">测试邮件会发到上面的「管理员邮箱」，发送前会先保存当前表单。</small>
   </section>

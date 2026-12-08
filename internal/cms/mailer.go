@@ -94,7 +94,7 @@ func (a *App) flushMailQueue() int {
 			continue
 		}
 		subject, text, htmlBody := a.buildDigestMail(&u, items)
-		if err := a.deliverMail(u.Email, subject, text, htmlBody); err != nil {
+		if err := a.deliverMailKind(u.Email, subject, text, htmlBody, "digest"); err != nil {
 			if !errors.Is(err, errMailDisabled) {
 				logErrorf("通知邮件发送失败: %v", err)
 			}
@@ -106,6 +106,8 @@ func (a *App) flushMailQueue() int {
 }
 
 // buildDigestMail 把多条通知合并成一封邮件，同时产出纯文本与 HTML 两个版本。
+// 后台可在「设置 → 邮件」里覆盖主题、正文和 HTML 模板，支持
+// {site} {name} {count} {items} {unsubscribe} 占位符；留空用内置模板。
 func (a *App) buildDigestMail(u *User, items []mailItem) (subject, text, htmlBody string) {
 	site := a.SiteSettings()
 	siteName := site.Title
@@ -118,25 +120,48 @@ func (a *App) buildDigestMail(u *User, items []mailItem) (subject, text, htmlBod
 		subject = fmt.Sprintf("%s 有 %d 条新通知", siteName, len(items))
 	}
 
-	var t strings.Builder
-	t.WriteString("你好，" + u.Name() + "：\n\n")
-	if len(items) > 1 {
-		t.WriteString("你在 " + siteName + " 有 " + strconv.Itoa(len(items)) + " 条新通知：\n\n")
-	}
+	var itemText, itemHTML strings.Builder
 	for _, it := range items {
 		line := "· " + it.Subject
 		if it.Body != "" && it.Body != it.Subject {
 			line += " —— " + truncateRunes(it.Body, 120)
 		}
-		t.WriteString(line + "\n")
-		if link := a.absoluteLink(it.Link); link != "" {
-			t.WriteString("  " + link + "\n")
+		itemText.WriteString(line + "\n")
+		link := a.absoluteLink(it.Link)
+		if link != "" {
+			itemText.WriteString("  " + link + "\n")
 		}
-		t.WriteString("\n")
+		itemText.WriteString("\n")
+
+		itemHTML.WriteString(`<li style="padding:12px 0;border-top:1px solid #eef0f4;">`)
+		itemHTML.WriteString(`<div style="font-size:14px;font-weight:600;">` + htmlEscape(it.Subject) + `</div>`)
+		if it.Body != "" && it.Body != it.Subject {
+			itemHTML.WriteString(`<div style="margin-top:4px;font-size:13px;color:#5b6373;">` + htmlEscape(truncateRunes(it.Body, 200)) + `</div>`)
+		}
+		if link != "" {
+			itemHTML.WriteString(`<div style="margin-top:8px;"><a href="` + htmlEscape(link) + `" style="display:inline-block;padding:6px 14px;border-radius:8px;background:#3a6df0;color:#fff;font-size:13px;text-decoration:none;">查看详情</a></div>`)
+		}
+		itemHTML.WriteString(`</li>`)
 	}
+
+	unsubscribe := a.unsubscribeURL(u.ID)
+	vars := map[string]string{
+		"site":        siteName,
+		"name":        u.Name(),
+		"count":       strconv.Itoa(len(items)),
+		"items":       itemText.String(),
+		"unsubscribe": unsubscribe,
+	}
+
+	var t strings.Builder
+	t.WriteString("你好，" + u.Name() + "：\n\n")
+	if len(items) > 1 {
+		t.WriteString("你在 " + siteName + " 有 " + strconv.Itoa(len(items)) + " 条新通知：\n\n")
+	}
+	t.WriteString(itemText.String())
 	t.WriteString("—— " + siteName + "\n")
-	if url := a.unsubscribeURL(u.ID); url != "" {
-		t.WriteString("\n不想再收到邮件提醒？打开下面的链接退订：\n" + url + "\n")
+	if unsubscribe != "" {
+		t.WriteString("\n不想再收到邮件提醒？打开下面的链接退订：\n" + unsubscribe + "\n")
 	}
 	text = t.String()
 
@@ -147,24 +172,34 @@ func (a *App) buildDigestMail(u *User, items []mailItem) (subject, text, htmlBod
 	h.WriteString(`<h1 style="margin:0 0 16px;font-size:18px;line-height:1.5;">` + htmlEscape(subject) + `</h1>`)
 	h.WriteString(`<p style="margin:0 0 16px;font-size:14px;color:#4a5365;">你好，` + htmlEscape(u.Name()) + `：</p>`)
 	h.WriteString(`<ul style="margin:0;padding:0;list-style:none;">`)
-	for _, it := range items {
-		h.WriteString(`<li style="padding:12px 0;border-top:1px solid #eef0f4;">`)
-		h.WriteString(`<div style="font-size:14px;font-weight:600;">` + htmlEscape(it.Subject) + `</div>`)
-		if it.Body != "" && it.Body != it.Subject {
-			h.WriteString(`<div style="margin-top:4px;font-size:13px;color:#5b6373;">` + htmlEscape(truncateRunes(it.Body, 200)) + `</div>`)
-		}
-		if link := a.absoluteLink(it.Link); link != "" {
-			h.WriteString(`<div style="margin-top:8px;"><a href="` + htmlEscape(link) + `" style="display:inline-block;padding:6px 14px;border-radius:8px;background:#3a6df0;color:#fff;font-size:13px;text-decoration:none;">查看详情</a></div>`)
-		}
-		h.WriteString(`</li>`)
-	}
+	h.WriteString(itemHTML.String())
 	h.WriteString(`</ul>`)
-	if url := a.unsubscribeURL(u.ID); url != "" {
-		h.WriteString(`<p style="margin:20px 0 0;padding-top:16px;border-top:1px solid #eef0f4;font-size:12px;color:#8a93a6;">不想再收到邮件提醒？<a href="` + htmlEscape(url) + `" style="color:#3a6df0;">退订邮件通知</a>，站内通知仍会保留。</p>`)
+	if unsubscribe != "" {
+		h.WriteString(`<p style="margin:20px 0 0;padding-top:16px;border-top:1px solid #eef0f4;font-size:12px;color:#8a93a6;">不想再收到邮件提醒？<a href="` + htmlEscape(unsubscribe) + `" style="color:#3a6df0;">退订邮件通知</a>，站内通知仍会保留。</p>`)
 	}
 	h.WriteString(`</div></body></html>`)
 	htmlBody = h.String()
+
+	if tpl := strings.TrimSpace(a.setting("mail_tpl_digest_subject", "")); tpl != "" {
+		subject = expandMailTemplate(tpl, vars)
+	}
+	if tpl := strings.TrimSpace(a.setting("mail_tpl_digest_text", "")); tpl != "" {
+		text = expandMailTemplate(tpl, vars)
+	}
+	if tpl := strings.TrimSpace(a.setting("mail_tpl_digest_html", "")); tpl != "" {
+		vars["items"] = itemHTML.String()
+		htmlBody = expandMailTemplate(tpl, vars)
+	}
 	return subject, text, htmlBody
+}
+
+// expandMailTemplate 替换邮件模板占位符，未知占位符保持原样。
+func expandMailTemplate(tpl string, vars map[string]string) string {
+	pairs := make([]string, 0, len(vars)*2)
+	for k, v := range vars {
+		pairs = append(pairs, "{"+k+"}", v)
+	}
+	return strings.NewReplacer(pairs...).Replace(tpl)
 }
 
 // absoluteLink 把站内链接补成绝对地址，邮件客户端需要完整 URL。
@@ -184,10 +219,53 @@ func (a *App) absoluteLink(link string) string {
 
 // deliverMail 走可替换的发送函数，测试里替换成内存收集器。
 func (a *App) deliverMail(to, subject, text, htmlBody string) error {
+	return a.deliverMailKind(to, subject, text, htmlBody, "notification")
+}
+
+// deliverMailKind 发送邮件并记录投递结果，kind 用于区分 digest/test/notification。
+func (a *App) deliverMailKind(to, subject, text, htmlBody, kind string) error {
+	var err error
 	if a.mailSender != nil {
-		return a.mailSender(to, subject, text, htmlBody)
+		err = a.mailSender(to, subject, text, htmlBody)
+	} else {
+		err = a.sendMailParts(to, subject, text, htmlBody)
 	}
-	return a.sendMailParts(to, subject, text, htmlBody)
+	if err != nil {
+		if !errors.Is(err, errMailDisabled) {
+			a.recordMailLog(to, subject, kind, "failed", err.Error())
+		}
+		return err
+	}
+	a.recordMailLog(to, subject, kind, "sent", "")
+	return nil
+}
+
+// recordMailLog 写入投递记录，并按设置顺带清理过期记录。
+func (a *App) recordMailLog(to, subject, kind, status, errText string) {
+	if a.db == nil {
+		return
+	}
+	if kind == "" {
+		kind = "notification"
+	}
+	entry := MailLog{
+		To:      truncateRunes(to, 200),
+		Subject: truncateRunes(subject, 300),
+		Kind:    kind,
+		Status:  status,
+		Error:   truncateRunes(errText, 2000),
+	}
+	if err := a.db.Create(&entry).Error; err != nil {
+		logErrorf("记录邮件日志失败: %v", err)
+		return
+	}
+	days := a.settingInt("mail_log_retention_days", 30)
+	if days < 1 || days > 365 {
+		days = 30
+	}
+	if entry.ID%20 == 0 {
+		a.db.Where("created_at < ?", time.Now().AddDate(0, 0, -days)).Delete(&MailLog{})
+	}
 }
 
 // sendMail 通过站点配置的 SMTP 服务器发送纯文本邮件。
@@ -339,7 +417,7 @@ func (a *App) notifyEmail(to, subject, body string) {
 		return
 	}
 	go func() {
-		if err := a.sendMail(to, subject, body); err != nil && !errors.Is(err, errMailDisabled) {
+		if err := a.deliverMailKind(to, subject, body, "", "notification"); err != nil && !errors.Is(err, errMailDisabled) {
 			logErrorf("通知邮件发送失败: %v", err)
 		}
 	}()

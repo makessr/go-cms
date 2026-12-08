@@ -216,7 +216,7 @@ func (a *App) communityQuestion(c *gin.Context) {
 		"followed":       a.isFollowing(q.ID, currentID),
 		"canAccept":      u != nil && (u.ID == q.AuthorID || staff),
 		"canModerate":    staff,
-		"jsonLD":         questionJSONLD(q, answers, a.SiteSettings()),
+		"jsonLD":         a.jsonLDScript(questionJSONLD(q, answers, a.SiteSettings())),
 		"breadcrumbName": "社区",
 	}
 	a.publicRender(c, http.StatusOK, "front/community_question", a.communityBase(data))

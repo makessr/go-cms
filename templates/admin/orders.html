@@ -4,6 +4,10 @@
     <h1>订单</h1>
     <p class="muted">用户下单后由这里处理：确认收款、发货、标记完成。付款走线下，记得核对转账记录再改状态。</p>
   </div>
+  <div class="head-actions">
+    <a class="btn" href="/admin/reports">对账报表</a>
+    <a class="btn" href="/admin/orders/export{{if .status}}?status={{.status}}{{end}}">导出 CSV</a>
+  </div>
 </div>
 
 <div class="tabs">

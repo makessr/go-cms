@@ -1,0 +1,73 @@
+{{define "content"}}
+<div class="page-head page-head-row">
+  <div>
+    <h1>对账报表</h1>
+    <p class="muted">统计 {{.start}} 至 {{.end}} 的订单与收入，金额按「已付款及以后」计入实收，退款单列。</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn" href="/admin/reports?days=7">近 7 天</a>
+    <a class="btn" href="/admin/reports?days=30">近 30 天</a>
+    <a class="btn" href="/admin/reports?days=90">近 90 天</a>
+    <a class="btn" href="/admin/orders/export">导出订单 CSV</a>
+  </div>
+</div>
+
+<div class="stat-grid">
+  <section class="card"><p class="muted small">订单数</p><p class="stat-value">{{.totalOrders}}</p></section>
+  <section class="card"><p class="muted small">成交订单</p><p class="stat-value">{{.paidOrders}}</p></section>
+  <section class="card"><p class="muted small">实收</p><p class="stat-value">¥{{.paidAmount}}</p></section>
+  <section class="card"><p class="muted small">退款（{{.refundOrders}} 单）</p><p class="stat-value">¥{{.refundedAmount}}</p></section>
+  <section class="card"><p class="muted small">净收入</p><p class="stat-value">¥{{.netAmount}}</p></section>
+</div>
+
+<section class="card card-flush">
+  <div class="card-head"><h2 class="card-title">按天</h2></div>
+  <table class="table">
+    <thead>
+      <tr>
+        <th style="width:140px">日期</th>
+        <th>订单数</th>
+        <th>成交订单</th>
+        <th>实收</th>
+        <th>退款</th>
+        <th>净收入</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .days_rows}}
+      <tr>
+        <td>{{.Date}}</td>
+        <td>{{.Orders}}</td>
+        <td>{{.PaidOrders}}</td>
+        <td>¥{{money .PaidAmount}}</td>
+        <td>¥{{money .Refunded}}</td>
+        <td><strong>¥{{money .Net}}</strong></td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</section>
+
+<div class="grid-2">
+  <section class="card">
+    <h2 class="card-title">订单状态分布</h2>
+    {{if .statusRows}}
+    <table class="table">
+      <tbody>
+        {{range .statusRows}}<tr><td>{{.Name}}</td><td style="text-align:right">{{.Count}}</td></tr>{{end}}
+      </tbody>
+    </table>
+    {{else}}<p class="muted">这段时间没有订单。</p>{{end}}
+  </section>
+  <section class="card">
+    <h2 class="card-title">支付方式分布</h2>
+    {{if .providerRows}}
+    <table class="table">
+      <tbody>
+        {{range .providerRows}}<tr><td>{{.Name}}</td><td style="text-align:right">{{.Count}}</td></tr>{{end}}
+      </tbody>
+    </table>
+    {{else}}<p class="muted">这段时间没有订单。</p>{{end}}
+  </section>
+</div>
+{{end}}

@@ -2,7 +2,7 @@
 <div class="page-head">
   <div>
     <h1>备份</h1>
-    <p class="muted">下载整站备份（数据库 + 附件 + 运行配置），或从备份文件恢复站点。</p>
+    <p class="muted">下载整站备份（数据库 + 附件 + 运行配置），或从备份文件恢复站点。当前版本 <code>{{.version}}</code>。</p>
   </div>
 </div>
 
@@ -20,6 +20,56 @@
     </tbody>
   </table>
 </section>
+
+<section class="card">
+  <h2 class="card-title">自动备份</h2>
+  {{if .schedule.Enabled}}
+  <p class="muted">定时备份 {{.interval}} 一份，保留最近 {{.schedule.Keep}} 份{{if .schedule.RemoteDir}}，并复制到异地目录{{end}}。第一次在服务启动一个周期后执行。</p>
+  {{else}}
+  <p class="muted">未启用定时备份。设置 <code>CMS_BACKUP_INTERVAL</code>（例如 <code>24h</code>）后重启即可启用；<code>CMS_BACKUP_INTERVAL=0</code> 关闭。</p>
+  {{end}}
+  <table class="table table-plain">
+    <tbody>
+      <tr><th>备份目录</th><td><code>{{.schedule.Dir}}</code></td></tr>
+      {{if .schedule.RemoteDir}}<tr><th>异地目录</th><td><code>{{.schedule.RemoteDir}}</code></td></tr>{{end}}
+      <tr><th>上次运行</th><td>{{if .schedule.LastRun}}{{datetime .schedule.LastRun}}{{else}}从未{{end}}</td></tr>
+      <tr><th>上次成功</th><td>{{if .schedule.LastSuccess}}{{datetime .schedule.LastSuccess}}{{else}}从未{{end}}</td></tr>
+      {{if .schedule.NextRun}}<tr><th>下次计划</th><td>{{datetime .schedule.NextRun}}</td></tr>{{end}}
+      {{if .schedule.LastError}}<tr><th>上次错误</th><td class="text-danger">{{.schedule.LastError}}</td></tr>{{end}}
+    </tbody>
+  </table>
+  <div class="form-actions">
+    <form method="post" action="/admin/backup/run" class="inline-form">
+      {{.csrf}}
+      <button type="submit" class="btn btn-primary" {{if not .schedule.Enabled}}disabled title="请先启用定时备份"{{end}}>立即备份到备份目录</button>
+    </form>
+    {{if .archives}}
+    <form method="post" action="/admin/backup/verify" class="inline-form">
+      {{.csrf}}
+      <button type="submit" class="btn">校验最新备份</button>
+    </form>
+    {{end}}
+  </div>
+</section>
+
+{{if .archives}}
+<section class="card">
+  <h2 class="card-title">已有备份</h2>
+  <table class="table">
+    <thead><tr><th>文件</th><th>大小</th><th>时间</th><th></th></tr></thead>
+    <tbody>
+      {{range .archives}}
+      <tr>
+        <td><code>{{.Name}}</code></td>
+        <td>{{formatBytes .Size}}</td>
+        <td>{{datetime .ModTime}}</td>
+        <td><a class="btn btn-sm" href="/admin/backup/archive?name={{.Name}}">下载</a></td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</section>
+{{end}}
 
 <section class="card">
   <h2 class="card-title">下载备份</h2>

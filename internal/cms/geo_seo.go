@@ -1,6 +1,8 @@
 package cms
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
@@ -135,6 +137,27 @@ func absoluteURL(c *gin.Context, site SiteSettings, path string) string {
 	return base + path
 }
 
+// jsonLDScript 在开关关闭时返回空，避免模板输出无意义的结构化数据。
+func (a *App) jsonLDScript(js template.JS) template.JS {
+	if !a.settingBool("seo_jsonld_enabled", true) {
+		return ""
+	}
+	return js
+}
+
+// writeCached 输出带 ETag 与短缓存的公开文本，命中时返回 304。
+func writeCached(c *gin.Context, contentType string, body []byte) {
+	sum := sha256.Sum256(body)
+	etag := `"` + hex.EncodeToString(sum[:8]) + `"`
+	c.Header("ETag", etag)
+	c.Header("Cache-Control", "public, max-age=600")
+	if strings.TrimSpace(c.GetHeader("If-None-Match")) == etag {
+		c.AbortWithStatus(http.StatusNotModified)
+		return
+	}
+	c.Data(http.StatusOK, contentType, body)
+}
+
 // llmsTXT 输出给 AI 搜索/助手读取的站点索引（GEO）。
 func (a *App) llmsTXT(c *gin.Context) {
 	site := a.SiteSettings()
@@ -183,19 +206,22 @@ func (a *App) llmsTXT(c *gin.Context) {
 	fmt.Fprintf(&b, "- [RSS](%s)\n", absoluteURL(c, site, "/feed.xml"))
 	fmt.Fprintf(&b, "- [社区](%s)\n", absoluteURL(c, site, "/community"))
 
-	c.Header("Content-Type", "text/markdown; charset=utf-8")
-	c.String(http.StatusOK, b.String())
+	writeCached(c, "text/markdown; charset=utf-8", []byte(b.String()))
 }
 
-// robotsTXT 放开抓取，并告诉爬虫 llms.txt 的位置。
+// robotsTXT 放开内容抓取，同时挡掉后台、搜索和账户类页面。
 func (a *App) robotsTXT(c *gin.Context) {
 	site := a.SiteSettings()
 	var b strings.Builder
 	b.WriteString("User-agent: *\nAllow: /\n")
+	if a.settingBool("seo_robots_admin", true) {
+		for _, path := range []string{"/admin", "/search", "/unsubscribe", "/messages", "/notifications", "/install"} {
+			fmt.Fprintf(&b, "Disallow: %s\n", path)
+		}
+	}
 	fmt.Fprintf(&b, "Sitemap: %s\n", absoluteURL(c, site, "/sitemap.xml"))
 	fmt.Fprintf(&b, "# LLM index: %s\n", absoluteURL(c, site, "/llms.txt"))
-	c.Header("Content-Type", "text/plain; charset=utf-8")
-	c.String(http.StatusOK, b.String())
+	writeCached(c, "text/plain; charset=utf-8", []byte(b.String()))
 }
 
 type sitemapURL struct {
@@ -209,20 +235,24 @@ type sitemapSet struct {
 	URLs    []sitemapURL `xml:"url"`
 }
 
-// sitemapXML 输出文章、页面、问题与聚合页。
+// sitemapXML 输出文章、页面、问题与聚合页；尊重 no_index 与后台开关。
 func (a *App) sitemapXML(c *gin.Context) {
+	if !a.settingBool("seo_sitemap_enabled", true) {
+		c.Status(http.StatusNotFound)
+		return
+	}
 	site := a.SiteSettings()
 	set := sitemapSet{Xmlns: "http://www.sitemaps.org/schemas/sitemap/0.9"}
+	var latest time.Time
 	add := func(path string, mod time.Time) {
+		if mod.After(latest) {
+			latest = mod
+		}
 		set.URLs = append(set.URLs, sitemapURL{Loc: absoluteURL(c, site, path), LastMod: mod.Format("2006-01-02")})
 	}
-	add("/", time.Now())
-	add("/community", time.Now())
-	add("/community/tags", time.Now())
-	add("/community/users", time.Now())
 
 	var posts []Post
-	a.db.Where("status = ?", StatusPublish).Order("updated_at desc").Find(&posts)
+	a.db.Where("status = ? AND no_index = ?", StatusPublish, false).Order("updated_at desc").Find(&posts)
 	for _, p := range posts {
 		add(p.URL(), p.UpdatedAt)
 	}
@@ -232,11 +262,28 @@ func (a *App) sitemapXML(c *gin.Context) {
 		add(q.URL(), q.UpdatedAt)
 	}
 
+	if latest.IsZero() {
+		latest = time.Now()
+	}
+	add("/", latest)
+	add("/community", latest)
+	if a.settingBool("seo_sitemap_taxonomies", true) {
+		var categories []Category
+		a.db.Order("name asc").Find(&categories)
+		for _, cat := range categories {
+			add(cat.URL(), latest)
+		}
+		var tags []Tag
+		a.db.Order("name asc").Find(&tags)
+		for _, tag := range tags {
+			add(tag.URL(), latest)
+		}
+	}
+
 	body, err := xml.MarshalIndent(set, "", "  ")
 	if err != nil {
 		c.String(http.StatusInternalServerError, "")
 		return
 	}
-	c.Header("Content-Type", "application/xml; charset=utf-8")
-	c.String(http.StatusOK, xml.Header+string(body))
+	writeCached(c, "application/xml; charset=utf-8", []byte(xml.Header+string(body)))
 }

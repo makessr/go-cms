@@ -166,6 +166,7 @@ func (a *App) buildRouter() *gin.Engine {
 			auth.POST("/forum/tags/save", a.adminForumTagSave)
 			auth.POST("/forum/tags/delete/:id", a.adminForumTagDelete)
 			auth.GET("/forum/reports", a.adminForumReports)
+			auth.GET("/forum/reports/export.csv", a.RequireRole(RoleAdmin), a.adminForumReportsExport)
 			auth.POST("/forum/reports/:id", a.adminReportAction)
 			auth.GET("/forum/hits", a.adminForumHits)
 			auth.GET("/forum/hits/export.csv", a.adminForumHitsExport)
@@ -186,10 +187,14 @@ func (a *App) buildRouter() *gin.Engine {
 			auth.POST("/settings", a.RequireRole(RoleAdmin), a.adminSettingsSave)
 			auth.POST("/settings/storage-test", a.RequireRole(RoleAdmin), a.adminStorageTest)
 			auth.POST("/settings/mail-test", a.RequireRole(RoleAdmin), a.adminSettingsMailTest)
+			auth.GET("/mail-logs", a.RequireRole(RoleAdmin), a.adminMailLogs)
 
 			auth.GET("/backup", a.RequireRole(RoleAdmin), a.adminBackup)
 			auth.GET("/backup/download", a.RequireRole(RoleAdmin), a.adminBackupDownload)
 			auth.POST("/backup/restore", a.RequireRole(RoleAdmin), a.adminBackupRestore)
+			auth.POST("/backup/run", a.RequireRole(RoleAdmin), a.adminBackupRun)
+			auth.POST("/backup/verify", a.RequireRole(RoleAdmin), a.adminBackupVerify)
+			auth.GET("/backup/archive", a.RequireRole(RoleAdmin), a.adminBackupArchive)
 
 			auth.GET("/profile", a.adminProfileGet)
 			auth.POST("/profile", a.adminProfileSave)
@@ -202,6 +207,8 @@ func (a *App) buildRouter() *gin.Engine {
 			auth.POST("/shop/save", a.adminProductSave)
 			auth.POST("/shop/delete/:id", a.adminProductDelete)
 			auth.GET("/orders", a.adminOrders)
+			auth.GET("/orders/export", a.RequireRole(RoleAdmin), a.adminOrdersExport)
+			auth.GET("/reports", a.RequireRole(RoleAdmin), a.adminReports)
 			auth.GET("/orders/:id", a.adminOrderDetail)
 			auth.POST("/orders/:id/status", a.adminOrderStatus)
 		}

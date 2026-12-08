@@ -437,6 +437,20 @@ func (a *App) settingsKVFromForm(c *gin.Context) map[string]string {
 	}
 	kv["permalink_prefix"] = prefix
 	kv["seo_default_og_image"] = strings.TrimSpace(c.PostForm("seo_default_og_image"))
+	kv["seo_sitemap_enabled"] = formFlag(c, "seo_sitemap_enabled")
+	kv["seo_sitemap_taxonomies"] = formFlag(c, "seo_sitemap_taxonomies")
+	kv["seo_robots_admin"] = formFlag(c, "seo_robots_admin")
+	kv["seo_jsonld_enabled"] = formFlag(c, "seo_jsonld_enabled")
+	rssItems := atoiDefault(c.PostForm("seo_rss_items"), 20)
+	if rssItems < 1 || rssItems > 200 {
+		rssItems = 20
+	}
+	kv["seo_rss_items"] = strconv.Itoa(rssItems)
+	rssLang := truncateRunes(strings.TrimSpace(c.PostForm("seo_rss_language")), 20)
+	if rssLang == "" {
+		rssLang = "zh-CN"
+	}
+	kv["seo_rss_language"] = rssLang
 
 	// 站点标识：Logo 与站点图标（favicon），以及前台最大宽度。
 	kv["site_logo"] = localAssetURL(c.PostForm("site_logo"))
@@ -460,6 +474,19 @@ func (a *App) settingsKVFromForm(c *gin.Context) map[string]string {
 	if pass, ok := c.GetPostForm("smtp_pass"); ok && strings.TrimSpace(pass) != "" && pass != "********" {
 		kv["smtp_pass"] = pass
 	}
+	for _, key := range []string{
+		"mail_tpl_digest_subject", "mail_tpl_digest_text", "mail_tpl_digest_html",
+		"mail_tpl_test_subject", "mail_tpl_test_text", "mail_tpl_test_html",
+	} {
+		if raw, ok := c.GetPostForm(key); ok {
+			kv[key] = truncateRunes(strings.TrimSpace(raw), 20000)
+		}
+	}
+	logDays := atoiDefault(c.PostForm("mail_log_retention_days"), 30)
+	if logDays < 1 || logDays > 365 {
+		logDays = 30
+	}
+	kv["mail_log_retention_days"] = strconv.Itoa(logDays)
 	// 右侧小部件：自定义标题与正文（正文为空时前台显示内置内容）。
 	for i := 1; i <= 3; i++ {
 		prefix := "banner" + strconv.Itoa(i) + "_"

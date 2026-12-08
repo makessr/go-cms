@@ -82,7 +82,7 @@ func (a *App) seoSite(c *gin.Context, title, description string) seoMeta {
 	return seoMeta{
 		Title:       title,
 		Description: truncateRunes(description, 160),
-		Canonical:   absoluteURL(c, site, c.Request.URL.RequestURI()),
+		Canonical:   absoluteURL(c, site, c.Request.URL.Path),
 		Image:       image,
 		Type:        "website",
 		SiteName:    site.Title,

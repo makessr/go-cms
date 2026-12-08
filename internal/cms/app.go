@@ -8,6 +8,7 @@ import (
 	"mime"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -46,6 +47,11 @@ type App struct {
 	stateMu    sync.RWMutex
 	installMu  sync.Mutex
 	restoreMu  sync.Mutex
+
+	backupMu      sync.Mutex
+	backupOnce    sync.Once
+	backupStarted time.Time
+	backupState   backupStatus
 }
 
 // New 初始化数据库、种子数据、模板与路由。
@@ -82,6 +88,7 @@ func New(cfg Config) (*App, error) {
 		gin.SetMode(gin.ReleaseMode)
 	}
 	a.router = a.buildRouter()
+	a.startBackupScheduler()
 	return a, nil
 }
 
@@ -94,6 +101,8 @@ func (a *App) connectDatabase(driver, dsn string, demo int) error {
 	a.db = db
 	a.cfg.Driver = driver
 	a.cfg.DSN = dsn
+	// 升级前先留一份旧版本备份：即使新版本的迁移有问题，也能回到旧库。
+	a.backupBeforeUpgrade()
 	if err := a.migrate(); err != nil {
 		return err
 	}
@@ -109,6 +118,7 @@ func (a *App) connectDatabase(driver, dsn string, demo int) error {
 	}
 	SetPostPrefix(a.SiteSettings().PermalinkPrefix)
 	a.setInstalled(true)
+	a.recordAppVersion()
 	return nil
 }
 
@@ -132,6 +142,15 @@ func (a *App) DB() *gorm.DB { return a.db }
 func (a *App) Router() *gin.Engine { return a.router }
 
 func (a *App) migrate() error {
+	// 降级保护：数据已经被更新版本迁移过时，旧二进制不能继续写。
+	if a.db.Migrator().HasTable(&Setting{}) {
+		var row Setting
+		if err := a.db.Where(&Setting{Key: "schema_version"}).First(&row).Error; err == nil {
+			if old := atoiDefault(row.Value, 0); old > SchemaVersion {
+				return fmt.Errorf("数据库结构版本为 %d，高于当前程序支持的 %d；请升级程序，不要用旧版本降级运行", old, SchemaVersion)
+			}
+		}
+	}
 	if err := a.db.AutoMigrate(
 		&User{}, &Session{}, &Category{}, &Tag{}, &Post{},
 		&Comment{}, &Media{}, &Setting{}, &MenuItem{},
@@ -140,8 +159,14 @@ func (a *App) migrate() error {
 		&NotificationPreference{}, &SensitiveHit{}, &MessageBlock{},
 		&Announcement{},
 		&Product{}, &Order{},
+		&MailLog{},
 	); err != nil {
 		return fmt.Errorf("数据库迁移失败: %w", err)
+	}
+	if a.db.Migrator().HasTable(&Setting{}) {
+		if err := a.saveSettings(map[string]string{"schema_version": strconv.Itoa(SchemaVersion)}); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -203,6 +228,21 @@ var defaultSettings = map[string]string{
 	"smtp_pass":               "",
 	"smtp_from":               "",
 	"notify_email_enabled":    "0",
+
+	"seo_sitemap_enabled":    "1",
+	"seo_sitemap_taxonomies": "1",
+	"seo_rss_items":          "20",
+	"seo_rss_language":       "zh-CN",
+	"seo_robots_admin":       "1",
+	"seo_jsonld_enabled":     "1",
+
+	"mail_tpl_digest_subject": "",
+	"mail_tpl_digest_text":    "",
+	"mail_tpl_digest_html":    "",
+	"mail_tpl_test_subject":   "",
+	"mail_tpl_test_text":      "",
+	"mail_tpl_test_html":      "",
+	"mail_log_retention_days": "30",
 }
 
 func (a *App) seed() error {
@@ -351,6 +391,28 @@ func (a *App) setting(key, fallback string) string {
 		return fallback
 	}
 	return s.Value
+}
+
+// settingBool 读取布尔开关，未配置时用 fallback。
+func (a *App) settingBool(key string, fallback bool) bool {
+	v := strings.TrimSpace(a.setting(key, ""))
+	if v == "" {
+		return fallback
+	}
+	return v == "1" || strings.EqualFold(v, "true") || strings.EqualFold(v, "yes") || strings.EqualFold(v, "on")
+}
+
+// settingInt 读取整数配置，非法或缺失时用 fallback。
+func (a *App) settingInt(key string, fallback int) int {
+	v := strings.TrimSpace(a.setting(key, ""))
+	if v == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return fallback
+	}
+	return n
 }
 
 // settingsMap 一次性读出全部配置。
