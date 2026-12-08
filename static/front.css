@@ -51,7 +51,7 @@ html[data-theme="dark"] {
 *::before,
 *::after { box-sizing: border-box; }
 
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; scrollbar-gutter: stable; }
 
 body.site {
   margin: 0;
@@ -445,6 +445,10 @@ body[data-aside="1"] .content {
 
 body[data-aside="1"] .aside { display: flex; }
 
+/* 没有侧栏的页面（README、关于本站等）保持与三栏页相同的正文宽度 */
+body[data-aside="0"] .content { display: block; }
+body[data-aside="0"] .feed { max-width: 788px; }
+
 /* ---------------------------------------------------------------- Hero */
 
 .hero {
@@ -547,6 +551,18 @@ body[data-aside="1"] .aside { display: flex; }
   justify-content: space-between;
   gap: 18px;
   padding: 6px 2px 4px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .section-title { display: flex; align-items: baseline; gap: 16px; min-width: 0; flex-wrap: wrap; }
@@ -985,8 +1001,8 @@ html[data-theme="dark"] .hot-list li:nth-child(3) .hot-no { background: #3d2f0a;
 .page-head h1,
 .search-hero h1 {
   margin: 0;
-  font-size: clamp(24px, 3vw, 32px);
-  line-height: 1.2;
+  font-size: clamp(25px, 3.2vw, 34px);
+  line-height: 1.25;
   letter-spacing: -.02em;
   font-weight: 800;
 }
@@ -1383,6 +1399,11 @@ html[data-theme="dark"] .prose pre { background: #0b1017; }
   transition: opacity .22s ease;
 }
 
+/* 桌面端常驻滚动条，避免长/短页面切换时整页左右跳 */
+@media (min-width: 1025px) {
+  html { overflow-y: scroll; }
+}
+
 @media (max-width: 1180px) {
   .shell { gap: 20px; padding: 22px 20px 30px; }
 }
@@ -1474,7 +1495,7 @@ html[data-theme="dark"] .prose pre { background: #0b1017; }
 .q-stats span { font-size: 11.5px; color: var(--muted); }
 .q-stats em { margin-top: 4px; font-style: normal; font-size: 10.5px; color: var(--muted-2); }
 .q-body { min-width: 0; flex: 1; }
-.q-title { margin: 0; font-size: 16.5px; line-height: 1.5; font-weight: 720; letter-spacing: -.005em; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.q-title { margin: 0; font-size: 16px; line-height: 1.4; font-weight: 700; letter-spacing: -.005em; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .q-title a { color: var(--text); }
 .q-title a:hover { color: var(--brand); }
 .q-excerpt { margin: 6px 0 10px; font-size: 12.8px; line-height: 1.7; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

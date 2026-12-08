@@ -15,6 +15,7 @@
   <button type="button" class="slide-nav is-next" data-slide="next" aria-label="下一张">›</button>
   <div class="slide-dots">{{range $i, $s := .slides}}<button type="button" data-goto="{{$i}}"{{if eq $i 0}} class="is-on"{{end}}></button>{{end}}</div>
   {{end}}
+  <h1 class="sr-only">{{.site.Title}}{{if .site.Tagline}} · {{.site.Tagline}}{{end}}</h1>
 </section>
 {{else}}
 <section class="hero">
