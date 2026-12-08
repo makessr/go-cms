@@ -369,18 +369,21 @@ func (a *App) communityStats() gin.H {
 }
 
 // registrationStats 返回最近 n 天每天的注册人数（按天补齐）。
+// 按天分桶放在 Go 里做：MySQL 的 DATETIME 是不带时区的墙上时间，
+// PostgreSQL 的 timestamptz 带时区，交给数据库分组会得到不同的“天”。
 func (a *App) registrationStats(days int) []DayCount {
 	if days <= 0 {
 		days = 14
 	}
-	since := time.Now().AddDate(0, 0, -(days - 1)).Truncate(24 * time.Hour)
-	var rows []DayCount
-	a.db.Raw(`SELECT `+a.dayExpr("created_at")+` AS day, count(*) AS count
-	          FROM users WHERE created_at >= ? GROUP BY day`, since).Scan(&rows)
+	now := time.Now()
+	since := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).
+		AddDate(0, 0, -(days - 1))
+	var stamps []time.Time
+	a.db.Model(&User{}).Where("created_at >= ?", since).Pluck("created_at", &stamps)
 
 	byDay := map[string]int64{}
-	for _, r := range rows {
-		byDay[r.Day] = r.Count
+	for _, stamp := range stamps {
+		byDay[stamp.In(now.Location()).Format("2006-01-02")]++
 	}
 	out := make([]DayCount, 0, days)
 	for i := 0; i < days; i++ {

@@ -19,14 +19,45 @@ const (
 	ProductDraft   = "draft"
 )
 
-// 订单状态。付款走线下：用户下单后是待处理，站长确认收款后依次推进。
+// 订单状态。订单只能按 orderTransitions 里的方向推进，不能回退：
+// 待处理 → 已付款 → 已发货 → 已完成；未发货前可以取消或退款，退款后为终态。
 const (
 	OrderPending  = "pending"  // 待处理
 	OrderPaid     = "paid"     // 已付款
 	OrderShipped  = "shipped"  // 已发货 / 已交付
 	OrderDone     = "done"     // 已完成
 	OrderCanceled = "canceled" // 已取消
+	OrderRefunded = "refunded" // 已退款
 )
+
+// orderTransitions 定义每个状态允许的下一步。没有列出的流转一律拒绝，
+// 这样已付款订单不会被改回待处理而重复收款，已取消/已退款也不会被重新激活。
+var orderTransitions = map[string][]string{
+	OrderPending:  {OrderPaid, OrderCanceled},
+	OrderPaid:     {OrderShipped, OrderRefunded},
+	OrderShipped:  {OrderDone, OrderRefunded},
+	OrderDone:     {OrderRefunded},
+	OrderCanceled: {},
+	OrderRefunded: {},
+}
+
+// canOrderTransition 判断订单能否从 from 推进到 to。
+func canOrderTransition(from, to string) bool {
+	for _, next := range orderTransitions[from] {
+		if next == to {
+			return true
+		}
+	}
+	return false
+}
+
+// orderNextStatuses 返回后台可以选择的下一步状态；终态返回空列表。
+func orderNextStatuses(status string) []string {
+	next := orderTransitions[status]
+	out := make([]string, len(next))
+	copy(out, next)
+	return out
+}
 
 // 商品类型：实物要走物流，虚拟商品由站长私下发放（兑换码、文件等）。
 const (
@@ -97,6 +128,15 @@ type Order struct {
 	TradeNo    string `gorm:"size:128"`
 	PaidAt     *time.Time
 
+	// 退款记录：金额单位同样是分。RefundFrom 保存退款前的状态，
+	// 用于在前台进度条上还原「发货后退款」还是「付款后未发货退款」。
+	RefundedAt    *time.Time
+	RefundAmount  int64  `gorm:"default:0"`
+	RefundNote    string `gorm:"type:text"`
+	RefundFrom    string `gorm:"size:20"`
+	RefundedBy    string `gorm:"size:100"`
+	StockRestored bool   `gorm:"default:false"` // 库存是否已经回补，避免重复加库存
+
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -117,13 +157,15 @@ func orderStatusName(s string) string {
 		return "已完成"
 	case OrderCanceled:
 		return "已取消"
+	case OrderRefunded:
+		return "已退款"
 	}
 	return s
 }
 
 // orderStatuses 列出后台可选的订单状态。
 func orderStatuses() []string {
-	return []string{OrderPending, OrderPaid, OrderShipped, OrderDone, OrderCanceled}
+	return []string{OrderPending, OrderPaid, OrderShipped, OrderDone, OrderCanceled, OrderRefunded}
 }
 
 // formatMoney 把「分」格式化成带千分位的金额，例如 129900 → ¥1,299.00。
@@ -455,15 +497,19 @@ type orderStep struct {
 	Done  bool
 }
 
-// orderTimeline 把订单状态翻译成四步进度，取消单独处理。
+// orderTimeline 把订单状态翻译成四步进度。退款是订单的终态，
+// 但退款前的进度仍按 RefundFrom 还原，避免「发货后退款」看起来像没发过货。
 func orderTimeline(o Order) []orderStep {
-	steps := []orderStep{
+	paid := o.Status == OrderPaid || o.Status == OrderShipped || o.Status == OrderDone || o.Status == OrderRefunded
+	shipped := o.Status == OrderShipped || o.Status == OrderDone ||
+		(o.Status == OrderRefunded && (o.RefundFrom == OrderShipped || o.RefundFrom == OrderDone))
+	done := o.Status == OrderDone || (o.Status == OrderRefunded && o.RefundFrom == OrderDone)
+	return []orderStep{
 		{Label: "已下单", Done: true},
-		{Label: "已付款", Done: o.Status == OrderPaid || o.Status == OrderShipped || o.Status == OrderDone},
-		{Label: "已发货", Done: o.Status == OrderShipped || o.Status == OrderDone},
-		{Label: "已完成", Done: o.Status == OrderDone},
+		{Label: "已付款", Done: paid},
+		{Label: "已发货", Done: shipped},
+		{Label: "已完成", Done: done},
 	}
-	return steps
 }
 
 // 后台：商品管理
@@ -720,14 +766,98 @@ func (a *App) adminOrderDetail(c *gin.Context) {
 		return
 	}
 	a.adminRender(c, http.StatusOK, "admin/order", gin.H{
-		"title":    "订单 " + o.OrderNo,
-		"active":   "shop-orders",
-		"order":    o,
-		"statuses": orderStatuses(),
+		"title":        "订单 " + o.OrderNo,
+		"active":       "shop-orders",
+		"order":        o,
+		"statuses":     orderStatuses(),
+		"nextStatuses": orderNextStatuses(o.Status),
+		"canRefund":    canOrderTransition(o.Status, OrderRefunded),
+		"canRestock":   o.Status == OrderShipped || o.Status == OrderDone,
 	})
 }
 
-// adminOrderStatus 推进订单状态；取消时把库存还回去。
+// errOrderChanged 表示并发修改：状态已经被别的请求改掉，本次不能再动。
+var errOrderChanged = fmt.Errorf("订单状态已被其他操作修改，请刷新后再试")
+
+// transitionOrder 推进订单状态，并处理库存回补与退款记录。
+// 返回的错误带中文说明，可以直接展示给管理员。
+func (a *App) transitionOrder(o *Order, next, adminNote, refundNote, operator string, restock bool) error {
+	switch {
+	case !validOrderStatus(next):
+		return fmt.Errorf("未知的订单状态")
+	case next == o.Status:
+		return fmt.Errorf("订单已经是「%s」状态", orderStatusName(next))
+	case !canOrderTransition(o.Status, next):
+		return fmt.Errorf("订单不能从「%s」直接改为「%s」", orderStatusName(o.Status), orderStatusName(next))
+	}
+
+	refundNote = strings.TrimSpace(refundNote)
+	if next == OrderRefunded && refundNote == "" {
+		return fmt.Errorf("请填写退款说明（退款渠道、流水号等），方便以后对账")
+	}
+
+	// 未发货的订单退款等同于取消，库存要还回去；已发货/已完成的订单
+	// 只有管理员勾选「商品已退回」时才回补，避免把没退回的货算成可售库存。
+	restore := false
+	if !o.StockRestored {
+		switch {
+		case next == OrderCanceled && o.Status == OrderPending:
+			restore = true
+		case next == OrderRefunded && o.Status == OrderPaid:
+			restore = true
+		case next == OrderRefunded && (o.Status == OrderShipped || o.Status == OrderDone) && restock:
+			restore = true
+		}
+	}
+
+	now := time.Now()
+	err := a.db.Transaction(func(tx *gorm.DB) error {
+		updates := map[string]any{"status": next}
+		if note := strings.TrimSpace(adminNote); note != "" {
+			updates["admin_note"] = truncateRunes(note, 2000)
+		}
+		if next == OrderRefunded {
+			updates["refunded_at"] = &now
+			updates["refund_amount"] = o.Total
+			updates["refund_note"] = truncateRunes(refundNote, 2000)
+			updates["refund_from"] = o.Status
+			updates["refunded_by"] = truncateRunes(operator, 100)
+		}
+		if restore {
+			if err := tx.Model(&Product{}).Where("id = ? AND stock >= 0", o.ProductID).
+				UpdateColumn("stock", gorm.Expr("stock + ?", o.Quantity)).Error; err != nil {
+				return err
+			}
+			updates["stock_restored"] = true
+		}
+		// 以读取时的状态做条件更新，双击或并发操作时只有一次会成功。
+		res := tx.Model(&Order{}).Where("id = ? AND status = ?", o.ID, o.Status).Updates(updates)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return errOrderChanged
+		}
+		o.Status = next
+		if note, ok := updates["admin_note"].(string); ok {
+			o.AdminNote = note
+		}
+		if next == OrderRefunded {
+			o.RefundedAt = &now
+			o.RefundAmount = o.Total
+			o.RefundNote = updates["refund_note"].(string)
+			o.RefundFrom = updates["refund_from"].(string)
+			o.RefundedBy = updates["refunded_by"].(string)
+		}
+		if restore {
+			o.StockRestored = true
+		}
+		return nil
+	})
+	return err
+}
+
+// adminOrderStatus 后台推进订单状态；退款必须显式勾选确认，避免误点。
 func (a *App) adminOrderStatus(c *gin.Context) {
 	id := parseUint(c.Param("id"))
 	var o Order
@@ -738,29 +868,17 @@ func (a *App) adminOrderStatus(c *gin.Context) {
 	}
 
 	next := c.PostForm("status")
-	if !validOrderStatus(next) {
-		a.SetFlash(c, "error", "未知的订单状态")
+	if next == OrderRefunded && c.PostForm("refund_confirm") != "1" {
+		a.SetFlash(c, "error", "退款前请勾选确认框，确认已经通过原渠道退款")
 		c.Redirect(http.StatusFound, "/admin/orders/"+strconv.FormatUint(uint64(o.ID), 10))
 		return
 	}
 
-	err := a.db.Transaction(func(tx *gorm.DB) error {
-		if next == OrderCanceled && o.Status != OrderCanceled {
-			var p Product
-			if tx.First(&p, o.ProductID).Error == nil && p.Stock >= 0 {
-				if err := tx.Model(&Product{}).Where("id = ?", p.ID).
-					UpdateColumn("stock", gorm.Expr("stock + ?", o.Quantity)).Error; err != nil {
-					return err
-				}
-			}
-		}
-		updates := map[string]any{"status": next}
-		if note := strings.TrimSpace(c.PostForm("admin_note")); note != "" {
-			updates["admin_note"] = truncateRunes(note, 2000)
-		}
-		return tx.Model(&o).Updates(updates).Error
-	})
-	if err != nil {
+	operator := ""
+	if u := a.CurrentUser(c); u != nil {
+		operator = u.Username
+	}
+	if err := a.transitionOrder(&o, next, c.PostForm("admin_note"), c.PostForm("refund_note"), operator, c.PostForm("restock") == "1"); err != nil {
 		a.SetFlash(c, "error", "更新失败："+err.Error())
 	} else {
 		a.SetFlash(c, "success", "订单状态已改为「"+orderStatusName(next)+"」")

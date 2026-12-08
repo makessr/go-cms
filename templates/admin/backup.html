@@ -11,7 +11,11 @@
   <table class="table table-plain">
     <tbody>
       <tr><th>数据库</th><td>{{.stats.Driver}}</td></tr>
-      <tr><th>数据库文件</th><td><code>{{.stats.DBPath}}</code>{{if .stats.SQLite}}<span class="muted small">（{{formatBytes .stats.DBSize}}）</span>{{end}}</td></tr>
+      {{if .stats.SQLite}}
+      <tr><th>数据库文件</th><td><code>{{.stats.DBPath}}</code><span class="muted small">（{{formatBytes .stats.DBSize}}）</span></td></tr>
+      {{else}}
+      <tr><th>数据源</th><td><code>{{.stats.DBLabel}}</code><span class="muted small">（逻辑备份，不含连接密码）</span></td></tr>
+      {{end}}
       <tr><th>附件</th><td>{{.stats.UploadCount}} 个文件，共 {{formatBytes .stats.UploadSize}}</td></tr>
     </tbody>
   </table>
@@ -21,18 +25,23 @@
   <h2 class="card-title">下载备份</h2>
   {{if .stats.SQLite}}
   <p class="muted">备份包内含 <code>cms.db</code>（一致性快照）、<code>uploads/</code> 附件和 <code>config.json</code>，可以直接拿到新服务器恢复。</p>
-  <p><a class="btn btn-primary" href="/admin/backup/download">下载备份包</a></p>
   {{else}}
-  <p class="muted">当前使用 {{.stats.Driver}}，一键备份只支持 SQLite。请用 <code>mysqldump</code> / <code>pg_dump</code> 在数据库端导出，并自行打包 <code>uploads/</code> 目录。</p>
+  <p class="muted">备份包内含 <code>dump.sql</code>（当前数据库的数据，DELETE + INSERT 语句）、<code>uploads/</code> 附件和 <code>config.json</code>。恢复时目标库需要先由同版本 GoCMS 建好表结构，也可以直接用 <code>mysql</code> / <code>psql</code> 导入。</p>
   {{end}}
+  <p><a class="btn btn-primary" href="/admin/backup/download">下载备份包</a></p>
 </section>
 
-{{if .stats.SQLite}}
 <section class="card">
   <h2 class="card-title">从备份恢复</h2>
+  {{if .stats.SQLite}}
   <div class="alert alert-warning">
     恢复会替换当前数据库并覆盖同名附件，旧数据库会保留为 <code>cms.db.bak-时间戳</code>。恢复后当前登录状态可能失效，需要重新登录。
   </div>
+  {{else}}
+  <div class="alert alert-warning">
+    恢复会在一个事务里清空当前数据库并重新写入备份数据，失败会回滚；附件会覆盖同名文件。恢复前建议先下载一份当前备份。
+  </div>
+  {{end}}
   <form method="post" action="/admin/backup/restore" enctype="multipart/form-data" class="form" data-confirm="确定用这个备份覆盖当前站点数据吗？">
     {{.csrf}}
     <label class="field">
@@ -44,5 +53,4 @@
     </div>
   </form>
 </section>
-{{end}}
 {{end}}

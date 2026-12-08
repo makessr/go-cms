@@ -2005,6 +2005,7 @@ html[data-theme="dark"] .prose pre { background: #0b1017; }
 .order-badge.is-shipped { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
 .order-badge.is-done { color: var(--ok); background: color-mix(in srgb, var(--ok) 16%, transparent); }
 .order-badge.is-canceled { color: var(--muted-2); background: var(--panel-2); }
+.order-badge.is-refunded { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
 
 /* 订单详情 */
 .order-detail { display: flex; flex-direction: column; gap: 16px; }

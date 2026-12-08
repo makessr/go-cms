@@ -31,21 +31,64 @@ type backupManifest struct {
 	CreatedAt time.Time `json:"created_at"`
 	Driver    string    `json:"driver"`
 	SiteTitle string    `json:"site_title"`
+	Format    string    `json:"format,omitempty"` // sqlite 或 sql；旧备份没有这个字段时按 SQLite 处理
 }
 
 type backupStats struct {
 	Driver      string
 	SQLite      bool
+	Restore     bool
+	DBLabel     string
 	DBPath      string
 	DBSize      int64
 	UploadCount int
 	UploadSize  int64
 }
 
-// backupSupported 只对 SQLite 提供一键备份，MySQL/PostgreSQL 交给数据库自带工具。
+// backupSupported 三种驱动都支持在线备份：SQLite 打包数据库文件，
+// MySQL/PostgreSQL 生成 dump.sql。
 func (a *App) backupSupported() bool {
-	driver := a.cfg.Driver
-	return driver == "" || driver == DriverSQLite
+	switch a.cfg.Driver {
+	case "", DriverSQLite, DriverMySQL, DriverPostgres:
+		return true
+	}
+	return false
+}
+
+// databaseLabel 展示数据源位置，但不把连接串里的密码带到页面上。
+func (a *App) databaseLabel() string {
+	dsn := a.cfg.DSN
+	switch a.cfg.Driver {
+	case DriverMySQL:
+		// user:pass@tcp(host:port)/dbname?params
+		if at := strings.Index(dsn, "@tcp("); at >= 0 {
+			rest := dsn[at+len("@tcp("):]
+			if end := strings.Index(rest, ")/"); end >= 0 {
+				host := rest[:end]
+				db := rest[end+2:]
+				if q := strings.IndexByte(db, '?'); q >= 0 {
+					db = db[:q]
+				}
+				return host + "/" + db
+			}
+		}
+	case DriverPostgres:
+		fields := map[string]string{}
+		for _, part := range strings.Fields(dsn) {
+			kv := strings.SplitN(part, "=", 2)
+			if len(kv) == 2 {
+				fields[kv[0]] = kv[1]
+			}
+		}
+		host, db := fields["host"], fields["dbname"]
+		if host != "" || db != "" {
+			if host == "" {
+				host = "localhost"
+			}
+			return host + "/" + db
+		}
+	}
+	return "外部数据库（连接串已隐藏）"
 }
 
 func (a *App) sqliteDBPath() string {
@@ -61,12 +104,17 @@ func (a *App) sqliteDBPath() string {
 
 // backupStats 统计数据库与附件的体积，用于后台展示。
 func (a *App) backupStats() backupStats {
-	stats := backupStats{Driver: a.cfg.Driver, SQLite: a.backupSupported(), DBPath: a.sqliteDBPath()}
+	stats := backupStats{Driver: a.cfg.Driver, SQLite: a.cfg.Driver == "" || a.cfg.Driver == DriverSQLite, Restore: true}
 	if stats.Driver == "" {
 		stats.Driver = DriverSQLite
 	}
-	if info, err := os.Stat(stats.DBPath); err == nil {
-		stats.DBSize = info.Size()
+	if stats.SQLite {
+		stats.DBPath = a.sqliteDBPath()
+		if info, err := os.Stat(stats.DBPath); err == nil {
+			stats.DBSize = info.Size()
+		}
+	} else {
+		stats.DBLabel = a.databaseLabel()
 	}
 	_ = filepath.WalkDir(a.cfg.UploadDir, func(_ string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -91,7 +139,12 @@ func (a *App) buildBackupZip(dest string) (backupManifest, error) {
 		SiteTitle: a.setting("site_title", ""),
 	}
 	if !a.backupSupported() {
-		return manifest, errors.New("当前数据库不是 SQLite，请在数据库端备份")
+		return manifest, errors.New("当前数据库不支持在线备份")
+	}
+	if a.logicalBackup() {
+		manifest.Format = "sql"
+	} else {
+		manifest.Format = "sqlite"
 	}
 
 	tmpDir, err := os.MkdirTemp(a.cfg.DataDir, "backup-")
@@ -101,11 +154,13 @@ func (a *App) buildBackupZip(dest string) (backupManifest, error) {
 	defer os.RemoveAll(tmpDir)
 
 	snapshot := filepath.Join(tmpDir, backupDBName)
-	// VACUUM INTO 会生成一致性快照，WAL 里的数据也会包含进去。
-	// 路径用单引号包住，反斜杠在 SQLite 字符串里不是转义字符。
-	quoted := strings.ReplaceAll(snapshot, "'", "''")
-	if err := a.db.Exec("VACUUM INTO '" + quoted + "'").Error; err != nil {
-		return manifest, fmt.Errorf("导出数据库失败: %w", err)
+	if !a.logicalBackup() {
+		// VACUUM INTO 会生成一致性快照，WAL 里的数据也会包含进去。
+		// 路径用单引号包住，反斜杠在 SQLite 字符串里不是转义字符。
+		quoted := strings.ReplaceAll(snapshot, "'", "''")
+		if err := a.db.Exec("VACUUM INTO '" + quoted + "'").Error; err != nil {
+			return manifest, fmt.Errorf("导出数据库失败: %w", err)
+		}
 	}
 
 	out, err := os.Create(dest)
@@ -140,7 +195,17 @@ func (a *App) buildBackupZip(dest string) (backupManifest, error) {
 		return err
 	}
 
-	if err := addFile(backupDBName, snapshot); err != nil {
+	if a.logicalBackup() {
+		header := &zip.FileHeader{Name: backupDumpName, Method: zip.Deflate}
+		header.Modified = time.Now()
+		dump, err := zw.CreateHeader(header)
+		if err != nil {
+			return manifest, err
+		}
+		if err := a.writeLogicalDump(dump); err != nil {
+			return manifest, fmt.Errorf("导出数据库失败: %w", err)
+		}
+	} else if err := addFile(backupDBName, snapshot); err != nil {
 		return manifest, fmt.Errorf("写入数据库快照失败: %w", err)
 	}
 
@@ -187,10 +252,11 @@ func (a *App) buildBackupZip(dest string) (backupManifest, error) {
 	return manifest, nil
 }
 
-// restoreFromZip 校验并应用备份。返回前会换掉 a.db。
+// restoreFromZip 校验并应用备份：SQLite 备份替换数据库文件，
+// MySQL/PostgreSQL 备份执行包内的 dump.sql。
 func (a *App) restoreFromZip(zipPath string) error {
 	if !a.backupSupported() {
-		return errors.New("当前数据库不是 SQLite，无法从备份文件恢复")
+		return errors.New("当前数据库不支持在线恢复")
 	}
 	zr, err := zip.OpenReader(zipPath)
 	if err != nil {
@@ -244,23 +310,65 @@ func (a *App) restoreFromZip(zipPath string) error {
 		}
 	}
 
+	var manifest backupManifest
 	if hasManifest {
 		if raw, err := os.ReadFile(filepath.Join(extractDir, backupManifestName)); err == nil {
-			var m backupManifest
-			if json.Unmarshal(raw, &m) == nil && m.App != "" && m.App != "gocms" {
-				return fmt.Errorf("这个压缩包不是 GoCMS 的备份（app=%s）", m.App)
+			if json.Unmarshal(raw, &manifest) == nil && manifest.App != "" && manifest.App != "gocms" {
+				return fmt.Errorf("这个压缩包不是 GoCMS 的备份（app=%s）", manifest.App)
 			}
 		}
 	}
 
 	newDB := filepath.Join(extractDir, backupDBName)
-	if _, err := os.Stat(newDB); err != nil {
-		return errors.New("备份里缺少 cms.db，无法恢复")
-	}
-	if err := validateSQLiteBackup(newDB); err != nil {
-		return err
+	dumpPath := filepath.Join(extractDir, backupDumpName)
+	_, dbErr := os.Stat(newDB)
+	_, dumpErr := os.Stat(dumpPath)
+
+	switch {
+	case dbErr == nil && dumpErr == nil:
+		return errors.New("备份里同时有 cms.db 和 dump.sql，无法判断备份格式")
+	case dumpErr == nil:
+		if !a.logicalBackup() {
+			return errors.New("这个备份是 MySQL/PostgreSQL 逻辑备份，不能恢复到 SQLite")
+		}
+		if manifest.Driver != "" && manifest.Driver != a.cfg.Driver {
+			return fmt.Errorf("备份来自 %s，当前数据库是 %s，不能直接恢复", manifest.Driver, a.cfg.Driver)
+		}
+		if manifest.Format != "" && manifest.Format != "sql" {
+			return fmt.Errorf("备份格式是 %s，与 dump.sql 不符", manifest.Format)
+		}
+		if err := a.restoreLogicalDump(dumpPath); err != nil {
+			return err
+		}
+	case dbErr == nil:
+		if a.cfg.Driver != "" && a.cfg.Driver != DriverSQLite {
+			return errors.New("当前数据库不是 SQLite，不能用 cms.db 恢复，请使用逻辑备份的 dump.sql")
+		}
+		if manifest.Format != "" && manifest.Format != "sqlite" {
+			return fmt.Errorf("备份格式是 %s，与 cms.db 不符", manifest.Format)
+		}
+		if err := validateSQLiteBackup(newDB); err != nil {
+			return err
+		}
+		if err := a.restoreSQLiteFile(newDB); err != nil {
+			return err
+		}
+	default:
+		return errors.New("备份里缺少 cms.db（MySQL/PostgreSQL 备份应包含 dump.sql），无法恢复")
 	}
 
+	// 数据库恢复成功后再同步附件；失败只记日志，不回滚数据库。
+	if err := copyRestoredUploads(filepath.Join(extractDir, "uploads"), a.cfg.UploadDir); err != nil {
+		logErrorf("恢复附件失败: %v", err)
+	}
+
+	a.invalidateSensitiveWords()
+	a.cache.Bump()
+	return nil
+}
+
+// restoreSQLiteFile 用备份里的 cms.db 替换当前数据库文件。
+func (a *App) restoreSQLiteFile(newDB string) error {
 	// 从这里开始会短暂关闭数据库，用互斥锁避免并发恢复。
 	a.restoreMu.Lock()
 	defer a.restoreMu.Unlock()
@@ -302,19 +410,11 @@ func (a *App) restoreFromZip(zipPath string) error {
 		_ = a.reopenDatabase()
 		return fmt.Errorf("重新打开数据库失败: %w", err)
 	}
-
-	// 数据库恢复成功后再同步附件；失败只记日志，不回滚数据库。
-	if err := copyRestoredUploads(filepath.Join(extractDir, "uploads"), a.cfg.UploadDir); err != nil {
-		logErrorf("恢复附件失败: %v", err)
-	}
-
-	a.invalidateSensitiveWords()
-	a.cache.Bump()
 	return nil
 }
 
 func allowedRestoreEntry(name string) bool {
-	if name == backupDBName || name == backupManifestName || name == backupConfigName {
+	if name == backupDBName || name == backupDumpName || name == backupManifestName || name == backupConfigName {
 		return true
 	}
 	return strings.HasPrefix(name, backupUploadsDir)
@@ -440,7 +540,7 @@ func (a *App) redirectWithError(c *gin.Context, target, message string) {
 // adminBackupDownload 生成并下载备份压缩包。
 func (a *App) adminBackupDownload(c *gin.Context) {
 	if !a.backupSupported() {
-		a.redirectWithError(c, "/admin/backup", "当前数据库不是 SQLite，请在数据库端导出备份")
+		a.redirectWithError(c, "/admin/backup", "当前数据库不支持在线备份")
 		return
 	}
 	tmpDir, err := os.MkdirTemp("", "gocms-download-")
@@ -462,7 +562,7 @@ func (a *App) adminBackupDownload(c *gin.Context) {
 // adminBackupRestore 接收上传的备份并在线恢复。
 func (a *App) adminBackupRestore(c *gin.Context) {
 	if !a.backupSupported() {
-		a.redirectWithError(c, "/admin/backup", "当前数据库不是 SQLite，无法从备份文件恢复")
+		a.redirectWithError(c, "/admin/backup", "当前数据库不支持在线恢复")
 		return
 	}
 	file, err := c.FormFile("file")
@@ -490,6 +590,6 @@ func (a *App) adminBackupRestore(c *gin.Context) {
 		a.redirectWithError(c, "/admin/backup", "恢复失败: "+err.Error())
 		return
 	}
-	a.SetFlash(c, "success", "已从备份恢复，旧数据库保留在数据目录里")
+	a.SetFlash(c, "success", "已从备份恢复")
 	c.Redirect(http.StatusFound, "/admin/backup")
 }

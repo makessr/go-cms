@@ -86,7 +86,7 @@ export CMS_DB_DSN='gocms:强密码@tcp(127.0.0.1:3306)/gocms?charset=utf8mb4&par
 
 启动时会自动迁移 28 张表（含商城 products / orders）并写入默认数据。已在本机 MySQL 8.4 上实测（见第 9 节），MariaDB 10.x 语法兼容，未单独实测。
 
-MySQL 下后台「备份」页会提示「请在数据库端备份」，用 `mysqldump`：
+MySQL 下后台「备份」页同样可以一键下载：zip 里的 `dump.sql` 是纯 Go 生成的数据脚本（`DELETE` + `INSERT`，恢复时关外键检查），不需要在服务器上安装 `mysqldump`。想用原生工具做定时备份也可以：
 
 ```bash
 mysqldump --single-transaction --default-character-set=utf8mb4 \
@@ -95,12 +95,15 @@ mysqldump --single-transaction --default-character-set=utf8mb4 \
 
 ### PostgreSQL
 
-DSN 形如 `host=127.0.0.1 port=5432 user=gocms password=强密码 dbname=gocms sslmode=disable`。建表、查询里与 SQLite 不同的写法（按天统计、保留字列名等）已经按驱动分支适配，但**这一轮没有可用的 PostgreSQL 实例，未做真实联调**，上线前请先跑一遍：
+DSN 形如 `host=127.0.0.1 port=5432 user=gocms password=强密码 dbname=gocms sslmode=disable`。建表、查询里与 SQLite 不同的写法（按天统计、保留字列名等）已按驱动分支适配，并在本机 `postgres:16-alpine` 容器上做过真实联调（容器端口映射到 5433）：
 
 ```bash
-export CMS_TEST_PG_DSN='host=127.0.0.1 port=5432 user=gocms password=强密码 dbname=gocms_it sslmode=disable'
+export CMS_TEST_PG_DSN='host=127.0.0.1 port=5433 user=postgres password=你的密码 dbname=gocms_it sslmode=disable'
 go test ./internal/cms -run TestDatabaseDialect -v
+go test ./internal/cms -run TestLogicalBackupRoundTrip -v
 ```
+
+后台备份页在 PostgreSQL 下会导出 `dump.sql`（`TRUNCATE ... CASCADE` + `INSERT` + 每表 `setval` 修正自增序列），恢复在单连接事务里执行，失败回滚。
 
 ## 5. 以服务方式常驻
 
@@ -209,8 +212,10 @@ server {
 
 备份分两半：数据库 + `data/uploads/`。
 
-- SQLite：后台「备份」页一键下载 zip（含数据库快照、config.json、uploads），也是恢复入口。
-- MySQL：`mysqldump` 定时任务 + `rsync`/`rclone` 同步 `data/uploads/`。
+- 三种数据库都可以在后台「备份」页下载 zip（含数据库快照或 `dump.sql`、config.json、uploads），也是恢复入口。
+- SQLite 的快照用 `VACUUM INTO` 生成，恢复前会把旧库重命名为 `cms.db.bak-<时间戳>`。
+- MySQL / PostgreSQL 的 `dump.sql` 在同一个只读一致性快照里生成，只含数据；恢复前目标库要先由同版本 GoCMS 建好表结构（启动一次即可）；恢复在单连接事务里执行，失败回滚。仍建议保留 `mysqldump --single-transaction` / `pg_dump -Fc` 的定时任务作为第二份备份。
+- 备份包含用户密码哈希与设置里的密钥，请按敏感文件保管；上传到对象存储时不要公开读。
 - 升级：停服务 → 备份 → 覆盖二进制与 `templates/ static/ assets/ themes/` → 启动。启动时自动做数据库迁移，旧表只加不删；确认没问题再删旧备份。
 
 ## 9. 上线安全清单
@@ -224,14 +229,16 @@ server {
 - [ ] 开启「敏感词过滤」与评论审核；社区开放注册时先设好审核策略
 - [ ] 开启在线支付前，先在小额订单上走一遍真实回调（网关后台能看到通知记录），确认站点地址公网可达
 
-## 10. 本轮实测记录（2026-12-08）
+## 10. 本轮实测记录（2026-12-08 / 12-09）
 
 | 项目 | 结论 |
 | --- | --- |
 | SQLite | 全量 `go test ./...` 通过；前台首页、文章页、社区、搜索、RSS、sitemap 均 200 |
 | MySQL 8.4 | 起容器 `mysql:8.4` 实测：自动迁移 28 张表、写入默认站点配置；管理员登录、发文（含标签）、前台文章页与首页卡片、社区注册发问、20+ 个后台页面全部正常 |
-| MySQL 方言修正 | 修了 3 处 SQLite 特有写法：`settings.key` 是 MySQL 保留字（改为结构化条件自动加引号）、按天统计的 `strftime`（改为按驱动分支）、后台备份入口在非 SQLite 下给出明确提示 |
-| PostgreSQL | 语法已按驱动适配，但本机拉不到 `postgres` 镜像（registry 网络不可达），**未做真实联调** |
+| 订单状态机与退款 | `internal/cms/shop_test.go` 7 个用例通过：单向流转白名单、未付款取消只回补一次库存、未发货退款自动回补、已发货退款按勾选回补、退款后时间线仍保留发货步骤、后台退款缺少二次确认被拒 |
+| 逻辑备份 | MySQL 8.4 与 PostgreSQL 16 容器上 `TestLogicalBackupRoundTrip` 通过：生成 `dump.sql`、改数据、恢复、校验、恢复后继续新增；SQLite 原备份/恢复与 5 条拒绝路径测试保持通过 |
+| MySQL 方言修正 | 修了 3 处 SQLite 特有写法：`settings.key` 是 MySQL 保留字（改为结构化条件自动加引号）、按天统计（改为 Go 内按本地时区分桶）、后台备份入口在非 SQLite 下给出明确提示 |
+| PostgreSQL 16 | 起容器 `postgres:16-alpine`（5433）真实联调：`TestDatabaseDialect` 通过；`TestLogicalBackupRoundTrip` 通过（备份 → 改数据 → 恢复 → 校验 → 恢复后继续写入），`TRUNCATE ... CASCADE` 与 `setval` 序列修正生效 |
 | SMTP | 本机起最小 SMTP 收件端实测：后台「保存并发送测试邮件」能真实投递，抓到的邮件是 `multipart/alternative`，纯文本与 HTML 两段 base64 正常，中文主题正确编码；本轮补上了缺失的 `Date` 与 `Message-ID` 头；SMTP 端口不通时错误会原样显示在后台提示里 |
 | 构建脚本 | `scripts/build.ps1` 与 `scripts/build.sh` 产出 windows/amd64、linux/amd64、linux/arm64 三个目录与压缩包，产物自带模板/静态资源/主题/assets |
 | 在线支付 | 用本地假网关（Python 实现 `submit.php` 与 `/payment/do.html`）加独立临时实例跑 26 条端到端断言，全部通过：易支付跳转与签名、虎皮椒 JSON 下单与二维码页、两类回调改状态、重复通知幂等、坏签名被拒、后台参数保存与密钥留空不覆盖；真实商户号未接入，**上线前需要用真实网关小额验证一次** |

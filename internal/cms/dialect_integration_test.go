@@ -206,9 +206,21 @@ func checkForumDialect(t *testing.T, a *App) {
 	}
 }
 
-// checkStatsDialect 验证按天分组统计（SQLite strftime / MySQL DATE_FORMAT / PG to_char）。
+// checkStatsDialect 验证按天分组统计（分桶在 Go 里按本地时区完成）。
 func checkStatsDialect(t *testing.T, a *App) {
 	t.Helper()
+	// 数据库里可能已经存在昨天创建的种子管理员，先造一个今天注册的用户，
+	// 否则「今天注册数 >= 1」会因为测试库复用而误报。
+	stamp := time.Now().UnixNano()
+	user := User{
+		Username:     fmt.Sprintf("stats_%d", stamp),
+		Email:        fmt.Sprintf("stats_%d@example.com", stamp),
+		PasswordHash: "x",
+		Role:         "author",
+	}
+	if err := a.db.Create(&user).Error; err != nil {
+		t.Fatalf("创建统计用户失败: %v", err)
+	}
 	stats := a.registrationStats(7)
 	if len(stats) != 7 {
 		t.Fatalf("按天统计返回 %d 天，期望 7 天", len(stats))

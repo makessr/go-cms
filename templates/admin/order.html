@@ -32,20 +32,29 @@
       {{if .order.Provider}}<dt>支付网关</dt><dd>{{payProviderName .order.Provider}}{{if .order.PayChannel}} · {{.order.PayChannel}}{{end}}</dd>{{end}}
       {{if .order.TradeNo}}<dt>交易号</dt><dd class="mono">{{.order.TradeNo}}</dd>{{end}}
       {{if .order.PaidAt}}<dt>到账时间</dt><dd>{{datetime .order.PaidAt}}</dd>{{end}}
+      {{if .order.RefundedAt}}
+      <dt>退款时间</dt><dd>{{datetime .order.RefundedAt}}</dd>
+      <dt>退款金额</dt><dd>{{money .order.RefundAmount}}</dd>
+      {{if .order.RefundFrom}}<dt>退款前状态</dt><dd>{{orderStatus .order.RefundFrom}}</dd>{{end}}
+      <dt>退款说明</dt><dd>{{.order.RefundNote}}</dd>
+      {{if .order.RefundedBy}}<dt>操作人</dt><dd>{{.order.RefundedBy}}</dd>{{end}}
+      {{end}}
     </dl>
   </section>
 </div>
 
 <section class="card">
   <h2 class="block-title">处理订单</h2>
+  {{if .nextStatuses}}
   <form method="post" action="/admin/orders/{{.order.ID}}/status" class="form">
     {{.csrf}}
     <div class="field-row">
       <label class="field">
-        <span>改为状态</span>
+        <span>下一步状态</span>
         <select name="status">
-          {{range .statuses}}<option value="{{.}}"{{if eq $.order.Status .}} selected{{end}}>{{orderStatus .}}</option>{{end}}
+          {{range .nextStatuses}}<option value="{{.}}">{{orderStatus .}}</option>{{end}}
         </select>
+        <small class="hint">只能按流程向前推进：待处理 → 已付款 → 已发货 → 已完成；未发货前可以取消或退款。</small>
       </label>
     </div>
     <label class="field">
@@ -53,10 +62,31 @@
       <textarea name="admin_note" rows="3" placeholder="例如：已收到转账，今天发出；或改约时间">{{.order.AdminNote}}</textarea>
       <small class="hint">会显示在买家的订单详情里；留空则不覆盖已有留言。</small>
     </label>
-    <p class="hint">取消订单会自动把库存加回去。</p>
+    {{if .canRefund}}
+    <div class="card-subtitle">退款登记（仅当下一步选择「已退款」时填写）</div>
+    <label class="field">
+      <span>退款说明</span>
+      <textarea name="refund_note" rows="2" placeholder="例如：微信原路退回，流水号 4200001...；选「已退款」时必填"></textarea>
+      <small class="hint">会记录在订单里，方便以后对账。</small>
+    </label>
+    {{if .canRestock}}
+    <label class="checkbox">
+      <input type="checkbox" name="restock" value="1">
+      <span>商品已经退回，同时把库存加回去（不勾选则库存不变）</span>
+    </label>
+    {{end}}
+    <label class="checkbox">
+      <input type="checkbox" name="refund_confirm" value="1">
+      <span>我确认已经通过原支付渠道退款，并已核对金额</span>
+    </label>
+    {{end}}
+    <p class="hint">未付款取消、未发货退款会自动回补库存；已发货或已完成的订单默认不改库存。</p>
     <div class="form-actions">
       <button type="submit" class="btn btn-primary">保存状态</button>
     </div>
   </form>
+  {{else}}
+  <p class="muted">订单已结束（{{orderStatus .order.Status}}），不能再改状态。</p>
+  {{end}}
 </section>
 {{end}}

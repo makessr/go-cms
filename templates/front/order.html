@@ -13,6 +13,7 @@
     {{end}}
   </ol>
   {{if eq .order.Status "canceled"}}<p class="order-alert">{{T $.lang `这笔订单已取消。`}}</p>{{end}}
+  {{if eq .order.Status "refunded"}}<p class="order-alert">{{T $.lang `这笔订单已退款，款项按原支付渠道退回。`}}{{if .order.RefundedAt}} {{datetime .order.RefundedAt}}{{end}}</p>{{end}}
 
   <div class="order-grid">
     <section class="order-panel">
@@ -37,6 +38,11 @@
         {{if .order.Note}}<dt>{{T $.lang `备注`}}</dt><dd>{{.order.Note}}</dd>{{end}}
         {{if .order.AdminNote}}<dt>{{T $.lang `站长留言`}}</dt><dd>{{.order.AdminNote}}</dd>{{end}}
         {{if $o.Provider}}<dt>{{T $.lang `支付方式`}}</dt><dd>{{.payName}}{{if $o.TradeNo}} · {{$o.TradeNo}}{{end}}</dd>{{end}}
+        {{if $o.RefundedAt}}
+        <dt>{{T $.lang `退款金额`}}</dt><dd>{{money $o.RefundAmount}}</dd>
+        <dt>{{T $.lang `退款时间`}}</dt><dd>{{datetime $o.RefundedAt}}</dd>
+        {{if $o.RefundNote}}<dt>{{T $.lang `退款说明`}}</dt><dd>{{$o.RefundNote}}</dd>{{end}}
+        {{end}}
       </dl>
     </section>
   </div>

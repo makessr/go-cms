@@ -163,9 +163,9 @@ data/                       运行时生成：cms.db、uploads/、config.json
 
 - 商品：标题、slug、简介、Markdown / 富文本说明、价格（分）、库存（-1 表示不限量）、封面、实物 / 虚拟类型、上架 / 草稿、排序
 - 前台 `/shop` 商品墙 + `/shop/:slug` 详情；登录后填数量与联系方式下单，实物必须填收货地址，虚拟商品不要求
-- 订单：下单走事务扣库存（`stock >= 数量` 才更新，卖完自动置「已售罄」）；状态为待处理 / 已付款 / 已发货 / 已完成 / 已取消，取消时自动把库存加回去
+- 订单：下单走事务扣库存（`stock >= 数量` 才更新，卖完自动置「已售罄」）；状态为待处理 / 已付款 / 已发货 / 已完成 / 已退款 / 已取消，只能按单向流转推进（待处理→已付款/已取消，已付款→已发货/已退款，已发货→已完成/已退款，已完成→已退款），不能把已付款改回待处理
 - 买家 `/orders` 看自己的订单与进度条，只能看自己的订单（非本人且非编辑以上 → 404）
-- 后台「商城 → 商品 / 订单」：上下架、改价改库存、按状态筛选订单、写处理备注；有订单的商品删除时改为下架，不物理删除
+- 后台「商城 → 商品 / 订单」：上下架、改价改库存、按状态筛选订单、写处理备注；退款必须填退款说明并二次确认，可勾选是否回补库存（未发货订单自动回补，已发货 / 已完成默认不回补）；有订单的商品删除时改为下架，不物理删除
 - 在线支付：可接**易支付（彩虹通用协议）**或**虎皮椒**，后台填参数即启用；未配置时仍是线下付款，后台改状态推进流程
 - 支付回调：验签 → 校验金额 → 幂等更新（只对 `pending` 生效），重复通知不会重复发货，金额被改过直接拒绝
 
@@ -347,7 +347,7 @@ data/                       运行时生成：cms.db、uploads/、config.json
 | GET | `/unsubscribe?token=` | 邮件退订确认页（链接带 HMAC 令牌，无需登录） |
 | POST | `/unsubscribe` | 确认退订，只关邮件提醒，站内通知保留 |
 | GET/POST | `/admin/announcements`、`/admin/announcements/new`、`/admin/announcements/:id/edit`、`/admin/announcements/save`、`/admin/announcements/delete/:id` | 公告的增删改（标题 / 正文 / 链接 / 发布时间 / 是否显示） |
-| GET/POST | `/admin/backup`、`/admin/backup/download`、`/admin/backup/restore` | 备份页、下载 zip（GET）、上传 zip 恢复（POST）；仅 SQLite、仅管理员 |
+| GET/POST | `/admin/backup`、`/admin/backup/download`、`/admin/backup/restore` | 备份页、下载 zip（GET）、上传 zip 恢复（POST）；三种数据库都支持，仅管理员 |
 | GET | `/admin/forum/hits` | 敏感词命中记录（含高频词与来源聚合） |
 | GET | `/admin/forum/hits/export.csv` | 命中记录 CSV 导出（UTF-8 BOM、公式转义） |
 | POST | `/admin/forum/hits/delete/:id`、`/admin/forum/hits/clear` | 删除命中记录 / 清空 |
@@ -398,13 +398,16 @@ data/                       运行时生成：cms.db、uploads/、config.json
 
 ## 备份与恢复
 
-「设置 → 备份」（`/admin/backup`）只对 SQLite 开放：MySQL / PostgreSQL 请用 `mysqldump` / `pg_dump`，页面会直接给出提示。
+「设置 → 备份」（`/admin/backup`）三种数据库都支持，下载的 zip 里都有 `uploads/` 本地附件、`config.json`（存在时）和 `manifest.json`：
 
-- 下载的 zip 里是 `cms.db`（用 `VACUUM INTO` 生成的一致快照，WAL 里的数据也会带上）、`uploads/` 下的本地附件、`config.json`（存在时）和 `manifest.json`
-- 恢复时逐条校验 zip 条目：拒绝绝对路径、`../` 越界、符号链接、白名单之外的文件，并要求快照能打开且 `PRAGMA integrity_check` 为 `ok`、含 `settings` / `users` 表；`manifest.json` 里 app 不是 `gocms` 会直接拒绝
-- 覆盖前把旧库重命名为 `cms.db.bak-<时间戳>` 保留，替换后重新执行 `AutoMigrate`；中途失败会回滚旧库
+- SQLite：`cms.db` 用 `VACUUM INTO` 生成一致快照（WAL 里的数据也会带上）
+- MySQL / PostgreSQL：`dump.sql` 由 Go 在同一个只读一致性快照里生成（`DELETE` + `INSERT`，MySQL 关外键检查、PostgreSQL 用一条 `TRUNCATE ... CASCADE` 并按表 `setval` 修正自增序列），不依赖 `mysqldump` / `pg_dump`，部署机不用装数据库客户端
+- 恢复 SQLite：逐条校验 zip 条目（拒绝绝对路径、`../` 越界、符号链接、白名单之外的文件），要求快照能打开且 `PRAGMA integrity_check` 为 `ok`、含 `settings` / `users` 表；`manifest.json` 里 app 不是 `gocms` 会直接拒绝
+- 恢复 SQLite 覆盖前把旧库重命名为 `cms.db.bak-<时间戳>` 保留，替换后重新执行 `AutoMigrate`；中途失败会回滚旧库
+- 恢复 MySQL / PostgreSQL：在单条连接的事务里逐条执行 `dump.sql`，失败自动 `ROLLBACK`；目标库的表结构要先由同版本 GoCMS 建好（启动一次即可），也可以直接用 `mysql` / `psql` 导入
 - 附件是合并写回而不是整目录替换，恢复只会新增/覆盖同名文件
 - 恢复后浏览器里的会话可能失效（旧快照里没有当前会话），重新登录即可
+- 备份包含用户密码哈希和设置里的密钥，请按敏感文件保管
 
 ## 静态资源与缓存
 
@@ -496,17 +499,17 @@ Logo / 图标与页面宽度实测：后台上传 128×128 PNG 作为 Logo（自
 
 ## 数据库与邮件实测（本轮）
 
-数据库：用容器 `mysql:8.4`（端口 3307，库 `gocms`，utf8mb4）做真实联调。启动时自动迁移 28 张表（含商城 `products` / `orders`）并写入默认站点配置；`admin` 登录（302 → `/admin`）、后台仪表盘/文章/评论/分类/标签/媒体/菜单/公告/设置/用户/主题/社区五个页面/资料页/页面编辑/版本历史/媒体 JSON 全部 200；发文走 `POST /admin/posts/save` 后 `/archives/mysql-smoke-post` 200 且标签、分类正确，首页出现该卡片；社区注册后自动登录、提问后 `/community/q/1` 可访问；MySQL 下后台备份页按预期提示「当前数据库不是 SQLite，请在数据库端备份」。
+数据库：用容器 `mysql:8.4`（端口 3307，库 `gocms`，utf8mb4）做真实联调。启动时自动迁移 28 张表（含商城 `products` / `orders`）并写入默认站点配置；`admin` 登录（302 → `/admin`）、后台仪表盘/文章/评论/分类/标签/媒体/菜单/公告/设置/用户/主题/社区五个页面/资料页/页面编辑/版本历史/媒体 JSON 全部 200；发文走 `POST /admin/posts/save` 后 `/archives/mysql-smoke-post` 200 且标签、分类正确，首页出现该卡片；社区注册后自动登录、提问后 `/community/q/1` 可访问；MySQL 下后台备份页的 zip 内含 `dump.sql` + 附件，已在 `gocms` 库上做「下载 → 改数据 → 恢复」往返验证。
 
 修掉三处只有 MySQL 才暴露的问题：
 
 - `settings.key` 在 MySQL 里是保留字，`"key = ?"` 写法直接让启动失败（`Error 1064 near 'key = ?'`）。改成 `Where(&Setting{Key: k})` 让 GORM 自动加反引号（`app.go:194`、`app.go:315`）。
-- 论坛「注册趋势」用了 SQLite 的 `strftime`（`forum.go:378`）。新增 `dayExpr(column)` 按驱动分支：MySQL `DATE_FORMAT`、PostgreSQL `to_char`、SQLite `strftime`。
+- 论坛「注册趋势」原本按 SQL 日期函数分组，MySQL 的 `DATETIME` 是不带时区的墙上时间、PostgreSQL 的 `timestamptz` 带时区，在 UTC+8 凌晨会把「今天」算成昨天。现在改为把 `created_at` 取回后在 Go 里按本地时区逐日分桶（`forum.go:372`），不再依赖各驱动的日期函数。
 - 反向代理终止 HTTPS 时 `c.Request.TLS` 为空，登录 Cookie 一直不带 `Secure`。新增 `requestSecure()` 同时识别 `X-Forwarded-Proto`（`render.go`），会话 / CSRF / Flash 三处 Cookie 统一使用；实测带 `X-Forwarded-Proto: https` 的响应为 `cms_csrf=…; HttpOnly; Secure; SameSite=Lax`，不带该头则没有 `Secure`。
 
-新增集成测试 `TestDatabaseDialect`（`internal/cms/dialect_integration_test.go`），用 `CMS_TEST_MYSQL_DSN` / `CMS_TEST_PG_DSN` 门控，未设置时 skip，不会污染日常 `go test`。覆盖：站点设置读写与 upsert、文章排序分页（`published_at desc, id desc` + Limit/Offset）、分类与标签预加载、模糊搜索、浏览量自增、论坛标签聚合（`count(*)` + 多表 Join + 排序）、注册趋势统计。本机 MySQL 分支通过（11.2s），PostgreSQL 分支跳过。
+新增集成测试 `TestDatabaseDialect`（`internal/cms/dialect_integration_test.go`），用 `CMS_TEST_MYSQL_DSN` / `CMS_TEST_PG_DSN` 门控，未设置时 skip，不会污染日常 `go test`。覆盖：站点设置读写与 upsert、文章排序分页（`published_at desc, id desc` + Limit/Offset）、分类与标签预加载、模糊搜索、浏览量自增、论坛标签聚合（`count(*)` + 多表 Join + 排序）、注册趋势统计。本机 MySQL 8.4 与 PostgreSQL 16 两个分支都通过。
 
-PostgreSQL：建表迁移与查询里的 SQLite 特有写法已按驱动分支适配，但本机 `docker pull postgres` 连不上 registry，**没有真实实例，未联调**。有实例时按 `docs/DEPLOY.md` 第 4 节设置 `CMS_TEST_PG_DSN` 后跑 `go test ./internal/cms -run TestDatabaseDialect -v` 即可复验。
+PostgreSQL：本机 Docker Hub 直连拉取镜像失败（`registry-1.docker.io ... EOF`），改用镜像源 `m.daocloud.io/docker.io/library/postgres:16-alpine` 起了容器 `gocms-postgres`（`5433->5432`，库 `gocms_it`），`TestDatabaseDialect` 通过；`TestLogicalBackupRoundTrip` 也在 PostgreSQL 上通过（备份 → 删除/新增数据 → 恢复 → 校验 → 恢复后继续新增），确认 `TRUNCATE ... CASCADE` 与 `setval` 序列修正在真实库上有效。复验命令见 `docs/DEPLOY.md` 第 4 节。
 
 邮件：用标准库写了一个最小 SMTP 收件端（`.tmp/smtp_sink.py`，127.0.0.1:2525，支持 EHLO/MAIL/RCPT/DATA，不支持 STARTTLS），后台「设置 → 保存并发送测试邮件」真实投递成功：抓到 `multipart/alternative`（`text/plain` + `text/html`，都是 base64），中文主题按 RFC 2047 编码。本机发出的邮件缺 `Date` 与 `Message-ID` 会被不少邮件服务判为可疑，已补上（`mailer.go`）。把 SMTP 端口改成没有监听的 2527 后，后台提示里原样出现 `dial tcp 127.0.0.1:2527: connectex: No connection could be made…`，失败路径也没问题。
 
@@ -514,13 +517,13 @@ PostgreSQL：建表迁移与查询里的 SQLite 特有写法已按驱动分支�
 
 ## 后续可以做的
 
-1. PostgreSQL 真实实例联调（MySQL 已联调），并提供从 SQLite 迁移数据的向导
+1. 从 SQLite / MySQL 迁移数据到另一种数据库的向导（目前只有备份包恢复，且要求同版本表结构）
 2. 安装向导补充目录写权限检查、HTTPS 提示、导入已有站点配置
 3. 邮件：可编辑的邮件模板（目前模板写死在 `mailer.go`）、退订后的原因收集
 4. 社区：举报申诉与导出、私信附件、拉黑后的消息拒绝提示细化
-5. 备份：MySQL / PostgreSQL 的在线备份（现在只有 SQLite）、定时备份到对象存储
+5. 备份：定时备份到对象存储、保留策略与恢复演练（在线下载/恢复已支持三种数据库）
 6. 缓存：按 `Cookie` 分键的 CDN 配置样例（整页共享缓存依赖每会话 CSRF token 的改造）
 7. 示例文章正文偏短（保留的 10 篇多为 130–420 字的短记），要当作品集用可以再扩写成完整长文
-8. 商城：优惠券与运费模板、订单导出 CSV、库存并发在多实例下的分布式锁、退款与对账（当前只做到「付款成功即改状态」）
+8. 商城：优惠券与运费模板、订单导出 CSV、库存并发在多实例下的分布式锁、退款对账（退款流水已有，尚未对接支付网关自动原路退回）
 
-> 已完成：安装向导与 SQLite / MySQL / PostgreSQL 支持、200 篇 Markdown 教程示例、主题系统（`themes/` 目录 + 外观设置）、富文本编辑器、媒体库批量删除与替换、菜单二级子菜单与拖拽排序、菜单与侧栏开关、侧栏小部件自定义标题/内容、批量操作/版本历史/自动保存、固定链接与 SEO 字段、后台与前台中/英界面、缓存层、后台 UI 视觉升级、编辑器上传与媒体库选择、对象存储、社区通知/@ 提醒/关注/举报/私信、敏感词正则与白名单、通知偏好与邮件通知、敏感词命中记录、私信黑名单与搜索、相对时间与剩余文案翻译、按页面类型配置侧栏模块、多条站点公告、侧栏顺序 ↑↓ 调整、SQLite 备份下载与恢复、静态资源内容指纹与 ETag/304、通知邮件合并与 HTML 版本 + 退订链接、敏感词命中聚合与 CSV 导出、前台外观对齐参考站（固定左栏 + 单列大条目 + 悬浮工具条）、用户头像上传与站长/编辑/作者/普通用户/游客身份徽章、成员资料页 `/u/:username`、示例内容整理（200 篇教程转草稿、保留的 10 篇配封面图、横幅与公告改指向现存文章、截图更新）、MySQL 8.4 真实联调与方言修正（保留字、按天统计、备份分支）、跨数据库集成测试、反向代理下的 Secure Cookie、SMTP 真实投递实测、跨平台构建脚本与 `docs/DEPLOY.md` 部署手册、商城（商品 / 下单 / 库存扣减与回补 / 后台订单处理）、在线支付（易支付通用网关 + 虎皮椒，验签 / 金额校验 / 幂等回调 / 二维码轮询）、首页信息流滚动到底自动加载（保留按钮与分页兜底）、前台页面尺寸与标题字号一致性修正。
+> 已完成：安装向导与 SQLite / MySQL / PostgreSQL 支持、200 篇 Markdown 教程示例、主题系统（`themes/` 目录 + 外观设置）、富文本编辑器、媒体库批量删除与替换、菜单二级子菜单与拖拽排序、菜单与侧栏开关、侧栏小部件自定义标题/内容、批量操作/版本历史/自动保存、固定链接与 SEO 字段、后台与前台中/英界面、缓存层、后台 UI 视觉升级、编辑器上传与媒体库选择、对象存储、社区通知/@ 提醒/关注/举报/私信、敏感词正则与白名单、通知偏好与邮件通知、敏感词命中记录、私信黑名单与搜索、相对时间与剩余文案翻译、按页面类型配置侧栏模块、多条站点公告、侧栏顺序 ↑↓ 调整、SQLite 备份下载与恢复、静态资源内容指纹与 ETag/304、通知邮件合并与 HTML 版本 + 退订链接、敏感词命中聚合与 CSV 导出、前台外观对齐参考站（固定左栏 + 单列大条目 + 悬浮工具条）、用户头像上传与站长/编辑/作者/普通用户/游客身份徽章、成员资料页 `/u/:username`、示例内容整理（200 篇教程转草稿、保留的 10 篇配封面图、横幅与公告改指向现存文章、截图更新）、MySQL 8.4 真实联调与方言修正（保留字、按天统计、备份分支）、跨数据库集成测试、反向代理下的 Secure Cookie、SMTP 真实投递实测、跨平台构建脚本与 `docs/DEPLOY.md` 部署手册、商城（商品 / 下单 / 库存扣减与回补 / 后台订单处理）、在线支付（易支付通用网关 + 虎皮椒，验签 / 金额校验 / 幂等回调 / 二维码轮询）、首页信息流滚动到底自动加载（保留按钮与分页兜底）、前台页面尺寸与标题字号一致性修正、订单单向状态机与退款（退款说明、二次确认、可选的库存回补、退款流水）、MySQL / PostgreSQL 逻辑备份与在线恢复、PostgreSQL 16 容器真实联调、按天统计的本地时区修正。
