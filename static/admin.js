@@ -168,6 +168,8 @@
         apply(group, false);
         save(load().filter(function (k) { return k !== keyOf(group); }));
       }
+      // 菜单比一屏长时，把当前项滚到可见区域。
+      if (active.scrollIntoView) active.scrollIntoView({ block: "nearest" });
     }
   })();
 
@@ -1100,4 +1102,85 @@
     }
     refresh(block);
   });
+})();
+
+/* ---------- 设置页：按分类切换页签 ---------- */
+(function () {
+  "use strict";
+  var tabs = document.querySelectorAll(".settings-tab");
+  if (!tabs.length) return;
+  var panes = document.querySelectorAll(".settings-pane");
+
+  function show(name, scroll, updateHash) {
+    var found = false;
+    panes.forEach(function (pane) {
+      var on = pane.getAttribute("data-pane") === name;
+      pane.classList.toggle("is-active", on);
+      if (on) found = true;
+    });
+    if (!found) return false;
+    tabs.forEach(function (tab) {
+      var on = tab.getAttribute("data-pane") === name;
+      tab.classList.toggle("is-active", on);
+      tab.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    if (updateHash && window.history && window.history.replaceState) {
+      window.history.replaceState(null, "", window.location.pathname + window.location.search + "#" + name);
+    }
+    if (scroll) {
+      var top = tabs[0].getBoundingClientRect().top + window.pageYOffset - 12;
+      window.scrollTo(0, Math.max(top, 0));
+    }
+    return true;
+  }
+
+  tabs.forEach(function (tab) {
+    tab.addEventListener("click", function () {
+      show(tab.getAttribute("data-pane"), true, true);
+    });
+  });
+
+  // 支持 /admin/settings#payment 这类深链：先找元素所在页签。
+  function fromHash() {
+    var hash = (window.location.hash || "").replace("#", "");
+    if (!hash) return false;
+    if (show(hash)) return true;
+    var el = document.getElementById(hash);
+    if (el) {
+      var pane = el.closest ? el.closest(".settings-pane") : null;
+      if (pane) {
+        // 把 #payment 这类锚点换成页签名，避免浏览器继续追一个隐藏元素。
+        return show(pane.getAttribute("data-pane"), false, true);
+      }
+    }
+    return false;
+  }
+
+  if (!fromHash()) show(tabs[0].getAttribute("data-pane"));
+  window.addEventListener("hashchange", fromHash);
+})();
+
+/* ---------- 设置页：隐藏页签里的必填项校验失败时自动切过去 ---------- */
+(function () {
+  "use strict";
+  var form = document.querySelector(".settings-form");
+  if (!form) return;
+  var tabs = document.querySelectorAll(".settings-tab");
+  var panes = document.querySelectorAll(".settings-pane");
+  if (!tabs.length || !panes.length) return;
+
+  function show(name) {
+    panes.forEach(function (pane) {
+      pane.classList.toggle("is-active", pane.getAttribute("data-pane") === name);
+    });
+    tabs.forEach(function (tab) {
+      tab.classList.toggle("is-active", tab.getAttribute("data-pane") === name);
+    });
+  }
+
+  form.addEventListener("invalid", function (event) {
+    var node = event.target;
+    var pane = node && node.closest ? node.closest(".settings-pane") : null;
+    if (pane) show(pane.getAttribute("data-pane"));
+  }, true);
 })();
