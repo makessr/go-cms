@@ -153,6 +153,17 @@ func (a *App) runBackup(prefix string, now time.Time) (backupStatus, error) {
 	a.restoreMu.Lock()
 	defer a.restoreMu.Unlock()
 
+	// 多实例部署时再拿一把数据库会话级锁，避免两个进程写同名备份。
+	lock, err := a.acquireBackupLock()
+	if err != nil {
+		a.recordBackupError(now, fmt.Errorf("获取备份锁失败: %w", err))
+		return a.backupStatusView(), errors.New(a.backupState.LastError)
+	}
+	if lock == nil {
+		return a.backupStatusView(), errors.New("另一个实例正在备份，请稍后再试")
+	}
+	defer lock.Release()
+
 	dir := strings.TrimSpace(a.cfg.BackupDir)
 	if dir == "" {
 		err := errors.New("未配置备份目录")
