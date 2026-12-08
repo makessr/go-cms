@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -29,6 +30,10 @@ type Config struct {
 	BackupInterval  time.Duration // 0 表示关闭定时备份
 	BackupKeep      int
 	BackupVerify    bool // 备份完成后自动校验压缩包
+	// 非空时新备份用 AES-256-GCM 加密成 .enc；原样作为口令，不做 trim。
+	BackupPassphrase string
+	// 非空时备份失败会向该地址 POST JSON 告警。
+	AlertWebhook string
 }
 
 // runtimeConfig 是安装向导写入 data/config.json 的内容。
@@ -58,6 +63,8 @@ func LoadConfig() Config {
 	cfg.BackupInterval = 24 * time.Hour
 	cfg.BackupKeep = 7
 	cfg.BackupVerify = os.Getenv("CMS_BACKUP_VERIFY") != "0" && os.Getenv("CMS_BACKUP_VERIFY") != "false"
+	cfg.BackupPassphrase = os.Getenv("CMS_BACKUP_PASSPHRASE")
+	cfg.AlertWebhook = strings.TrimSpace(os.Getenv("CMS_ALERT_WEBHOOK"))
 	if v := os.Getenv("CMS_BACKUP_INTERVAL"); v != "" {
 		if d, err := time.ParseDuration(v); err == nil && d >= 0 {
 			cfg.BackupInterval = d

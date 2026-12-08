@@ -129,8 +129,28 @@ func (a *App) backupStats() backupStats {
 	return stats
 }
 
-// buildBackupZip 生成备份压缩包，返回 manifest 供下载时使用。
-func (a *App) buildBackupZip(dest string) (backupManifest, error) {
+// buildBackupZip 生成备份文件，返回 manifest 与最终文件路径。
+// 配置了 CMS_BACKUP_PASSPHRASE 时，先在同一目录写临时 zip，再加密成
+// dest（调用方应传 .enc 路径）并删除明文 zip。
+func (a *App) buildBackupZip(dest string) (backupManifest, string, error) {
+	if !a.backupEncryptionEnabled() {
+		manifest, err := a.buildBackupZipPlain(dest)
+		return manifest, dest, err
+	}
+	plainPath := dest + ".zip.tmp"
+	defer os.Remove(plainPath)
+	manifest, err := a.buildBackupZipPlain(plainPath)
+	if err != nil {
+		return manifest, "", err
+	}
+	if err := encryptBackupFile(plainPath, dest, a.cfg.BackupPassphrase); err != nil {
+		return manifest, "", err
+	}
+	return manifest, dest, nil
+}
+
+// buildBackupZipPlain 生成明文 zip 备份包（旧行为）。
+func (a *App) buildBackupZipPlain(dest string) (backupManifest, error) {
 	manifest := backupManifest{
 		App:       "gocms",
 		Version:   "1",
@@ -526,13 +546,14 @@ func (a *App) reopenDatabase() error {
 // adminBackup 渲染备份页。
 func (a *App) adminBackup(c *gin.Context) {
 	a.adminRender(c, http.StatusOK, "admin/backup", gin.H{
-		"title":    "备份",
-		"active":   "backup",
-		"stats":    a.backupStats(),
-		"schedule": a.backupStatusView(),
-		"archives": a.listBackupArchives(20),
-		"version":  Version,
-		"interval": backupIntervalText(a.cfg.BackupInterval),
+		"title":             "备份",
+		"active":            "backup",
+		"stats":             a.backupStats(),
+		"schedule":          a.backupStatusView(),
+		"archives":          a.listBackupArchives(20),
+		"version":           Version,
+		"interval":          backupIntervalText(a.cfg.BackupInterval),
+		"encryptionEnabled": a.backupEncryptionEnabled(),
 	})
 }
 
@@ -554,13 +575,19 @@ func (a *App) adminBackupDownload(c *gin.Context) {
 	}
 	defer os.RemoveAll(tmpDir)
 
-	name := "gocms-backup-" + time.Now().Format("20060102-150405") + ".zip"
-	zipPath := filepath.Join(tmpDir, name)
-	if _, err := a.buildBackupZip(zipPath); err != nil {
+	ext := ".zip"
+	if a.backupEncryptionEnabled() {
+		ext = ".enc"
+	}
+	name := "gocms-backup-" + time.Now().Format("20060102-150405") + ext
+	archivePath := filepath.Join(tmpDir, name)
+	_, built, err := a.buildBackupZip(archivePath)
+	if err != nil {
+		a.alertBackupFailure(err)
 		a.redirectWithError(c, "/admin/backup", err.Error())
 		return
 	}
-	c.FileAttachment(zipPath, name)
+	c.FileAttachment(built, name)
 }
 
 // adminBackupRestore 接收上传的备份并在线恢复。
@@ -585,12 +612,19 @@ func (a *App) adminBackupRestore(c *gin.Context) {
 	}
 	defer os.RemoveAll(tmpDir)
 
-	uploadPath := filepath.Join(tmpDir, "backup.zip")
+	uploadPath := filepath.Join(tmpDir, "backup-upload")
 	if err := c.SaveUploadedFile(file, uploadPath); err != nil {
 		a.redirectWithError(c, "/admin/backup", "保存上传文件失败: "+err.Error())
 		return
 	}
-	if err := a.restoreFromZip(uploadPath); err != nil {
+	// .enc 先解密到临时 zip，再交给现有的 zip 校验与恢复流程。
+	encryptedHint := strings.HasSuffix(strings.ToLower(file.Filename), ".enc")
+	zipPath, err := a.prepareRestoreZip(uploadPath, encryptedHint, tmpDir)
+	if err != nil {
+		a.redirectWithError(c, "/admin/backup", "恢复失败: "+err.Error())
+		return
+	}
+	if err := a.restoreFromZip(zipPath); err != nil {
 		a.redirectWithError(c, "/admin/backup", "恢复失败: "+err.Error())
 		return
 	}

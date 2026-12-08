@@ -420,8 +420,22 @@ data/                       运行时生成：cms.db、uploads/、config.json
 | `CMS_BACKUP_KEEP` | `7` | 本地保留份数（1–365），成功写入后才裁剪旧包；升级前备份固定保留 3 份 |
 | `CMS_BACKUP_REMOTE_DIR` | 空 | 可选的第二块盘 / UNC 目录，复制成功才算完成 |
 | `CMS_BACKUP_VERIFY` | `1` | 备份后立即校验：SQLite 解出 `cms.db` 跑 `integrity_check`，逻辑备份统计表数与 `INSERT` 行数 |
+| `CMS_BACKUP_PASSPHRASE` | 空 | 设置后新备份加密成 `<name>.enc`；恢复、校验、下载都是加密包 |
+| `CMS_ALERT_WEBHOOK` | 空 | 备份失败时 POST JSON 告警，5 秒超时，失败只记日志 |
 
-状态写在 `<备份目录>/status.json`，页面显示上次成功时间、上次错误、下次计划。每次启动连接数据库后、`AutoMigrate` 之前，如果 `settings.app_version` 与当前 `VERSION` 不同，会先生成 `pre-upgrade-<旧>-to-<新>-*.zip`；备份失败只记日志，不阻塞启动（`CMS_UPGRADE_BACKUP=required` 可改为强制）。
+备份加密：设置 `CMS_BACKUP_PASSPHRASE` 后，`buildBackupZip` 先照常生成 zip，再用 AES-256-GCM 加密成同名 `.enc` 并删除明文 zip。文件格式是 `GCMSENC1`（8 字节 magic）+ 12 字节随机 nonce + 密文，密钥为 `SHA-256(口令)`；加密按 64 KiB 分块流式写入，内存占用与备份大小无关。备份列表会标“已加密”，上传或备份目录里的 `.enc` 会先解密到临时文件再走原有 zip 校验；口令错误或文件被篡改时提示“备份解密失败：口令错误或文件已损坏”。
+
+> **口令丢失 = 备份不可恢复。** 口令只从环境变量读取，不写进数据库、备份包或日志；请把口令和备份分开保管（例如密码管理器 + 离线副本）。换口令不会重新加密旧备份，旧包仍需旧口令解开。
+
+失败告警：设置 `CMS_ALERT_WEBHOOK` 后，定时备份、后台「立即备份」或下载备份失败时会向该地址 `POST`：
+
+```json
+{"event":"backup_failed","error":"具体错误","time":"2026-12-09T02:35:19+08:00"}
+```
+
+请求超时 5 秒；webhook 不可达、返回非 2xx 都只写日志，不会改变备份本身的成功/失败结果。页面不显示 webhook 地址，避免泄露内网告警入口。
+
+状态写在 `<备份目录>/status.json`，页面显示上次成功时间、上次错误、下次计划，并记录上次备份是否加密（`encrypted`）。每次启动连接数据库后、`AutoMigrate` 之前，如果 `settings.app_version` 与当前 `VERSION` 不同，会先生成 `pre-upgrade-<旧>-to-<新>-*.zip`；备份失败只记日志，不阻塞启动（`CMS_UPGRADE_BACKUP=required` 可改为强制）。
 
 ## 版本与升级
 

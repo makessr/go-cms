@@ -3,6 +3,8 @@ package cms
 import (
 	"archive/zip"
 	"bufio"
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -31,6 +33,7 @@ type backupStatus struct {
 	LastError    string    `json:"last_error"`
 	LastFile     string    `json:"last_file"`
 	LastSize     int64     `json:"last_size"`
+	Encrypted    bool      `json:"encrypted"`
 	RemoteOK     bool      `json:"remote_ok"`
 	Running      bool      `json:"-"`
 	NextRun      time.Time `json:"-"`
@@ -38,9 +41,10 @@ type backupStatus struct {
 }
 
 type backupArchive struct {
-	Name    string
-	Size    int64
-	ModTime time.Time
+	Name      string
+	Size      int64
+	ModTime   time.Time
+	Encrypted bool
 }
 
 const backupStatusName = "status.json"
@@ -130,7 +134,9 @@ func (a *App) runScheduledBackup() (backupStatus, error) {
 // prefix 决定文件名前缀；升级前备份会单独按 pre-upgrade-*.zip 保留 3 份。
 func (a *App) runBackup(prefix string, now time.Time) (backupStatus, error) {
 	if a.db == nil {
-		return a.backupStatusView(), errors.New("数据库尚未就绪，无法备份")
+		err := errors.New("数据库尚未就绪，无法备份")
+		a.alertBackupFailure(err)
+		return a.backupStatusView(), err
 	}
 	a.backupMu.Lock()
 	defer a.backupMu.Unlock()
@@ -149,31 +155,39 @@ func (a *App) runBackup(prefix string, now time.Time) (backupStatus, error) {
 
 	dir := strings.TrimSpace(a.cfg.BackupDir)
 	if dir == "" {
-		return a.backupStatusView(), errors.New("未配置备份目录")
+		err := errors.New("未配置备份目录")
+		a.alertBackupFailure(err)
+		return a.backupStatusView(), err
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		a.recordBackupError(now, fmt.Errorf("创建备份目录失败: %w", err))
 		return a.backupStatusView(), errors.New(a.backupState.LastError)
 	}
 
-	name := prefix + "-" + now.Format("20060102-150405") + ".zip"
+	encrypted := a.backupEncryptionEnabled()
+	ext := ".zip"
+	if encrypted {
+		ext = ".enc"
+	}
+	name := prefix + "-" + now.Format("20060102-150405") + ext
 	final := filepath.Join(dir, name)
 	if _, err := os.Stat(final); err == nil {
-		name = fmt.Sprintf("%s-%s-%d.zip", prefix, now.Format("20060102-150405"), now.Nanosecond())
+		name = fmt.Sprintf("%s-%s-%d%s", prefix, now.Format("20060102-150405"), now.Nanosecond(), ext)
 		final = filepath.Join(dir, name)
 	}
 	part := final + ".part"
 	defer os.Remove(part)
 
-	manifest, err := a.buildBackupZip(part)
+	manifest, archivePath, err := a.buildBackupZip(part)
 	if err != nil {
 		a.recordBackupError(now, err)
 		return a.backupStatusView(), err
 	}
-	if err := os.Rename(part, final); err != nil {
+	if err := os.Rename(archivePath, final); err != nil {
 		a.recordBackupError(now, fmt.Errorf("保存备份文件失败: %w", err))
 		return a.backupStatusView(), errors.New(a.backupState.LastError)
 	}
+	a.backupState.Encrypted = encrypted
 	info, _ := os.Stat(final)
 	size := int64(0)
 	if info != nil {
@@ -203,12 +217,12 @@ func (a *App) runBackup(prefix string, now time.Time) (backupStatus, error) {
 			return a.backupStatusView(), errors.New(a.backupState.LastError)
 		}
 		remoteOK = true
-		_ = pruneBackups(remote, remotePattern(prefix), a.keepFor(prefix))
+		_ = pruneBackups(remote, backupPatterns(prefix), a.keepFor(prefix))
 	}
 	a.backupState.RemoteOK = remoteOK
-	_ = pruneBackups(dir, remotePattern(prefix), a.keepFor(prefix))
+	_ = pruneBackups(dir, backupPatterns(prefix), a.keepFor(prefix))
 
-	log.Printf("已生成备份 %s（%d 字节，格式 %s）", final, size, manifest.Format)
+	log.Printf("已生成备份 %s（%d 字节，格式 %s，加密 %v）", final, size, manifest.Format, encrypted)
 	return a.backupStatusView(), nil
 }
 
@@ -222,11 +236,11 @@ func backupIntervalText(d time.Duration) string {
 	return d.String()
 }
 
-func remotePattern(prefix string) string {
+func backupPatterns(prefix string) []string {
 	if strings.HasPrefix(prefix, "pre-upgrade-") {
-		return "pre-upgrade-*.zip"
+		return []string{"pre-upgrade-*.zip", "pre-upgrade-*.enc"}
 	}
-	return "gocms-*.zip"
+	return []string{"gocms-*.zip", "gocms-*.enc"}
 }
 
 func (a *App) keepFor(prefix string) int {
@@ -253,13 +267,17 @@ func copyBackupFile(src, dir, name string) error {
 }
 
 // pruneBackups 只保留最新的 keep 份匹配文件；按文件名排序（文件名含时间戳）。
-func pruneBackups(dir, pattern string, keep int) error {
+func pruneBackups(dir string, patterns []string, keep int) error {
 	if keep < 1 {
 		return nil
 	}
-	matches, err := filepath.Glob(filepath.Join(dir, pattern))
-	if err != nil {
-		return err
+	var matches []string
+	for _, pattern := range patterns {
+		found, err := filepath.Glob(filepath.Join(dir, pattern))
+		if err != nil {
+			return err
+		}
+		matches = append(matches, found...)
 	}
 	if len(matches) <= keep {
 		return nil
@@ -289,6 +307,52 @@ func (a *App) backupStatusView() backupStatus {
 func (a *App) recordBackupError(now time.Time, err error) {
 	a.backupState.LastRun = now
 	a.backupState.LastError = err.Error()
+	a.alertBackupFailure(err)
+}
+
+// backupAlertPayload 是失败告警的 JSON 结构。
+type backupAlertPayload struct {
+	Event string `json:"event"`
+	Error string `json:"error"`
+	Time  string `json:"time"`
+}
+
+// alertBackupFailure 向 CMS_ALERT_WEBHOOK POST 一条失败告警。
+// 5 秒超时，任何发送错误只记日志，不影响备份本身的结果。
+func (a *App) alertBackupFailure(err error) {
+	webhook := strings.TrimSpace(a.cfg.AlertWebhook)
+	if webhook == "" || err == nil {
+		return
+	}
+	payload := backupAlertPayload{
+		Event: "backup_failed",
+		Error: err.Error(),
+		Time:  time.Now().Format(time.RFC3339),
+	}
+	body, merr := json.Marshal(payload)
+	if merr != nil {
+		logErrorf("备份失败告警序列化失败: %v", merr)
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	req, rerr := http.NewRequestWithContext(ctx, http.MethodPost, webhook, bytes.NewReader(body))
+	if rerr != nil {
+		logErrorf("备份失败告警请求构造失败: %v", rerr)
+		return
+	}
+	req.Header.Set("Content-Type", "application/json")
+	client := &http.Client{Timeout: 5 * time.Second}
+	resp, derr := client.Do(req)
+	if derr != nil {
+		logErrorf("备份失败告警发送失败: %v", derr)
+		return
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		logErrorf("备份失败告警返回 HTTP %d", resp.StatusCode)
+	}
 }
 
 func (a *App) statusPath() string {
@@ -346,14 +410,19 @@ func (a *App) listBackupArchives(limit int) []backupArchive {
 	}
 	out := make([]backupArchive, 0, len(entries))
 	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(strings.ToLower(e.Name()), ".zip") {
+		if e.IsDir() {
+			continue
+		}
+		lower := strings.ToLower(e.Name())
+		encrypted := strings.HasSuffix(lower, ".enc")
+		if !encrypted && !strings.HasSuffix(lower, ".zip") {
 			continue
 		}
 		info, err := e.Info()
 		if err != nil {
 			continue
 		}
-		out = append(out, backupArchive{Name: e.Name(), Size: info.Size(), ModTime: info.ModTime()})
+		out = append(out, backupArchive{Name: e.Name(), Size: info.Size(), ModTime: info.ModTime(), Encrypted: encrypted})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ModTime.After(out[j].ModTime) })
 	if limit > 0 && len(out) > limit {
@@ -374,6 +443,26 @@ func (a *App) latestBackupPath() (string, error) {
 // SQLite 真正打开快照做 integrity_check；MySQL/PostgreSQL 检查 dump.sql 的结构和 INSERT 覆盖表。
 // 外部数据库要完整恢复到临时库，仍建议按 DEPLOY 文档手工演练。
 func (a *App) verifyBackupArchive(zipPath string) (string, error) {
+	encrypted, err := isEncryptedBackupFile(zipPath)
+	if err != nil {
+		return "", err
+	}
+	if encrypted {
+		if !a.backupEncryptionEnabled() {
+			return "", errors.New("备份已加密，请先配置 CMS_BACKUP_PASSPHRASE 再校验")
+		}
+		tmpDir, err := os.MkdirTemp(a.cfg.DataDir, "backup-verify-")
+		if err != nil {
+			return "", err
+		}
+		defer os.RemoveAll(tmpDir)
+		plainPath := filepath.Join(tmpDir, "decrypted.zip")
+		if err := decryptBackupFile(zipPath, plainPath, a.cfg.BackupPassphrase); err != nil {
+			return "", err
+		}
+		return a.verifyBackupArchive(plainPath)
+	}
+
 	zr, err := zip.OpenReader(zipPath)
 	if err != nil {
 		return "", fmt.Errorf("不是有效的 zip 文件: %w", err)
@@ -521,7 +610,8 @@ func (a *App) adminBackupVerify(c *gin.Context) {
 // adminBackupArchive 下载备份目录里已有的备份包。
 func (a *App) adminBackupArchive(c *gin.Context) {
 	name := filepath.Base(strings.TrimSpace(c.Query("name")))
-	if name == "." || name == "" || !strings.HasSuffix(strings.ToLower(name), ".zip") {
+	lower := strings.ToLower(name)
+	if name == "." || name == "" || !(strings.HasSuffix(lower, ".zip") || strings.HasSuffix(lower, ".enc")) {
 		a.redirectWithError(c, "/admin/backup", "备份文件名无效")
 		return
 	}
