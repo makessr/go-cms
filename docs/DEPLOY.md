@@ -237,7 +237,7 @@ server {
 | --- | --- |
 | SQLite | 全量 `go test ./...` 通过；前台首页、文章页、社区、搜索、RSS、sitemap 均 200 |
 | MySQL 8.4 | 起容器 `mysql:8.4` 实测：自动迁移 28 张表、写入默认站点配置；管理员登录、发文（含标签）、前台文章页与首页卡片、社区注册发问、20+ 个后台页面全部正常 |
-| 订单状态机与退款 | `internal/cms/shop_test.go` 7 个用例通过：单向流转白名单、未付款取消只回补一次库存、未发货退款自动回补、已发货退款按勾选回补、退款后时间线仍保留发货步骤、后台退款缺少二次确认被拒 |
+| 订单状态机与退款 | `internal/cms/shop_test.go` 9 个用例通过：单向流转白名单、未付款取消只回补一次库存、未发货退款自动回补、已发货退款按勾选回补、退款后时间线仍保留发货步骤、后台退款缺少二次确认被拒、部分退款金额落库、退款金额解析边界（超总额/0 元/三位小数） |
 | 逻辑备份 | MySQL 8.4 与 PostgreSQL 16 容器上 `TestLogicalBackupRoundTrip` 通过：生成 `dump.sql`、改数据、恢复、校验、恢复后继续新增；SQLite 原备份/恢复与 5 条拒绝路径测试保持通过 |
 | MySQL 方言修正 | 修了 3 处 SQLite 特有写法：`settings.key` 是 MySQL 保留字（改为结构化条件自动加引号）、按天统计（改为 Go 内按本地时区分桶）、后台备份入口在非 SQLite 下给出明确提示 |
 | PostgreSQL 16 | 起容器 `postgres:16-alpine`（5433）真实联调：`TestDatabaseDialect` 通过；`TestLogicalBackupRoundTrip` 通过（备份 → 改数据 → 恢复 → 校验 → 恢复后继续写入），`TRUNCATE ... CASCADE` 与 `setval` 序列修正生效 |

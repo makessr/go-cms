@@ -781,7 +781,7 @@ var errOrderChanged = fmt.Errorf("订单状态已被其他操作修改，请刷�
 
 // transitionOrder 推进订单状态，并处理库存回补与退款记录。
 // 返回的错误带中文说明，可以直接展示给管理员。
-func (a *App) transitionOrder(o *Order, next, adminNote, refundNote, operator string, restock bool) error {
+func (a *App) transitionOrder(o *Order, next, adminNote, refundNote string, refundAmount int64, operator string, restock bool) error {
 	switch {
 	case !validOrderStatus(next):
 		return fmt.Errorf("未知的订单状态")
@@ -794,6 +794,15 @@ func (a *App) transitionOrder(o *Order, next, adminNote, refundNote, operator st
 	refundNote = strings.TrimSpace(refundNote)
 	if next == OrderRefunded && refundNote == "" {
 		return fmt.Errorf("请填写退款说明（退款渠道、流水号等），方便以后对账")
+	}
+	// 0 表示全额退款；部分退款必须落在 (0, 订单金额] 区间内。
+	if next == OrderRefunded {
+		if refundAmount <= 0 {
+			refundAmount = o.Total
+		}
+		if refundAmount > o.Total {
+			return fmt.Errorf("退款金额不能超过订单金额 %s", money(o.Total))
+		}
 	}
 
 	// 未发货的订单退款等同于取消，库存要还回去；已发货/已完成的订单
@@ -818,7 +827,7 @@ func (a *App) transitionOrder(o *Order, next, adminNote, refundNote, operator st
 		}
 		if next == OrderRefunded {
 			updates["refunded_at"] = &now
-			updates["refund_amount"] = o.Total
+			updates["refund_amount"] = refundAmount
 			updates["refund_note"] = truncateRunes(refundNote, 2000)
 			updates["refund_from"] = o.Status
 			updates["refunded_by"] = truncateRunes(operator, 100)
@@ -844,7 +853,7 @@ func (a *App) transitionOrder(o *Order, next, adminNote, refundNote, operator st
 		}
 		if next == OrderRefunded {
 			o.RefundedAt = &now
-			o.RefundAmount = o.Total
+			o.RefundAmount = refundAmount
 			o.RefundNote = updates["refund_note"].(string)
 			o.RefundFrom = updates["refund_from"].(string)
 			o.RefundedBy = updates["refunded_by"].(string)
@@ -878,12 +887,61 @@ func (a *App) adminOrderStatus(c *gin.Context) {
 	if u := a.CurrentUser(c); u != nil {
 		operator = u.Username
 	}
-	if err := a.transitionOrder(&o, next, c.PostForm("admin_note"), c.PostForm("refund_note"), operator, c.PostForm("restock") == "1"); err != nil {
+	refundAmount := int64(0)
+	if next == OrderRefunded {
+		amount, err := parseRefundAmount(c.PostForm("refund_amount"), o.Total)
+		if err != nil {
+			a.SetFlash(c, "error", err.Error())
+			c.Redirect(http.StatusFound, "/admin/orders/"+strconv.FormatUint(uint64(o.ID), 10))
+			return
+		}
+		refundAmount = amount
+	}
+	if err := a.transitionOrder(&o, next, c.PostForm("admin_note"), c.PostForm("refund_note"), refundAmount, operator, c.PostForm("restock") == "1"); err != nil {
 		a.SetFlash(c, "error", "更新失败："+err.Error())
 	} else {
 		a.SetFlash(c, "success", "订单状态已改为「"+orderStatusName(next)+"」")
 	}
 	c.Redirect(http.StatusFound, "/admin/orders/"+strconv.FormatUint(uint64(o.ID), 10))
+}
+
+// parseRefundAmount 把后台填的「元」转成「分」。留空表示全额退款。
+func parseRefundAmount(raw string, total int64) (int64, error) {
+	raw = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(raw), "¥"))
+	if raw == "" {
+		return total, nil
+	}
+	parts := strings.Split(raw, ".")
+	if len(parts) > 2 {
+		return 0, fmt.Errorf("退款金额格式不对，请填元，例如 12.50")
+	}
+	intPart := parts[0]
+	if intPart == "" {
+		intPart = "0"
+	}
+	frac := ""
+	if len(parts) == 2 {
+		frac = parts[1]
+	}
+	if len(frac) > 2 {
+		return 0, fmt.Errorf("退款金额最多两位小数")
+	}
+	for len(frac) < 2 {
+		frac += "0"
+	}
+	yuan, err := strconv.ParseInt(intPart, 10, 64)
+	if err != nil || yuan < 0 {
+		return 0, fmt.Errorf("退款金额格式不对，请填元，例如 12.50")
+	}
+	cents, err := strconv.ParseInt(frac, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("退款金额格式不对，请填元，例如 12.50")
+	}
+	amount := yuan*100 + cents
+	if amount <= 0 || amount > total {
+		return 0, fmt.Errorf("退款金额需在 0.01 到 %s 之间", money(total))
+	}
+	return amount, nil
 }
 
 // validOrderStatus 判断状态值是否在白名单内，避免把任意字符串写进库。

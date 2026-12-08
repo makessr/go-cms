@@ -91,7 +91,7 @@ func TestTransitionOrderCancelRestoresStockOnce(t *testing.T) {
 	a := newTestApp(t)
 	p, o := newShopOrder(t, a, OrderPending, 3, 2)
 
-	if err := a.transitionOrder(&o, OrderCanceled, "", "", "admin", false); err != nil {
+	if err := a.transitionOrder(&o, OrderCanceled, "", "", 0, "admin", false); err != nil {
 		t.Fatalf("取消订单失败: %v", err)
 	}
 	if got := reloadProductStock(t, a, p.ID); got != 5 {
@@ -102,7 +102,7 @@ func TestTransitionOrderCancelRestoresStockOnce(t *testing.T) {
 	}
 
 	// 二次取消不能再加一次库存。
-	if err := a.transitionOrder(&o, OrderCanceled, "", "", "admin", false); err == nil {
+	if err := a.transitionOrder(&o, OrderCanceled, "", "", 0, "admin", false); err == nil {
 		t.Fatal("重复取消应当被拒绝")
 	}
 	if got := reloadProductStock(t, a, p.ID); got != 5 {
@@ -114,14 +114,14 @@ func TestTransitionOrderRefundBeforeShipping(t *testing.T) {
 	a := newTestApp(t)
 	p, o := newShopOrder(t, a, OrderPaid, 3, 2)
 
-	if err := a.transitionOrder(&o, OrderRefunded, "", "   ", "admin", false); err == nil {
+	if err := a.transitionOrder(&o, OrderRefunded, "", "   ", 0, "admin", false); err == nil {
 		t.Fatal("没有退款说明应当被拒绝")
 	}
 	if o.Status != OrderPaid {
 		t.Fatalf("拒绝后订单状态不应变化: %s", o.Status)
 	}
 
-	if err := a.transitionOrder(&o, OrderRefunded, "买家改主意", "微信原路退回，流水 4200001", "admin", false); err != nil {
+	if err := a.transitionOrder(&o, OrderRefunded, "买家改主意", "微信原路退回，流水 4200001", 0, "admin", false); err != nil {
 		t.Fatalf("退款失败: %v", err)
 	}
 	if o.Status != OrderRefunded || o.RefundFrom != OrderPaid {
@@ -138,7 +138,7 @@ func TestTransitionOrderRefundBeforeShipping(t *testing.T) {
 	}
 
 	// 已退款是终态，不能再改回已付款。
-	if err := a.transitionOrder(&o, OrderPaid, "", "", "admin", false); err == nil {
+	if err := a.transitionOrder(&o, OrderPaid, "", "", 0, "admin", false); err == nil {
 		t.Fatal("已退款订单不应能改回已付款")
 	}
 }
@@ -148,7 +148,7 @@ func TestTransitionOrderRefundAfterShippingNeedsRestockFlag(t *testing.T) {
 
 	// 已发货退款但商品没退回：库存保持不变。
 	p1, o1 := newShopOrder(t, a, OrderShipped, 3, 2)
-	if err := a.transitionOrder(&o1, OrderRefunded, "", "买家已签收，仅退款", "admin", false); err != nil {
+	if err := a.transitionOrder(&o1, OrderRefunded, "", "买家已签收，仅退款", 0, "admin", false); err != nil {
 		t.Fatalf("已发货退款失败: %v", err)
 	}
 	if got := reloadProductStock(t, a, p1.ID); got != 3 {
@@ -160,7 +160,7 @@ func TestTransitionOrderRefundAfterShippingNeedsRestockFlag(t *testing.T) {
 
 	// 已发货退款且商品退回：库存加回去。
 	p2, o2 := newShopOrder(t, a, OrderShipped, 3, 2)
-	if err := a.transitionOrder(&o2, OrderRefunded, "", "退货已入库", "admin", true); err != nil {
+	if err := a.transitionOrder(&o2, OrderRefunded, "", "退货已入库", 0, "admin", true); err != nil {
 		t.Fatalf("退货退款失败: %v", err)
 	}
 	if got := reloadProductStock(t, a, p2.ID); got != 5 {
@@ -245,5 +245,52 @@ func TestAdminRefundRequiresConfirm(t *testing.T) {
 	}
 	if got.Status != OrderRefunded {
 		t.Fatalf("勾选确认后应退款，实际状态 %s", got.Status)
+	}
+}
+
+func TestParseRefundAmount(t *testing.T) {
+	cases := []struct {
+		raw   string
+		total int64
+		want  int64
+	}{
+		{"", 1999, 1999},
+		{"12.5", 1999, 1250},
+		{"¥12.50", 1999, 1250},
+		{"0.01", 1999, 1},
+		{"19.99", 1999, 1999},
+	}
+	for _, c := range cases {
+		got, err := parseRefundAmount(c.raw, c.total)
+		if err != nil || got != c.want {
+			t.Fatalf("parseRefundAmount(%q)=%d,%v want %d", c.raw, got, err, c.want)
+		}
+	}
+	if _, err := parseRefundAmount("20", 1999); err == nil {
+		t.Fatal("超过订单金额应报错")
+	}
+	if _, err := parseRefundAmount("0", 1999); err == nil {
+		t.Fatal("0 元应报错")
+	}
+	if _, err := parseRefundAmount("1.234", 1999); err == nil {
+		t.Fatal("三位小数应报错")
+	}
+}
+
+func TestTransitionOrderPartialRefund(t *testing.T) {
+	app := newTestApp(t)
+	_, o := newShopOrder(t, app, OrderPaid, 5, 1)
+	if err := app.transitionOrder(&o, OrderRefunded, "", "只退运费", 800, "admin", false); err != nil {
+		t.Fatal(err)
+	}
+	var got Order
+	if err := app.db.First(&got, o.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != OrderRefunded || got.RefundAmount != 800 || got.Total != 12900 {
+		t.Fatalf("部分退款结果不对: status=%s amount=%d", got.Status, got.RefundAmount)
+	}
+	if got.RefundFrom != OrderPaid {
+		t.Fatalf("退款前状态=%s", got.RefundFrom)
 	}
 }

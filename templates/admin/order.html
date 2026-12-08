@@ -65,6 +65,11 @@
     {{if .canRefund}}
     <div class="card-subtitle">退款登记（仅当下一步选择「已退款」时填写）</div>
     <label class="field">
+      <span>退款金额（元）</span>
+      <input type="number" name="refund_amount" min="0.01" step="0.01" placeholder="留空表示全额 {{money .order.Total}}">
+      <small class="hint">支持部分退款；留空或填 {{money .order.Total}} 表示全额，不能超过订单金额。</small>
+    </label>
+    <label class="field">
       <span>退款说明</span>
       <textarea name="refund_note" rows="2" placeholder="例如：微信原路退回，流水号 4200001...；选「已退款」时必填"></textarea>
       <small class="hint">会记录在订单里，方便以后对账。</small>
