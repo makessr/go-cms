@@ -10,7 +10,11 @@ import (
 // buildRouter 注册前台、后台全部路由。
 func (a *App) buildRouter() *gin.Engine {
 	r := gin.New()
-	r.Use(gin.Logger(), gin.Recovery())
+	// 访问日志不记录查询串，避免退订令牌等敏感参数落盘。
+	r.Use(gin.LoggerWithConfig(gin.LoggerConfig{SkipQueryString: true}))
+	// 观测中间件必须在 Recovery 之外，才能在 panic 被转成 500 后记录真实状态。
+	r.Use(a.observabilityMiddleware())
+	r.Use(gin.Recovery())
 	// 文本响应按需 gzip；SSE、上传文件与静态资源由中间件自行跳过。
 	r.Use(gzipMiddleware())
 	// 顺序很重要：先取提示消息，再校验 CSRF，最后加载登录态。
@@ -198,6 +202,7 @@ func (a *App) buildRouter() *gin.Engine {
 			auth.POST("/settings/storage-test", a.RequireRole(RoleAdmin), a.adminStorageTest)
 			auth.POST("/settings/mail-test", a.RequireRole(RoleAdmin), a.adminSettingsMailTest)
 			auth.GET("/mail-logs", a.RequireRole(RoleAdmin), a.adminMailLogs)
+			auth.GET("/metrics", a.RequireRole(RoleAdmin), a.adminMetrics)
 
 			auth.GET("/backup", a.RequireRole(RoleAdmin), a.adminBackup)
 			auth.GET("/backup/download", a.RequireRole(RoleAdmin), a.adminBackupDownload)

@@ -1,0 +1,81 @@
+{{define "content"}}
+<div class="page-head">
+  <div>
+    <h1>运行指标</h1>
+    <p class="muted">进程内累计数据，从本次启动开始统计，不依赖 Prometheus；已运行 {{.uptime}}。</p>
+  </div>
+</div>
+
+<div class="stat-grid">
+  <div class="stat-card">
+    <span class="stat-label">总请求数</span>
+    <strong class="stat-value">{{.metrics.Total}}</strong>
+    <span class="stat-hint">2xx {{.metrics.Status2xx}} · 3xx {{.metrics.Status3xx}} · 4xx {{.metrics.Status4xx}} · 5xx {{.metrics.Status5xx}}</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">平均延迟</span>
+    <strong class="stat-value">{{if .metrics.SampleCount}}{{printf "%.1f" .metrics.AvgLatencyMS}} ms{{else}}—{{end}}</strong>
+    <span class="stat-hint">最近 {{.metrics.SampleCount}} 条请求</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">P95 延迟</span>
+    <strong class="stat-value">{{if .metrics.SampleCount}}{{printf "%.1f" .metrics.P95LatencyMS}} ms{{else}}—{{end}}</strong>
+    <span class="stat-hint">窗口最多 1000 条</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">5xx 响应</span>
+    <strong class="stat-value{{if .metrics.Status5xx}} text-danger{{end}}">{{.metrics.Status5xx}}</strong>
+    <span class="stat-hint">保留最近 {{len .metrics.Recent5xx}} 条明细</span>
+  </div>
+</div>
+
+<section class="card">
+  <h2 class="card-title">状态码分布</h2>
+  <table class="table table-plain">
+    <thead>
+      <tr><th>状态码段</th><th class="ta-right">请求数</th><th class="ta-right">占比</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>2xx 成功</td><td class="ta-right">{{.metrics.Status2xx}}</td><td class="ta-right">{{printf "%.1f%%" .metrics.Pct2xx}}</td></tr>
+      <tr><td>3xx 重定向</td><td class="ta-right">{{.metrics.Status3xx}}</td><td class="ta-right">{{printf "%.1f%%" .metrics.Pct3xx}}</td></tr>
+      <tr><td>4xx 客户端错误</td><td class="ta-right">{{.metrics.Status4xx}}</td><td class="ta-right">{{printf "%.1f%%" .metrics.Pct4xx}}</td></tr>
+      <tr><td>5xx 服务端错误</td><td class="ta-right">{{.metrics.Status5xx}}</td><td class="ta-right">{{printf "%.1f%%" .metrics.Pct5xx}}</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="card">
+  <header class="card-head">
+    <h2>最近 5xx</h2>
+    <span class="muted small">最多保留 50 条，按时间倒序</span>
+  </header>
+  {{if .metrics.Recent5xx}}
+  <table class="table table-compact">
+    <thead>
+      <tr>
+        <th>时间</th>
+        <th>方法</th>
+        <th>路径</th>
+        <th class="ta-right">状态</th>
+        <th class="ta-right">耗时</th>
+        <th>请求 ID</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .metrics.Recent5xx}}
+      <tr>
+        <td class="muted small">{{datetime .Time}}</td>
+        <td>{{.Method}}</td>
+        <td><code class="code">{{.Path}}</code></td>
+        <td class="ta-right"><strong class="text-danger">{{.Status}}</strong></td>
+        <td class="ta-right">{{printf "%.1f" .DurationMS}} ms</td>
+        <td><code class="code">{{.RequestID}}</code></td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="muted">本次启动以来还没有 5xx 响应。</p>
+  {{end}}
+</section>
+{{end}}

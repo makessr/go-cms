@@ -122,6 +122,10 @@
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="7" ry="2.8" stroke="currentColor" stroke-width="1.6"/><path d="M5 5.5v6c0 1.55 3.13 2.8 7 2.8s7-1.25 7-2.8v-6" stroke="currentColor" stroke-width="1.6"/><path d="M5 11.5v6c0 1.55 3.13 2.8 7 2.8s7-1.25 7-2.8v-6" stroke="currentColor" stroke-width="1.6"/></svg>
         <span>{{.t.navBackup}}</span>
       </a>
+      <a class="nav-item {{if eq .active "metrics"}}active{{end}}" href="/admin/metrics">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        <span>{{.t.navMetrics}}</span>
+      </a>
     </nav>
 
     <div class="sidebar-footer">

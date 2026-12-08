@@ -31,6 +31,7 @@ type App struct {
 	md        goldmark.Markdown
 	limiter   *loginLimiter
 	cache     *cacheStore
+	metrics   *metricsStore
 	geo       *geoService
 	sensitive sensitiveCache
 	tplMu     sync.RWMutex
@@ -69,6 +70,7 @@ func New(cfg Config) (*App, error) {
 		md:      newMarkdown(),
 		limiter: newLoginLimiter(6, 15*time.Minute),
 		cache:   newCacheStore(),
+		metrics: newMetricsStore(),
 	}
 	// 归属地库是可选的：优先仓库自带 assets/，其次运行时数据目录。
 	a.geo = openGeoService("assets/ip2region_v4.xdb", filepath.Join(cfg.DataDir, "ip2region_v4.xdb"))
