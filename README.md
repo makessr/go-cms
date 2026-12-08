@@ -1,0 +1,423 @@
+# GoCMS
+
+用 Go 实现的 WordPress 风格内容管理系统：自带管理后台（文章 / 页面 / 媒体 / 评论 / 分类标签 / 用户 / 设置）和一套轻量前台主题，单二进制运行、无需前端构建。
+
+## 技术栈与选型
+
+| 关注点 | 选择 | 说明 |
+| --- | --- | --- |
+| Web 框架 | [Gin](https://github.com/gin-gonic/gin) | Go 生态使用最广的 HTTP 框架，中间件、路由参数、表单绑定都成熟 |
+| ORM | [GORM](https://gorm.io) | 自动建表、关联预加载，减少手写 SQL |
+| 数据库 | SQLite / MySQL / PostgreSQL | 安装向导里由用户选择；SQLite 用纯 Go 驱动 [glebarez/sqlite](https://github.com/glebarez/sqlite)，MySQL 用 go-sql-driver/mysql，PostgreSQL 用 pgx，三者都**不需要 CGO** |
+| 模板 | 标准库 `html/template` | 服务端渲染，无 Node/打包步骤 |
+| Markdown | [goldmark](https://github.com/yuin/goldmark) | CommonMark + GFM 表格/删除线 |
+| 富文本 HTML | 自研白名单清洗（golang.org/x/net/html） | 只放行排版标签，脚本 / 事件属性 / `javascript:` 一律剔除 |
+| 图片转码 | [gen2brain/webp](https://github.com/gen2brain/webp) | libwebp 转译为纯 Go，免 CGO；上传即转 WebP |
+| 对象存储 | 标准库手写 S3 SigV4 / 阿里云 OSS V1 / 七牛上传凭证 | 不引入云厂商 SDK：本地磁盘、Cloudflare R2、腾讯 COS、MinIO、AWS S3、阿里云 OSS、七牛云 Kodo 共用一套 `Storage` 接口 |
+| 社区 | 自建 BBS（问题 / 回答 / 评论 / 标签 / 敏感词 / 排行） | 复用现有用户、会话、闪存与 CSRF，不引入论坛框架 |
+| IP 归属地 | [ip2region](https://github.com/lionsoul2014/ip2region) + 离线 `assets/ip2region_v4.xdb` | 纯 Go 查询，不调外部 API；库缺失时自动降级为不显示归属地 |
+| 密码 | `golang.org/x/crypto/bcrypt` | 只存哈希 |
+| 前端 | 原生 CSS + 少量原生 JS | 无构建步骤；前台主题支持亮色 / 暗色，编辑器后续可直接替换 |
+
+之所以不用 Hugo/GoHugo 那类静态生成器，是因为目标是「像 WordPress 一样在线管理内容」；也不用 Next.js 等前后端分离方案，是为了保持单进程部署、极简运维。
+
+## 快速开始
+
+```powershell
+cd 'F:\GO CMS'
+go run .
+```
+
+打开 <http://localhost:8080>，后台在 <http://localhost:8080/admin>。
+
+首次启动会自动创建数据库、示例内容和管理员：
+
+- 用户名：`admin`
+- 密码：`admin123`
+
+> 登录后请立刻在「个人资料」里改密码。
+
+### 环境变量
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `CMS_ADDR` | `:8080` | 监听地址，例如 `127.0.0.1:9000` |
+| `CMS_DATA_DIR` | `data` | 数据目录（数据库 + 上传文件 + config.json） |
+| `CMS_DB_DRIVER` | 空 | `sqlite` / `mysql` / `postgres`；留空时读 `data/config.json`，都没有则进入安装向导 |
+| `CMS_DB_DSN` | 空 | 数据库连接串；SQLite 直接写文件路径 |
+| `CMS_SEED_DEMO` | 空 | 设为数字（如 `200`）时，启动后把 Markdown 教程示例文章补齐到该数量，已存在则跳过 |
+| `CMS_DEBUG` | 空 | 设为 `1` 打开 Gin 调试模式 |
+| `CMS_ADMIN_USER` | `admin` | 首次播种的管理员用户名 |
+| `CMS_ADMIN_PASS` | `admin123` | 首次播种的管理员密码 |
+| `CMS_ADMIN_EMAIL` | `admin@example.com` | 首次播种的管理员邮箱 |
+| `CMS_BASE_URL` | 空 | 站点外部地址，用于 RSS 绝对链接；留空时用请求 Host |
+
+生产环境示例：
+
+```powershell
+$env:CMS_ADDR='0.0.0.0:80'
+$env:CMS_DATA_DIR='D:\gocms-data'
+go run .
+```
+
+## 目录结构
+
+```
+main.go                     启动、优雅关闭
+internal/cms/
+  config.go                 配置与默认值
+  models.go                 User/Session/Post/Category/Tag/Comment/Media/Setting/MenuItem/Question 等
+  app.go                    依赖装配、自动迁移、首次播种（含默认菜单）、站点设置
+  router.go                 路由表
+  render.go                 模板加载、内置函数、CSRF、Flash、分页
+  auth.go                   会话、登录限流、权限校验
+  helpers.go                slug、标签解析、Markdown 去格式、上传与存储写入
+  imageconv.go              图片解码、EXIF 方向修正、WebP 转码
+  storage.go                存储抽象：本地磁盘 / S3 协议 / 阿里云 OSS / 七牛云
+  forum_models.go           社区模型：Question/Answer/ForumComment/ForumTag/SensitiveWord/AuthorRank
+  forum.go                  社区服务层：过滤条件、标签统计、贡献榜、注册统计、敏感词匹配
+  forum_public.go           前台社区：列表/详情/提问/回答/评论/采纳/标签/排行/注册与登录
+  forum_admin.go            后台社区：问题、回答、评论、标签、敏感词
+  geo.go                    IP 归属地：ip2region 查询、内网判断、地区名收敛
+  geo_seo.go                GEO：JSON-LD、llms.txt、robots.txt、sitemap.xml
+  admin_posts.go            后台文章 / 页面
+  admin_content.go          后台媒体 / 评论 / 分类 / 标签
+  admin_menus.go            后台外观 → 菜单（侧栏导航项）
+  admin_themes.go           后台外观 → 主题（切换主题包、主色 / 圆角 / 宽度）
+  admin_system.go           后台仪表盘 / 用户 / 设置 / 个人资料
+  public.go                 前台列表、详情、归档、搜索、评论、RSS
+templates/
+  partials.html             flash、分页片段
+  admin/                    后台布局与页面
+  front/                    前台布局与页面
+static/                     admin.css / admin.js / front.css / front.js
+themes/                     可切换主题包（<名称>/theme.json + static/theme.css + 可选 templates/）
+docs/screenshots/           前台真实渲染截图
+assets/ip2region_v4.xdb     离线 IP 归属地库（11 MB）
+data/                       运行时生成：cms.db、uploads/、config.json
+```
+
+## 功能对照
+
+**安装与示例内容**
+
+- 首次启动打开安装向导（`/install`）选择 **SQLite / MySQL / PostgreSQL**，填写连接参数后可先「测试连接」再安装
+- 安装时写入 `data/config.json`（仅所有者可读），之后可用 `CMS_DB_DRIVER` / `CMS_DB_DSN` 覆盖
+- 安装时可勾选生成 **200 篇 Markdown 教程示例文章**（可改数量或填 0）；每篇约 2500 字，含系列导航、语法示例、常见坑、FAQ
+- 已安装的站点访问 `/install` 会跳回后台；只有 `data/cms.db` 的老站点自动按 SQLite 启动，不弹向导
+- 想补示例文章：`CMS_SEED_DEMO=200 go run .`，已存在的 slug 会跳过，可重复执行
+
+**内容**
+
+- 文章与页面（独立类型、固定链接 `/archives/:slug`、`/page/:slug`，前缀可改）
+- 草稿 / 已发布 / 回收站，支持还原与永久删除；`published_at` 定时发布时间
+- 摘要、特色图片、分类（支持父子层级）、标签（多对多）
+- 批量操作：列表勾选后批量发布、转草稿、移入回收站、恢复、永久删除
+- 版本历史：手动保存与恢复前各留一份快照（最近 60 条），可查看并一键恢复
+- 自动保存：编辑已有文章时输入停止 3 秒或每 30 秒写一份自动草稿（不覆盖正文），页头徽章显示时间
+
+**编辑器**
+
+- 格式二选一：**Markdown** 或 **富文本**，编辑页可切换（Markdown → 富文本直接渲染，反向做基础转换）
+- Markdown 工具栏、实时预览、`Ctrl/Cmd + S` 保存、标题自动生成 slug
+- 富文本正文保存前走白名单清洗，只保留排版标签；脚本、事件属性、`javascript:` 链接被剔除
+- 编辑器内上传：工具栏「图片 / 附件」、拖到编辑框、`Ctrl+V` 粘贴图片都会上传并插入正文
+
+**媒体**
+
+- 多文件上传（jpg / png / gif / webp / pdf，单文件 ≤10 MB），自动转 WebP（质量 82）、按 EXIF 摆正、保留透明通道
+- 缩略图、尺寸、体积、复制地址、删除；支持勾选批量删除
+- 「替换」：同类型替换后地址不变，类型变化才换新地址
+- 「从媒体库选择」：编辑器弹窗分页挑图，可切换「仅图片」
+- 存储可选本地磁盘或对象存储（R2 / COS / MinIO / S3 / OSS / 七牛），见[存储与上传](#存储与上传)
+
+**评论**
+
+- 前台评论表单（蜜罐防机器人），待审核 / 已批准 / 垃圾 / 回收站，后台一键处理
+- 可关闭全站评论或强制审核
+
+**社区（BBS）**
+
+- 提问（标题 6–120 字、Markdown 正文、最多 5 个标签）、回答、评论、采纳（作者或管理员，一题一个）
+- 列表支持最新 / 热门 / 待回答、关键词搜索、标签归档与分页；详情页含相关问题与采纳标记
+- 关注问题：有新回答时给关注者发站内通知
+- 举报：问题、回答、评论都可举报，后台「社区 → 举报」按状态处理
+- 私信：成员之间一对一消息，会话列表显示未读数，打开即已读
+- 通知与 @ 提醒：回答、评论、采纳、@用户名 都会生成站内通知，顶栏铃铛显示未读数
+- 敏感词：普通词按字面匹配，`re:` 开头按正则匹配（如 `re:1[3-9]\d{9}`），可设白名单；命中后替换为 `**` 或拒绝提交
+- 贡献榜按「问题 ×2 + 回答 + 采纳 ×5」计分；后台可隐藏 / 关闭 / 删除内容，删除问题级联清理回答、评论与标签关联
+
+**成员与注册**
+
+- 前台开放注册（用户名 3–20 位字母数字下划线、邮箱唯一、密码 ≥8 位），注册即登录
+- 前台 `/login` 登录后停在社区；管理员登录后进后台，普通成员访问 `/admin` 返回 403
+- 注册趋势（近 14 天）柱状图显示在仪表盘
+
+**GEO 与 IP 归属地**
+
+- 首页 `WebSite` + `SearchAction`、文章 `BlogPosting`、问题 `QAPage` 结构化数据
+- `/llms.txt`、`/robots.txt`、`/sitemap.xml`
+- 提问 / 回答 / 评论记录 IP，经 ip2region 换算成省份或国家显示；内网显示「内网」，库缺失时自动隐藏
+
+**外观与设置**
+
+- 主题系统：内置默认 / 午夜 / 纸张三套，可只覆盖 CSS 也可覆盖模板；主色、圆角全局生效，切换失败自动回退
+- 站点 Logo 与图标：设置 →「站点 Logo 与图标」可上传 **站点 Logo** 与 **favicon**（未设置时用内置图标），前台左上角、后台侧栏与浏览器标签页同步生效
+- 页面宽度：设置 →「阅读」可调前台内容区最大宽度（960–1600px，默认 **1200px**），窄屏自动收窄
+- 菜单（外观 → 菜单）：增删改、图标、隐藏、新窗口、拖拽排序、两级子菜单
+- 侧栏与导航开关：搜索框、分类列表可单独隐藏
+- 侧栏小部件：四张卡片（站点概览 / 热门阅读 / 最新回复 / 订阅卡片）可单独开关、改标题与正文（HTML 白名单清洗），留空回落内置内容
+- 侧栏方案：首页 / 文章页 / 独立页面 / 分类·标签·搜索 四类页面分别选择显示哪些模块，并各自排序（站点公告、站点概览、热门阅读、最新回复、订阅卡片）
+- 首页幻灯片：设置 →「首页幻灯片」最多配三张（图片 + 标题 + 说明 + 链接），首页自动轮播（6 秒、左右按钮、圆点，悬停暂停）；一张都不配时显示原来的站点介绍卡片
+- 站点公告：设置 →「站点公告」可改标题、正文（HTML 白名单清洗）与详情链接，显示在右侧栏最上方，关闭开关即隐藏
+- 悬浮按钮：设置 →「悬浮按钮」最多三个自定义入口，前台右下角竖排显示（按钮上取文字首字，悬停看全称），另带「回到顶部」；小屏自动隐藏
+- 站点设置：标题、描述、关键词、页脚、每页文章数、评论策略、固定链接前缀、默认分享图、社区开关、每页问题数、敏感词策略、文件存储（含测试连接）
+
+**系统与安全**
+
+- 用户与角色：管理员 / 编辑 / 作者 / 成员（作者只能管理自己的文章）
+- 会话存库、可失效；登录失败限流（6 次 / 15 分钟）；首次登录提示改密
+- 后台侧栏按「内容 / 社区 / 外观 / 结构 / 系统」分组，分组可折叠并记住状态，当前页所在分组自动展开
+- 后台界面中 / 英切换（`internal/cms/i18n.go`），前台界面中 / 英切换（`internal/cms/front_i18n.go`）
+- 缓存层：前台侧栏聚合数据缓存 30 秒，任何写请求立刻失效
+- 静态资源带内容版本号（`?v=`）；后端渲染错误写日志，前端脚本异常在页面顶部提示
+- bcrypt、CSRF double-submit、HttpOnly SameSite Cookie、上传扩展名与 MIME 双重校验、模板自动转义
+
+**前台**
+
+- 布局：居中容器三栏（左栏 240px + 正文 + 右栏 300px，窗口两侧留边距，不贴边）：左侧是容器内吸附的导航（品牌、搜索、菜单、常显分类、主题与语言开关、登录/注册），中间是顶部 hero + 单列大条目信息流，右侧是公告 / 概览 / 热门 / 回复 / 订阅小部件（由后台「侧栏方案」按页面类型决定，`body[data-aside="1"]`）；分享 / 回顶按钮固定在窗口右下角
+- 卡片流：192×120 缩略图（无图时用首字渐变占位）、分类徽章、两行摘要、阅读 / 评论数、右对齐的相对时间，支持最新 / 热门
+- 首页 hero、分类 / 标签归档、搜索、文章页、独立页面、404
+- 文章页：作者与阅读信息、Markdown / 富文本正文、标签、相关阅读、评论
+- 响应式（≤1024 左栏变抽屉、≤700 卡片缩略图缩小、≤480 单列）、亮 / 暗色切换、RSS 2.0
+
+## 前台设计
+
+视觉参考 <https://www.tenlonstudio.com/> 的「左侧固定导航 + 单列大条目信息流 + 大标题区块头 + 顶部 banner + 右侧 300px 小部件列」结构，用原生 CSS 重写，未引入任何 UI 框架；卡片圆角 18px、内边距 20px、缩略图 16:10、标题 16px/700、摘要 13px、区块标题 33px/750、双层柔和阴影，均取自参考站实测值。
+
+![首页](docs/screenshots/home.png)
+
+![文章页](docs/screenshots/post.png)
+
+设计要点：
+
+| 项目 | 取值 |
+| --- | --- |
+| 底色 / 卡片 | `#f4f7f9` / `#ffffff`（暗色 `#0d1117` / `#151b24`） |
+| 主色 / 辅助色 | `#3a6df0`（暗色 `#6d8dff`）/ 成功 `#12b76a`、警示 `#f79009`、危险 `#e5484d` |
+| 圆角 | 卡片 14px、缩略图 12px、左栏激活项 12px、按钮胶囊 |
+| 字体 | 正文 `-apple-system / Segoe UI / PingFang SC / Microsoft YaHei`，代码 `Consolas` |
+| 交互 | 卡片 hover 加深阴影（不再位移），左栏激活项蓝底白字，锚点平滑滚动（尊重 `prefers-reduced-motion`） |
+
+暗色模式与窄屏效果：
+
+![暗色模式](docs/screenshots/home-dark.png)
+
+![移动端](docs/screenshots/mobile.png)
+
+## 社区互动
+
+| 能力 | 说明 |
+| --- | --- |
+| 通知 | 回答、评论、@ 提醒、回答被采纳、私信、举报处理都会生成通知；顶栏铃铛显示未读数，「全部标记已读」一键清空 |
+| @ 提醒 | 在提问、回答、评论正文里写 `@用户名`，会给对方发一条「提到了你」的通知（最多去重，不会重复打扰） |
+| 关注问题 | 问题页「关注问题」，该问题有新回答时通知关注者；再次点击取消关注 |
+| 举报 | 问题 / 回答 / 评论都可举报（广告、攻击、隐私、违法等）；同一人对同一目标只保留一条待处理记录；后台「社区 → 举报」可标记已处理、忽略或删除 |
+| 私信 | 用户之间一对一私信，收件人写用户名；会话列表显示未读数，打开会话即标记已读；支持按内容搜索与拉黑（拉黑后双方都发不出，会话从收件箱隐藏） |
+| 敏感词 | 普通词按字面匹配、`re:` 开头的按正则匹配（例如 `re:1[3-9]\d{9}`）；白名单里的片段不参与匹配与打码；命中后可按等长星号打码或直接拒绝提交；每次命中会在「社区 → 命中记录」留档 |
+| 通知偏好 | 「通知设置」可按类型开关站内提醒（回答 / 评论 / @ / 采纳 / 私信），并可单独打开邮件提醒 |
+| 邮件通知 | 后台「设置 → 邮件通知」配置 SMTP（主机、端口、账号、发件人），用户开启邮件提醒后，站内通知会同步发一封邮件（465 走 TLS，其它端口尝试 STARTTLS） |
+
+> 通知默认只存站内；在后台配置 SMTP 且用户主动开启「邮件通知」后才会发邮件。未读数在每次页面渲染时查询，适合中小站点。
+
+## 头像与身份标识
+
+- 头像：用户表新增 `avatar` 字段（站内 `/uploads/...` 或 http(s) 外链）。后台「用户 → 编辑」和「个人资料」都可以直接上传图片（走媒体库，自动转 WebP）或填地址；前台没有头像时回落为姓名首字 + 渐变底色。
+- 身份标识：`roleTitle` 把角色映射为站长 / 编辑 / 作者 / 普通用户；评论、问答、成员榜、私信列表都以徽章显示，未登录的评论标「游客」。
+- 登录用户评论会写入 `user_id`，前台渲染头像、徽章，并把作者名链接到 `/u/:username`。
+- 个人资料页 `/u/:username`：头像、角色徽章、个人简介、加入时间、文章/提问/回答/评论统计，以及最近发布与最近提问。
+- 后台「用户 → 新建」可选「普通用户 member」，与站长 / 编辑 / 作者一样能登录前台，但没有后台权限。
+
+## 多语言
+
+- 后台：顶栏语言下拉，覆盖导航、分组标题、登录页与主要按钮；文案表在 `internal/cms/i18n.go`
+- 前台：侧栏底部的语言下拉（`POST /lang`，写 `cms_lang` cookie，有效期 1 年），覆盖导航、按钮、表单、社区、通知、私信、登录注册等界面文案；文案表在 `internal/cms/front_i18n.go`，以中文原文为键，缺省时原样回落中文
+- 不翻译用户内容：文章标题与正文、分类/标签名、菜单自定义标题、「站点设置」里的站点标题与简介
+- 相对时间：`relTime` 模板函数按当前语言输出（英文为 `5 minutes ago` / `yesterday` / `Jan 2, 2006`），实现见 `internal/cms/i18n_time.go`
+- 已知限制：少量动态拼接的句子（例如「共 N 篇内容」的语序）英文读起来仍有点生硬
+
+## 路由一览
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/` | 首页 |
+| GET | `/archives/:slug` | 文章 |
+| GET | `/page/:slug` | 独立页面 |
+| GET | `/category/:slug`、`/tag/:slug` | 归档 |
+| GET | `/search?q=` | 搜索 |
+| POST | `/comments` | 提交评论 |
+| GET | `/feed.xml` | RSS |
+| GET | `/community`、`/community/tags`、`/community/tag/:slug`、`/community/users` | 社区列表 / 标签 / 标签归档 / 贡献榜 |
+| GET | `/community/q/:id` | 问题详情（回答 + 评论） |
+| GET/POST | `/community/ask` | 提问 |
+| POST | `/community/q/:id/answer`、`/community/q/:id/accept/:aid`、`/community/comment` | 回答、采纳、评论 |
+| GET/POST | `/login`、`/register`、`/logout` | 成员登录 / 注册 / 退出 |
+| POST | `/lang` | 切换前台界面语言（写 `cms_lang` cookie 后回跳） |
+| POST | `/community/q/:id/follow` | 关注 / 取消关注问题（有新回答时通知） |
+| POST | `/community/report` | 举报问题 / 回答 / 评论 |
+| GET/POST | `/notifications`、`/notifications/read` | 通知中心、全部标记已读 |
+| GET | `/messages`、`/messages/:id` | 私信会话列表、会话详情（打开即标记已读） |
+| POST | `/messages/send` | 发送私信（收件人写用户名） |
+| GET | `/messages/blocked` | 私信黑名单 |
+| POST | `/messages/block/:id`、`/messages/unblock/:id` | 拉黑 / 解除拉黑 |
+| GET/POST | `/settings/notifications` | 通知偏好（站点内提醒按类型开关 + 邮件提醒） |
+| GET | `/u/:username` | 成员资料页（头像、身份标识、个人简介、统计、最近发布与提问） |
+| POST | `/admin/settings/mail-test` | 发送测试邮件（需管理员） |
+| GET | `/unsubscribe?token=` | 邮件退订确认页（链接带 HMAC 令牌，无需登录） |
+| POST | `/unsubscribe` | 确认退订，只关邮件提醒，站内通知保留 |
+| GET/POST | `/admin/announcements`、`/admin/announcements/new`、`/admin/announcements/:id/edit`、`/admin/announcements/save`、`/admin/announcements/delete/:id` | 公告的增删改（标题 / 正文 / 链接 / 发布时间 / 是否显示） |
+| GET/POST | `/admin/backup`、`/admin/backup/download`、`/admin/backup/restore` | 备份页、下载 zip（GET）、上传 zip 恢复（POST）；仅 SQLite、仅管理员 |
+| GET | `/admin/forum/hits` | 敏感词命中记录（含高频词与来源聚合） |
+| GET | `/admin/forum/hits/export.csv` | 命中记录 CSV 导出（UTF-8 BOM、公式转义） |
+| POST | `/admin/forum/hits/delete/:id`、`/admin/forum/hits/clear` | 删除命中记录 / 清空 |
+| GET | `/llms.txt`、`/robots.txt`、`/sitemap.xml` | GEO 端点 |
+| GET/POST | `/admin/login`、`/admin/logout` | 登录 / 退出 |
+| GET | `/admin` | 仪表盘 |
+| GET/POST | `/admin/posts`、`/admin/posts/new`、`/admin/posts/edit/:id`、`/admin/posts/save`、`/admin/posts/action/:id` | 文章与页面 |
+| GET/POST | `/admin/media`、`/admin/media/upload`、`/admin/media/delete/:id`、`/admin/media/batch-delete`、`/admin/media/replace/:id` | 媒体库（上传、删除、批量删除、替换文件） |
+| GET | `/admin/media/json` | 媒体库选择弹窗的数据接口（分页、`?type=image` 过滤） |
+| POST | `/admin/upload` | 编辑器上传接口（返回 JSON，X-CSRF-Token 鉴权） |
+| GET/POST | `/admin/comments`、`/admin/comments/action/:id` | 评论审核 |
+| GET/POST | `/admin/categories`、`/admin/tags`、`/admin/terms/save`、`/admin/terms/delete/:id` | 分类与标签 |
+| GET/POST | `/admin/menus`、`/admin/menus/save`、`/admin/menus/delete/:id`、`/admin/menus/move/:id`、`/admin/menus/reorder` | 前台侧栏菜单（增删改、二级子菜单、拖拽排序、上下排序） |
+| GET/POST | `/admin/themes`、`/admin/themes/appearance` | 切换主题、保存主色 / 圆角 / 内容宽度 |
+| GET | `/theme.css` | 当前主题的额外样式（无主题样式时 404） |
+| GET/POST | `/admin/users`、`/admin/users/new`、`/admin/users/edit/:id`、`/admin/users/save`、`/admin/users/delete/:id` | 用户（仅管理员） |
+| GET/POST | `/admin/forum/questions`、`/admin/forum/questions/:id` | 社区问题列表与详情（隐藏 / 关闭 / 删除） |
+| POST | `/admin/forum/answers/:id`、`/admin/forum/comments/:id` | 回答与评论的审核操作 |
+| GET/POST | `/admin/forum/tags`、`/admin/forum/tags/save`、`/admin/forum/tags/delete/:id` | 社区标签 |
+| GET/POST | `/admin/forum/words`、`/admin/forum/words/save`、`/admin/forum/words/delete/:id` | 敏感词库（普通词 / 正则）与过滤策略、白名单 |
+| GET/POST | `/admin/forum/reports`、`/admin/forum/reports/:id` | 举报列表与处理（已处理 / 忽略 / 删除） |
+| GET/POST | `/admin/settings`、`/admin/settings/storage-test` | 站点与存储设置、存储连通性测试（仅管理员） |
+| POST | `/admin/lang` | 切换后台界面语言 |
+| GET/POST | `/admin/profile`、`/admin/profile/password` | 个人资料与改密 |
+
+## 存储与上传
+
+媒体与编辑器上传共用一套存储抽象（`internal/cms/storage.go`），在「设置 → 文件存储」里切换，填写后点「保存并测试连接」会写入并删除一个探针对象来验证配置。
+
+| 驱动 | 适用 | 关键字段 |
+| --- | --- | --- |
+| `local` | 默认，文件落在 `data/uploads/<年>/<月>/<随机名>` | 无 |
+| `s3` | Cloudflare R2、腾讯 COS、MinIO、AWS S3 及任何 S3 兼容服务 | Endpoint、Region、Bucket、AccessKey、SecretKey，自建服务勾选 Path-Style |
+| `oss` | 阿里云 OSS（原生 V1 签名） | Endpoint（如 `oss-cn-hangzhou.aliyuncs.com`）、Bucket、AccessKey、SecretKey |
+| `qiniu` | 七牛云 Kodo（上传凭证 + 管理凭证） | Bucket、AccessKey、SecretKey、**公开访问域名**（必填） |
+
+几个约定：
+
+- 地址里的对象名是 `<年>/<月>/<随机串>.<扩展名>`，原始文件名另存一列，媒体库里仍按原名显示
+- 填了「公开访问域名」就用它拼 URL（CDN），否则按各家的默认规则拼
+- SecretKey 只写不读：页面上永远不回显，留空表示保持原值
+- 切换驱动只影响之后的文件；已上传的文件仍记着自己是哪个驱动，删除时按原驱动处理，跨驱动删除会在页面上提示「请到原存储中手动删除」
+- 这些桶需要开启公开读（或自行配 CDN），否则前台引用的地址会 403
+
+> 说明：单元测试里用 AWS 官方 SigV4 测试向量与七牛文档示例的签名做了校验，但本机没有各家云账号，**真实桶只验证了本地磁盘**。换成云存储后请先点「保存并测试连接」，再上传一张图片确认前台能正常显示。
+
+## 备份与恢复
+
+「设置 → 备份」（`/admin/backup`）只对 SQLite 开放：MySQL / PostgreSQL 请用 `mysqldump` / `pg_dump`，页面会直接给出提示。
+
+- 下载的 zip 里是 `cms.db`（用 `VACUUM INTO` 生成的一致快照，WAL 里的数据也会带上）、`uploads/` 下的本地附件、`config.json`（存在时）和 `manifest.json`
+- 恢复时逐条校验 zip 条目：拒绝绝对路径、`../` 越界、符号链接、白名单之外的文件，并要求快照能打开且 `PRAGMA integrity_check` 为 `ok`、含 `settings` / `users` 表；`manifest.json` 里 app 不是 `gocms` 会直接拒绝
+- 覆盖前把旧库重命名为 `cms.db.bak-<时间戳>` 保留，替换后重新执行 `AutoMigrate`；中途失败会回滚旧库
+- 附件是合并写回而不是整目录替换，恢复只会新增/覆盖同名文件
+- 恢复后浏览器里的会话可能失效（旧快照里没有当前会话），重新登录即可
+
+## 静态资源与缓存
+
+- `/static/*` 与 `/uploads/*` 都由 `internal/cms/assets.go` 统一出口：带 `ETag`（弱校验，大小 + 修改时间），命中 `If-None-Match` 直接 304
+- 地址里带 `?v=` 的静态资源返回 `public, max-age=31536000, immutable`；不带版本号的 `/static/*` 缓存 1 小时，附件缓存 30 天，避免改样式后拿不到新文件
+- `?v=` 的值是 `static/` 下所有文件「路径 + 内容」的 SHA-256 前 10 位（`assetVersion`），改任何一个 CSS/JS 都会变；主题样式单独用内容指纹（`themeVersion`）
+- HTML 只做协商缓存（`ETag` + `Cache-Control: no-cache`），**没有做共享整页缓存**：评论表单里是每个会话独立的 CSRF token，公共缓存会把 token 串给别人，代价远大于收益。需要提速请在前面挂 CDN，并按 `Cookie` 区分缓存键
+- 开发提示：版本号在进程内只算一次（`sync.Once`），改了 `static/` 下的文件要重启进程才会换新的 `?v=`；否则浏览器里 immutable 的旧缓存会一直命中到重启为止
+
+## 验证情况
+
+已用一份 48 项的 PowerShell 冒烟脚本覆盖并通过：匿名跳转、登录 / 错误密码 / 退出、文章增改删、草稿隐藏、回收站还原、页面、分类与标签归档、搜索、Markdown 渲染、评论提交 → 待审 → 批准 → 前台展示、媒体上传、设置保存、改密、用户创建。
+
+前台改版后另做了逐页渲染核对（headless Edge 截图，见 `docs/screenshots/`）：亮色首页、文章页（含评论）、搜索结果页、第 2 页分页、暗色模式、500px 窄屏均无布局溢出；中文标题文章生成 `/archives/%e7%a7%bb…` 这类可访问链接（HTTP 200）。
+
+图片转码有单元测试覆盖（`go test ./internal/cms/`）：EXIF Orientation=6 的 240×120 JPEG 转出 120×240 WebP 且红蓝位置正确、带透明通道的 PNG 转出后 alpha 仍为 0、动图 GIF 不被转换；另外实测通过后台上传 jpg/png/gif/pdf，落盘分别为 `.webp`/`.webp`/`.gif`/`.pdf`，`/uploads/*.webp` 返回 `Content-Type: image/webp`。
+
+存储层也有单元测试：S3 签名对齐 AWS 官方 `get-vanilla` 向量（期望 `5fa00fa3…fbf31`）、七牛管理凭证对齐官方文档示例、虚拟主机 / Path-Style 两种 URL 拼装、对象名带日期前缀、设置表单的 SecretKey 留空保持原值且非法驱动回落 `local`。实测 `/admin/upload` 返回 `{ok:true,url:"/uploads/2026/12/xxxx.webp",size,width,height}` 并把文件写入本地磁盘，「保存并测试连接」对 `local` 返回「连接正常，测试对象已自动清理」。
+
+媒体库选择弹窗实测：`/admin/media/json` 分页与 `?type=image` 过滤正常（图片 5 条时非图片条目为 0），弹窗的网格、分页、仅图片开关、无图占位用真实数据渲染核对过；选择后插入的是 `![名称](地址)`，点选「仅图片」不会出现 pdf。
+
+菜单与侧栏开关实测：新增/上下移动/隐藏/删除菜单项后前台导航条数随之变化（4 → 5 → 3 → 4），隐藏的菜单项不出现在前台；`/page/about` 页面对应菜单项正确高亮；关闭「左侧栏显示搜索框」后首页不再输出搜索框，取消「右侧显示热门阅读」后该小部件消失，重新勾选后恢复，站点标题等既有设置不受影响。首次启动会自动写入 4 条默认菜单（仅在表为空时）。
+
+社区模块实测：注册（302 并自动登录）→ 提问（302，前台列表出现）→ 管理员回答 → 回答下评论 → 作者采纳（页面出现「已采纳」徽章）→ 贡献榜出现积分；`/llms.txt` 含「## 社区问答」，`/sitemap.xml` 含 `/community` 与问题地址，问题页输出 `QAPage` JSON-LD；管理员把问题设为隐藏后前台详情 404、列表不显示，恢复后 200；成员访问 `/admin` 与后台社区路由均 403。
+
+敏感词实测：后台批量添加两个词后，成员评论里的词被替换成 `**`（页面显示「这是一句**测试」）；把策略改为「拒绝提交」后保存返回 302。另有单元测试覆盖 `shortenRegion`（省份名收敛、境外回退国家名、超长截断）、`normalizeIP`（带端口 / IPv6）、`isPrivateIP`、缺失 xdb 时 geo 服务返回 nil、用户名正则。
+
+侧栏方案实测：把「文章页」配成只留「站点概览 + 订阅卡片」、把「分类·标签·搜索」配成全部隐藏后，文章页右栏只剩两块、搜索页右栏为空，首页不受影响；恢复默认后各页回到「公告 / 概览 / 热门 / 回复 / 订阅」。侧栏小部件实测：把「热门阅读」标题改成「推荐阅读」、正文写入含 `<script>` 的 HTML 后，前台只保留 `<p>`/`<ul>`/`<li>`，脚本被清洗；「站点概览」自定义标题与正文替换了内置统计；清空标题/正文并重新勾选后，四张卡片恢复默认内容。
+
+多语言与缓存实测：登录页切到 English 后标题变为 `Sign in`、按钮为 `Sign in`，登录后侧栏导航变为 Dashboard / Posts / Content / Sign out，切回中文恢复；新建文章后首页「文章」统计立即 +1、删除后立即回落（说明写请求让侧栏缓存失效），期间侧栏数据仍走缓存。
+
+固定链接与 SEO 实测：把前缀改成 `writing` 后 `/writing/hello-world` 与旧的 `/archives/hello-world` 同时 200，后台与 canonical 都改用新前缀；给文章手填 SEO 标题/描述/分享图/规范链接后，前台 `<title>`、description、og:title、og:image、canonical 全部按手填值输出，勾选「不让搜索引擎收录」后出现 `noindex`；清空后自动回落到标题与摘要。搜索页 canonical 带 `?q=`。
+
+文章批量操作实测：勾选两篇草稿批量发布后状态变为「已发布」；批量移入回收站再恢复均生效；批量删除后列表不再出现。
+版本历史实测：同一篇文章连续保存两次后「版本」页有 2 条记录；恢复最旧版本后正文回到旧内容，并新增一条「恢复前快照」；自动保存接口返回 200 且版本页出现「自动保存草稿」卡片；后台文章列表的全选/批量条、编辑页的「历史版本」入口与自动保存徽章布局已截图核对。
+
+新增单元测试覆盖菜单树组装（子项归组 / 孤儿提升 / 三级降级）、`menuActive` 路径匹配、`settingsKVFromForm` 的小部件字段解析；用 CDP 实测拖拽：把第 1 行拖到第 3 行上后 DOM 顺序与刷新后的服务端顺序一致（`1,2,3 → 2,1,3`），并弹出「菜单顺序已保存」，编辑器工具栏按钮与媒体库弹窗在重写 admin.js 后回归通过。
+
+社区互动实测：testuser2 提问后站长用 `@testuser2` 回答，testuser2 收到「@ 提醒」与「有新的回答」两条未读通知；站长关注该问题后，testuser2 再回答会收到关注通知；testuser2 采纳回答后站长收到「你的回答被采纳了」；testuser2 评论回答后站长收到「有新的评论」；站长给 testuser2 发私信后，收件箱出现会话与未读角标，打开会话后未读清零、顶栏小圆点消失；testuser2 举报回答后后台「社区 → 举报」出现记录（目标被删除时显示「目标已被删除」），重复举报被去重，标记「已处理」后从待处理列表移出。
+
+敏感词增强实测：后台添加普通词「坏话」与正则 `re:1[3-9]\d{9}`，白名单填「测试环境」，评论「这里有一句坏话，电话 13800138000，测试环境不算。」在前台显示为「这里有一句**，电话 ***********，测试环境不算。」——正则命中且等长打码、白名单片段未被替换。另有单元测试覆盖普通词 + 正则 + 白名单 + 拒绝模式。
+
+前台多语言实测：侧栏切到 English 后，导航变为 Home / Search / About / RSS feed / Community，顶栏变为 Notifications / Messages / Subscribe / My community，首页 hero 为 Total 10 posts / 4 categories / 27 views / Start reading，社区页与问题页按钮（Ask a question、Follow、Report、Accepted）均为英文；切回中文恢复，文章标题与分类名保持原文。
+Logo / 图标与页面宽度实测：后台上传 128×128 PNG 作为 Logo（自动转 WebP）后，前台 `.brand-mark` 变为 `<img>`、`<link rel="icon">` 指向同一文件，`--shell-w` 由 1080 生效（内容区明显收窄）；把 `site_logo` / `site_favicon` 清空、宽度改回 1200 后，前台恢复内置六边形图标与 1200px。`localAssetURL` 只放行 `/` 开头或 `http(s)://`，`javascript:` 等被丢弃，宽度超出 960–1600 回落 1200，均有单测覆盖（`TestSettingsKVFromFormBrandFields`、`TestLocalAssetURL`）。
+
+后台导航折叠实测（CDP）：登 录后台后折叠「系统」分组，`.nav-item.is-hidden` 生效且 `localStorage.cms-nav-collapsed` 记录「系统」；刷新页面分组保持折叠；进入 `/admin/settings` 时该分组自动展开并显示高亮的「设置」，不会出现「当前页被折叠看不到」的情况。
+安装向导实测（全新临时数据目录 + 空端口）：未安装时 `/` 与 `/admin` 均 302 到 `/install`，安装页可渲染；「测试连接」对 SQLite 返回「连接成功」；提交后 302 到 `/admin/login`，`data/config.json` 写入 `{"driver":"sqlite","dsn":"<绝对路径>"}`，用向导里设置的管理员登录返回 302、`/admin` 返回 200，站点标题按向导填写生效，示例文章按数量生成。已安装后再次访问 `/install` 会 302 回 `/admin`。MySQL / PostgreSQL 的 DSN 拼接有单元测试覆盖（默认端口 3306 / 5432、sslmode 默认 disable、非法驱动报错），**本机没有 MySQL / PostgreSQL 实例，未做真实连接联调**。
+
+200 篇示例文章实测：`CMS_SEED_DEMO=200` 启动后总数为 210 篇（原有 10 篇 + 200 篇教程），首页分页到第 21 页仍 200，`/archives/md-tutorial-200` 200，`/sitemap.xml` 共 215 条 URL；随机抽查第 100 篇正文约 2500 字，含「系列导航」上下篇链接、「核心要点」「最小示例」代码块、「常见坑」「常见问题」「小结」共 14 个二级标题；重复执行不会产生重复文章（按 slug 跳过）。
+本轮新增能力实测：
+
+- 相对时间与文案：切到 English 后文章页显示「6 hours ago」、通知页显示「just now / minutes ago」、归档与导航均为英文；中文界面不变。
+- 通知偏好：关闭「回答提醒」后，他人再次回答不再产生 answer 通知；`@` 提醒与私信提醒不受影响。
+- 敏感词命中：添加普通词后，成员评论「再来一句坏话做测试」被等长打码，后台「社区 → 命中记录」出现 1 条（已打码、命中词、查看链接指向原评论），单条删除与清空均生效。
+- 私信黑名单与搜索：`/messages?q=评审` 只显示命中的会话并展示命中片段；拉黑后双方发送均被拦下（提示「你已把对方加入黑名单」/「对方已将你加入黑名单」），被拉黑方的会话从收件箱隐藏、出现在 `/messages/blocked`，解除后恢复。
+- 邮件：只验证了「未配置 SMTP 时提示未启用」的分支，本机没有可用 SMTP 服务器，真实发信未联调。
+
+本轮（前端收尾 / 备份 / 缓存 / 邮件与命中统计）实测：
+
+- 公告：设置页只剩「显示公告」开关与面板标题，正文/链接/时间挪到 `/admin/announcements`；新建一条带正文与链接的公告后首页出现 `.announce-list`，按发布时间倒序、日期列 + 可展开正文 + 「查看详情」链接；删除后立即消失。老库里的 `announce_content` / `announce_link` 只在首次启动迁移成一条公告，之后即使清空也不会重复生成（`announce_migrated` 标记）。
+- 侧栏排序：设置页的序号输入框换成隐藏域 + ↑↓ 按钮，提交后 `sidebarLayoutForms` 按存储顺序回显；曾出现过「未启用模块的默认序号与已存序号撞号、顺序错乱」的 bug，已改为先排已存模块再补未出现模块，并有单测锁定（`TestSidebarLayoutFormsFollowStoredOrder`）。
+- 外观对齐：整页改成居中容器三栏（`.shell` 为 `max-width:1400px` 的两列 grid：左栏 240px + 正文，正文内部再分 `feed` + 300px 右栏，列间距 12px，容器左右各留 24px 内边距，所以 1440 宽下左栏离窗口 37px、右栏结束在 1389px）；左栏是容器内 `position:sticky` 的透明导航（品牌竖排、白底搜索、蓝底激活项、分类常显、底部「主题 + 语言」并排、登录/注册主按钮）；正文是单列大条目（192×120 缩略图 + 16px/700 标题 + 13px 两行摘要 + 右对齐时间，卡片 18px 圆角、20px 内边距、双层柔和阴影），区块头是 33px/750 大标题 + 行内副标题 + 胶囊筛选；右栏是白底 18px 圆角小部件（公告 / 概览 / 热门 / 回复 / 订阅），由后台「侧栏方案」控制；分享 / 回顶按钮固定在窗口右下角，≤1024 变抽屉并隐藏右栏与按钮。实测 1440 宽：`feed 788px`、`aside 300px`、卡片实测 `radius 18px / padding 20px / 缩略图 192×120 / 标题 16px 700 / 摘要 13px / 区块标题 33px 750`，与参考站实测值一致；430 宽下按钮与右栏都隐藏、卡片单列。
+- 备份：`/admin/backup/download` 下载的 zip 含 `cms.db` + `uploads/*` + `manifest.json`（278 KB），恢复同一份快照后公告、附件、登录态都回到备份时状态，旧库保留为 `cms.db.bak-<时间戳>`；用上一轮会话之前下载的旧快照恢复会跳回登录页，属预期。单测覆盖 zip-slip（`../evil.sh`）、未知条目、缺库、坏库、伪造 `manifest.json` 五种拒绝路径。
+- 缓存：`/static/front.css?v=<hash>` 返回 `Cache-Control: public, max-age=31536000, immutable`，带 `If-None-Match` 再次请求 304 且响应体为空；不带 `v` 时降为 1 小时；`/uploads/2026/12/*.webp` 为 30 天；首页 HTML 返回强 `ETag` + `no-cache`，同一 cookie 下二次请求 304。注意用 PowerShell 5.1 的 `curl.exe -H` 传 ETag 时要写成 `W/\"…\"`，否则引号会被吞掉，看起来像 304 不生效。
+- 敏感词命中：列表页新增「当前筛选命中 / 涉及成员 / 高频命中词」三张统计卡与来源分布，`/admin/forum/hits/export.csv` 导出带 UTF-8 BOM，命中词里的 `=`、`+`、`-`、`@` 开头会被加 `'` 转义防公式注入；单测覆盖聚合排序、来源中文标签、去重成员数、CSV 表头与行数。
+- 邮件：多条通知按 3 分钟窗口合并成一封（超过 50 条立即发），同时产出纯文本与 HTML 两个版本，正文带退订链接；退订令牌是 `HMAC(站点密钥, "unsub:<用户ID>")`，链接可直接打开确认页，提交后只关闭邮件、站内提醒保留，换一个站点密钥（新库）后旧令牌立即失效。**没有可用 SMTP，真实发信仍未联调**；`/admin/settings/mail-test` 现在会同时发 HTML 版本，方便上线后肉眼核对排版。
+
+本轮（头像与身份标识）实测：
+
+- 头像：后台上传 96×96 PNG 作为站长头像后，`users.avatar` 写入 `/uploads/2026/12/<hash>.webp`（媒体库同步多一条记录），文章页作者行、评论区、侧栏「最新回复」、资料页都换成 `<img>`；清空后回落首字。上传走 `avatarFromForm`（`avatar_file` 优先，其次 `avatar` 地址），站内路径或 http(s) 外链才收，`javascript:` / `data:` / `//` 被丢弃。
+- 身份标识：`roleTitle` 映射站长 / 编辑 / 作者 / 普通用户，评论与问答按角色渲染徽章；未登录评论显示「游客」。以站长身份发评论（默认进待审核，后台批准后）页面输出 `<a href="/u/admin">站长</a><span class="role-badge">站长</span>` 与头像，游客评论仍是首字 + 「游客」。
+- 资料页：`/u/admin` 200 且含头像、角色徽章、`@admin`、简介、加入时间、文章/提问/回答/评论统计、最近发布与最近提问；`/u/nobody` 404。资料页的统计键用 `counts` 而不是 `stats`，否则会命中侧栏的社区分支渲染出「社区概览/热门标签/贡献榜」。
+- 后台：`/admin/users/new` 与 `/admin/users/edit/:id` 都多了「头像地址」「上传头像」两个字段（表单 `enctype=multipart/form-data`），角色下拉多了「普通用户 member」（可登录前台、无后台权限）。
+- 单测：`TestRoleTitle`、`TestCleanAvatarURL`、`TestPublicUserProfilePage`（含 404）、`TestLoggedInCommentKeepsIdentity`（评论写入 `user_id`、使用账号昵称与邮箱、批准后渲染资料页链接与徽章）。
+- 顺带修掉一个样式冲突：社区的 `.comment-form { display:flex }` 也命中了博客评论区表单，导致「发表评论」标题竖排、字段挤一行；已把该规则收窄为 `.q-detail .comment-form, .answer .comment-form`。
+
+页脚实测：设置页「页脚文字」改成 textarea 且支持 HTML（写入 `© 2026 拾光笔记 · 由 <a href="/page/about">拾光</a> 用 Go 搭建` 后前台渲染成链接，并自动补 `rel="noopener noreferrer"`）；新增「页脚链接」按「文字|链接」每行一条，`mailto:`、`//` 开头等非法地址被丢弃，最多 8 条、文字截到 20 字，留空回落默认的 RSS / 关于 / 管理后台。页脚也从正文列移到页面级容器（`max-width:1400px; margin:0 auto`），实测 `.foot` 左缘 13px、宽 1400px、中心 713px 与视口中心一致；单测覆盖 `parseFooterLinks` 与 `cleanLinkURL`。
+
+## 后续可以做的
+
+1. MySQL / PostgreSQL 真实实例联调，并提供从 SQLite 迁移数据的向导
+2. 安装向导补充目录写权限检查、HTTPS 提示、导入已有站点配置
+3. 邮件：可编辑的邮件模板（目前模板写死在 `mailer.go`）、退订后的原因收集
+4. 社区：举报申诉与导出、私信附件、拉黑后的消息拒绝提示细化
+5. 备份：MySQL / PostgreSQL 的在线备份（现在只有 SQLite）、定时备份到对象存储
+6. 缓存：按 `Cookie` 分键的 CDN 配置样例（整页共享缓存依赖每会话 CSRF token 的改造）
+7. 示例文章去重（同一主题目前会重复出现在 8 篇里），并给教程批量配封面图
+
+> 已完成：安装向导与 SQLite / MySQL / PostgreSQL 支持、200 篇 Markdown 教程示例、主题系统（`themes/` 目录 + 外观设置）、富文本编辑器、媒体库批量删除与替换、菜单二级子菜单与拖拽排序、菜单与侧栏开关、侧栏小部件自定义标题/内容、批量操作/版本历史/自动保存、固定链接与 SEO 字段、后台与前台中/英界面、缓存层、后台 UI 视觉升级、编辑器上传与媒体库选择、对象存储、社区通知/@ 提醒/关注/举报/私信、敏感词正则与白名单、通知偏好与邮件通知、敏感词命中记录、私信黑名单与搜索、相对时间与剩余文案翻译、按页面类型配置侧栏模块、多条站点公告、侧栏顺序 ↑↓ 调整、SQLite 备份下载与恢复、静态资源内容指纹与 ETag/304、通知邮件合并与 HTML 版本 + 退订链接、敏感词命中聚合与 CSV 导出、前台外观对齐参考站（固定左栏 + 单列大条目 + 悬浮工具条）、用户头像上传与站长/编辑/作者/普通用户/游客身份徽章、成员资料页 `/u/:username`。

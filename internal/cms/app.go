@@ -1,0 +1,522 @@
+package cms
+
+import (
+	"errors"
+	"fmt"
+	"html/template"
+	"log"
+	"mime"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/extension"
+	"github.com/yuin/goldmark/renderer/html"
+	"golang.org/x/crypto/bcrypt"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+// App 聚合数据库、模板、路由等运行时依赖。
+type App struct {
+	cfg       Config
+	db        *gorm.DB
+	router    *gin.Engine
+	templates map[string]*template.Template
+	md        goldmark.Markdown
+	limiter   *loginLimiter
+	cache     *cacheStore
+	geo       *geoService
+	sensitive sensitiveCache
+	tplMu     sync.RWMutex
+	assetOnce sync.Once
+	assetVer  string
+	themeMu   sync.Mutex
+	themeVer  map[string]string
+	mailMu    sync.Mutex
+	mailQueue map[uint][]mailItem
+	mailLoop  sync.Once
+	// mailSender 在测试里替换成内存收集器，正常运行时为 nil（走 SMTP）。
+	mailSender func(to, subject, text, html string) error
+	installed  bool
+	stateMu    sync.RWMutex
+	installMu  sync.Mutex
+	restoreMu  sync.Mutex
+}
+
+// New 初始化数据库、种子数据、模板与路由。
+func New(cfg Config) (*App, error) {
+	// Windows 的注册表里常常没有 .webp 的 MIME，显式注册一次，
+	// 让 /uploads/*.webp 以 image/webp 返回而不是 octet-stream。
+	mime.AddExtensionType(".webp", "image/webp")
+
+	if err := os.MkdirAll(cfg.UploadDir, 0o755); err != nil {
+		return nil, fmt.Errorf("创建上传目录失败: %w", err)
+	}
+
+	a := &App{
+		cfg:     cfg,
+		md:      newMarkdown(),
+		limiter: newLoginLimiter(6, 15*time.Minute),
+		cache:   newCacheStore(),
+	}
+	// 归属地库是可选的：优先仓库自带 assets/，其次运行时数据目录。
+	a.geo = openGeoService("assets/ip2region_v4.xdb", filepath.Join(cfg.DataDir, "ip2region_v4.xdb"))
+
+	// 没有数据库配置时进入安装向导，而不是直接报错退出。
+	if cfg.Driver != "" {
+		if err := a.connectDatabase(cfg.Driver, cfg.DSN, cfg.SeedDemo); err != nil {
+			return nil, err
+		}
+	}
+
+	if err := a.loadTemplates(); err != nil {
+		return nil, err
+	}
+
+	if !cfg.Debug {
+		gin.SetMode(gin.ReleaseMode)
+	}
+	a.router = a.buildRouter()
+	return a, nil
+}
+
+// connectDatabase 打开数据库、迁移并写入种子数据。
+func (a *App) connectDatabase(driver, dsn string, demo int) error {
+	db, err := openDB(driver, dsn)
+	if err != nil {
+		return err
+	}
+	a.db = db
+	a.cfg.Driver = driver
+	a.cfg.DSN = dsn
+	if err := a.migrate(); err != nil {
+		return err
+	}
+	if err := a.seed(); err != nil {
+		return err
+	}
+	if demo > 0 {
+		if n, err := a.generateDemoPosts(demo); err != nil {
+			log.Printf("生成示例文章失败: %v", err)
+		} else if n > 0 {
+			log.Printf("已生成 %d 篇 Markdown 教程示例文章", n)
+		}
+	}
+	SetPostPrefix(a.SiteSettings().PermalinkPrefix)
+	a.setInstalled(true)
+	return nil
+}
+
+// Installed 表示数据库已就绪，可以对外提供服务。
+func (a *App) Installed() bool {
+	a.stateMu.RLock()
+	defer a.stateMu.RUnlock()
+	return a.installed
+}
+
+func (a *App) setInstalled(v bool) {
+	a.stateMu.Lock()
+	a.installed = v
+	a.stateMu.Unlock()
+}
+
+// DB 暴露数据库句柄，供测试或扩展使用。
+func (a *App) DB() *gorm.DB { return a.db }
+
+// Router 返回 HTTP 处理器。
+func (a *App) Router() *gin.Engine { return a.router }
+
+func (a *App) migrate() error {
+	if err := a.db.AutoMigrate(
+		&User{}, &Session{}, &Category{}, &Tag{}, &Post{},
+		&Comment{}, &Media{}, &Setting{}, &MenuItem{},
+		&PostRevision{}, &AutosaveDraft{},
+		&Question{}, &Answer{}, &ForumComment{}, &ForumTag{}, &SensitiveWord{}, &QuestionFollow{}, &Notification{}, &Message{}, &Report{},
+		&NotificationPreference{}, &SensitiveHit{}, &MessageBlock{},
+		&Announcement{},
+	); err != nil {
+		return fmt.Errorf("数据库迁移失败: %w", err)
+	}
+	return nil
+}
+
+// 默认站点配置。仅在键不存在时写入，不会覆盖用户修改。
+var defaultSettings = map[string]string{
+	"site_title":          "我的 CMS 站点",
+	"site_tagline":        "用 Go 驱动的内容管理系统",
+	"site_description":    "一个基于 Go + Gin + GORM 的轻量级 CMS。",
+	"site_keywords":       "Go,CMS,博客",
+	"site_url":            "",
+	"admin_email":         "admin@example.com",
+	"posts_per_page":      "10",
+	"comments_enabled":    "1",
+	"comment_moderation":  "1",
+	"footer_text":         "由 Go CMS 强力驱动",
+	"permalink_structure": "/archives/{slug}",
+
+	"nav_search_enabled":        "1",
+	"announce_enabled":          "1",
+	"announce_title":            "站点公告",
+	"float_buttons_enabled":     "1",
+	"nav_categories_enabled":    "1",
+	"sidebar_stats_enabled":     "1",
+	"sidebar_hot_enabled":       "1",
+	"sidebar_replies_enabled":   "1",
+	"sidebar_subscribe_enabled": "1",
+
+	"community_enabled":       "1",
+	"community_per_page":      "15",
+	"theme_name":              "default",
+	"theme_accent":            "#3a6df0",
+	"theme_radius":            "12",
+	"theme_content_width":     "1200",
+	"theme_font_scale":        "100",
+	"sensitive_words_enabled": "1",
+	"sensitive_words_action":  "mask",
+	"menu_community_added":    "0",
+	"smtp_host":               "",
+	"smtp_port":               "587",
+	"smtp_user":               "",
+	"smtp_pass":               "",
+	"smtp_from":               "",
+	"notify_email_enabled":    "0",
+}
+
+func (a *App) seed() error {
+	// 站点配置
+	for k, v := range defaultSettings {
+		var s Setting
+		err := a.db.First(&s, "key = ?", k).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			if err := a.db.Create(&Setting{Key: k, Value: v}).Error; err != nil {
+				return fmt.Errorf("写入默认配置失败: %w", err)
+			}
+		} else if err != nil {
+			return err
+		}
+	}
+
+	// 旧版单条公告迁移到新表（只跑一次）。
+	if err := a.migrateLegacyAnnouncement(); err != nil {
+		return fmt.Errorf("迁移旧版公告失败: %w", err)
+	}
+
+	// 退订链接的签名密钥：老站升级时补一份。
+	a.ensureAppSecret()
+
+	// 默认侧栏菜单（仅在表为空时写入）
+	var menuCount int64
+	if err := a.db.Model(&MenuItem{}).Count(&menuCount).Error; err != nil {
+		return err
+	}
+	if menuCount == 0 {
+		items := []MenuItem{
+			{Label: "首页", URL: "/", Icon: "home", SortOrder: 10, Visible: true},
+			{Label: "社区", URL: "/community", Icon: "community", SortOrder: 15, Visible: true},
+			{Label: "搜索", URL: "/search", Icon: "search", SortOrder: 20, Visible: true},
+			{Label: "关于本站", URL: "/page/about", Icon: "page", SortOrder: 30, Visible: true},
+			{Label: "RSS 订阅", URL: "/feed.xml", Icon: "feed", SortOrder: 40, Visible: true},
+		}
+		if err := a.db.Create(&items).Error; err != nil {
+			return fmt.Errorf("创建默认菜单失败: %w", err)
+		}
+	}
+	// 已有站点升级后补一条「社区」入口，只做一次，删除后不会再加回来。
+	if a.setting("menu_community_added", "0") != "1" {
+		var exists int64
+		a.db.Model(&MenuItem{}).Where("url = ?", "/community").Count(&exists)
+		if exists == 0 {
+			var maxSort struct{ V int }
+			a.db.Model(&MenuItem{}).Select("coalesce(max(sort_order), 0) as v").Scan(&maxSort)
+			item := MenuItem{Label: "社区", URL: "/community", Icon: "community", SortOrder: maxSort.V + 5, Visible: true}
+			if err := a.db.Create(&item).Error; err != nil {
+				return fmt.Errorf("创建社区菜单失败: %w", err)
+			}
+		}
+		if err := a.db.Clauses(clause.OnConflict{UpdateAll: true}).
+			Create(&Setting{Key: "menu_community_added", Value: "1"}).Error; err != nil {
+			return fmt.Errorf("写入菜单标记失败: %w", err)
+		}
+	}
+
+	var userCount int64
+	if err := a.db.Model(&User{}).Count(&userCount).Error; err != nil {
+		return err
+	}
+	if userCount > 0 {
+		return nil
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(a.cfg.SeedPass), bcrypt.DefaultCost)
+	if err != nil {
+		return fmt.Errorf("生成初始密码失败: %w", err)
+	}
+	admin := User{
+		Username:     a.cfg.SeedUser,
+		Email:        a.cfg.SeedEmail,
+		PasswordHash: string(hash),
+		DisplayName:  "站长",
+		Role:         RoleAdmin,
+		Bio:          "这个站点的管理员。",
+	}
+	if err := a.db.Create(&admin).Error; err != nil {
+		return fmt.Errorf("创建管理员失败: %w", err)
+	}
+
+	cat := Category{Name: "未分类", Slug: "uncategorized", Description: "默认分类"}
+	if err := a.db.Create(&cat).Error; err != nil {
+		return fmt.Errorf("创建默认分类失败: %w", err)
+	}
+
+	now := time.Now()
+	welcome := Post{
+		Title:         "你好，世界！",
+		Slug:          "hello-world",
+		Type:          TypePost,
+		Status:        StatusPublish,
+		AuthorID:      admin.ID,
+		CategoryID:    &cat.ID,
+		Content:       welcomeMarkdown,
+		Excerpt:       "欢迎使用 Go CMS。这篇文章会带你快速了解后台能做什么。",
+		CommentStatus: "open",
+		PublishedAt:   &now,
+	}
+	if err := a.db.Create(&welcome).Error; err != nil {
+		return fmt.Errorf("创建示例文章失败: %w", err)
+	}
+
+	about := Post{
+		Title:         "关于本站",
+		Slug:          "about",
+		Type:          TypePage,
+		Status:        StatusPublish,
+		AuthorID:      admin.ID,
+		Content:       aboutMarkdown,
+		Excerpt:       "关于这个站点的一点介绍。",
+		CommentStatus: "closed",
+		PublishedAt:   &now,
+	}
+	if err := a.db.Create(&about).Error; err != nil {
+		return fmt.Errorf("创建示例页面失败: %w", err)
+	}
+
+	log.Printf("已创建初始管理员 %s / %s，请登录后立即修改密码", a.cfg.SeedUser, a.cfg.SeedPass)
+	return nil
+}
+
+// setting 读取单个配置，不存在时返回默认值。
+func (a *App) setting(key, fallback string) string {
+	var s Setting
+	if err := a.db.First(&s, "key = ?", key).Error; err != nil {
+		return fallback
+	}
+	return s.Value
+}
+
+// settingsMap 一次性读出全部配置。
+func (a *App) settingsMap() map[string]string {
+	var rows []Setting
+	if err := a.db.Find(&rows).Error; err != nil {
+		return map[string]string{}
+	}
+	m := make(map[string]string, len(rows))
+	for _, r := range rows {
+		m[r.Key] = r.Value
+	}
+	return m
+}
+
+// saveSettings 以 upsert 方式写入配置。
+func (a *App) saveSettings(kv map[string]string) error {
+	if len(kv) == 0 {
+		return nil
+	}
+	for k, v := range kv {
+		row := Setting{Key: k, Value: v}
+		if err := a.db.Clauses(clause.OnConflict{UpdateAll: true}).Create(&row).Error; err != nil {
+			return fmt.Errorf("保存配置 %s 失败: %w", k, err)
+		}
+	}
+	return nil
+}
+
+// SiteSettings 是模板中使用的站点配置快照。
+type SiteSettings struct {
+	Title             string
+	Tagline           string
+	Description       string
+	Keywords          string
+	URL               string
+	AdminEmail        string
+	FooterText        string
+	Logo              string
+	Favicon           string
+	Permalink         string
+	PermalinkPrefix   string
+	OGImage           string
+	PostsPerPage      int
+	CommentsEnabled   bool
+	CommentModeration bool
+	NavSearch         bool
+	NavCategories     bool
+	SidebarStats      bool
+	SidebarHot        bool
+	SidebarReplies    bool
+	SidebarSubscribe  bool
+	AnnounceEnabled   bool
+	FloatEnabled      bool
+
+	// 站点公告与悬浮按钮。
+	AnnounceTitle string
+	FloatLinks    []floatLink
+	// 页脚自定义链接；为空时前台用默认的 RSS / 关于 / 管理后台。
+	FooterLinks []footerLink
+	// 四个右侧小部件可自定义标题与正文；正文非空时替换内置内容。
+	SidebarStatsTitle       string
+	SidebarStatsContent     string
+	SidebarHotTitle         string
+	SidebarHotContent       string
+	SidebarRepliesTitle     string
+	SidebarRepliesContent   string
+	SidebarSubscribeTitle   string
+	SidebarSubscribeContent string
+	// 四类页面的右栏模块布局（值形如 "announce:1,stats:2"）。
+	SidebarLayouts map[string]string
+
+	CommunityEnabled   bool
+	CommunityPerPage   int
+	SensitiveEnabled   bool
+	SensitiveAction    string
+	SensitiveWhitelist string
+
+	SMTPHost    string
+	SMTPPort    int
+	SMTPUser    string
+	SMTPPass    string
+	SMTPFrom    string
+	NotifyEmail bool
+
+	Theme        string
+	Accent       string
+	Radius       int
+	ContentWidth int
+	FontScale    int
+}
+
+// SiteSettings 读取并转换站点配置。
+func (a *App) SiteSettings() SiteSettings {
+	m := a.settingsMap()
+	get := func(k, def string) string {
+		if v, ok := m[k]; ok {
+			return v
+		}
+		return def
+	}
+	return SiteSettings{
+		Title:             get("site_title", "我的 CMS 站点"),
+		Tagline:           get("site_tagline", ""),
+		Description:       get("site_description", ""),
+		Keywords:          get("site_keywords", ""),
+		URL:               strings.TrimRight(get("site_url", a.cfg.BaseURL), "/"),
+		AdminEmail:        get("admin_email", ""),
+		FooterText:        get("footer_text", ""),
+		Logo:              strings.TrimSpace(get("site_logo", "")),
+		Favicon:           strings.TrimSpace(get("site_favicon", "")),
+		Permalink:         get("permalink_structure", "/archives/{slug}"),
+		PermalinkPrefix:   get("permalink_prefix", "archives"),
+		OGImage:           get("seo_default_og_image", ""),
+		PostsPerPage:      atoiDefault(get("posts_per_page", "10"), 10),
+		CommentsEnabled:   get("comments_enabled", "1") == "1",
+		CommentModeration: get("comment_moderation", "1") == "1",
+		NavSearch:         get("nav_search_enabled", "1") == "1",
+		NavCategories:     get("nav_categories_enabled", "1") == "1",
+		SidebarStats:      get("sidebar_stats_enabled", "1") == "1",
+		SidebarHot:        get("sidebar_hot_enabled", "1") == "1",
+		SidebarReplies:    get("sidebar_replies_enabled", "1") == "1",
+		SidebarSubscribe:  get("sidebar_subscribe_enabled", "1") == "1",
+		AnnounceEnabled:   get("announce_enabled", "1") == "1",
+		FloatEnabled:      get("float_buttons_enabled", "1") == "1",
+
+		AnnounceTitle:           strings.TrimSpace(get("announce_title", "")),
+		FloatLinks:              a.floatLinks(m),
+		FooterLinks:             parseFooterLinks(get("footer_links", "")),
+		SidebarStatsTitle:       strings.TrimSpace(get("sidebar_stats_title", "")),
+		SidebarStatsContent:     get("sidebar_stats_content", ""),
+		SidebarHotTitle:         strings.TrimSpace(get("sidebar_hot_title", "")),
+		SidebarHotContent:       get("sidebar_hot_content", ""),
+		SidebarRepliesTitle:     strings.TrimSpace(get("sidebar_replies_title", "")),
+		SidebarRepliesContent:   get("sidebar_replies_content", ""),
+		SidebarSubscribeTitle:   strings.TrimSpace(get("sidebar_subscribe_title", "")),
+		SidebarSubscribeContent: get("sidebar_subscribe_content", ""),
+		SidebarLayouts: map[string]string{
+			"home":    get("sidebar_layout_home", ""),
+			"post":    get("sidebar_layout_post", ""),
+			"page":    get("sidebar_layout_page", ""),
+			"archive": get("sidebar_layout_archive", ""),
+		},
+
+		CommunityEnabled: get("community_enabled", "1") == "1",
+		CommunityPerPage: atoiDefault(get("community_per_page", "15"), 15),
+		SensitiveEnabled: get("sensitive_words_enabled", "1") == "1",
+		SensitiveAction:  get("sensitive_words_action", "mask"),
+
+		SensitiveWhitelist: get("sensitive_whitelist", ""),
+
+		SMTPHost:    strings.TrimSpace(get("smtp_host", "")),
+		SMTPPort:    atoiDefault(get("smtp_port", "587"), 587),
+		SMTPUser:    get("smtp_user", ""),
+		SMTPPass:    get("smtp_pass", ""),
+		SMTPFrom:    strings.TrimSpace(get("smtp_from", "")),
+		NotifyEmail: get("notify_email_enabled", "0") == "1",
+
+		Theme:        get("theme_name", "default"),
+		Accent:       get("theme_accent", "#3a6df0"),
+		Radius:       atoiDefault(get("theme_radius", "12"), 12),
+		ContentWidth: atoiDefault(get("theme_content_width", "1200"), 1200),
+		FontScale:    atoiDefault(get("theme_font_scale", "100"), 100),
+	}
+}
+
+func newMarkdown() goldmark.Markdown {
+	return goldmark.New(
+		goldmark.WithExtensions(extension.GFM, extension.Table, extension.Strikethrough, extension.Linkify),
+		goldmark.WithRendererOptions(html.WithUnsafe()),
+	)
+}
+
+const welcomeMarkdown = `## 欢迎使用 Go CMS
+
+这是一个用 **Go** 编写、交互习惯参考 WordPress 的轻量级内容管理系统。
+
+### 你可以做什么
+
+- 撰写、发布和管理**文章**与**页面**
+- 用分类和标签组织内容
+- 上传图片到媒体库，并在文章中引用
+- 审核读者评论
+- 管理用户与站点设置
+
+### 正文支持 Markdown
+
+| 语法 | 效果 |
+| --- | --- |
+| ` + "`**粗体**`" + ` | **粗体** |
+| ` + "`[链接](https://go.dev)`" + ` | [链接](https://go.dev) |
+| ` + "`> 引用`" + ` | 引用块 |
+
+> 提示：保存后正文会被渲染成 HTML 输出到前台。
+
+现在，去后台写第一篇文章吧。`
+
+const aboutMarkdown = `这是一个使用 Go 语言构建的示例站点。
+
+- 后端：Gin + GORM + SQLite
+- 模板：Go html/template
+- 后台：文章、页面、分类、标签、媒体、评论、用户、设置
+
+你可以在后台的「设置」中修改站点标题、简介等信息。`

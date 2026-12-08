@@ -1,0 +1,64 @@
+{{define "content"}}
+<div class="page-head">
+  <p class="eyebrow">{{T $.lang `社区`}}{{if .tagObj}} · {{T $.lang `标签`}}{{end}}</p>
+  <div class="page-head-row">
+    <div>
+      <h1 class="page-title">{{if .tagObj}}#{{.tagObj.Name}}{{else}}{{T $.lang `社区`}}{{end}}</h1>
+      <p class="page-desc">
+        {{if .tagObj}}{{if .tagObj.Description}}{{.tagObj.Description}}{{else}}{{T $.lang `该标签下的全部问题。`}}{{end}}
+        {{else}}{{T $.lang `把问题问清楚，把经验留下来。登录后即可提问、回答和评论。`}}{{end}}
+      </p>
+    </div>
+    <a class="btn is-primary" href="/community/ask">{{T $.lang `我要提问`}}</a>
+  </div>
+</div>
+
+<div class="seg-row">
+  <div class="seg">
+    <a class="{{if or (eq .sort "") (eq .sort "new")}}is-on{{end}}" href="/community?sort=new{{if .tagSlug}}&tag={{.tagSlug}}{{end}}">{{T $.lang `最新`}}</a>
+    <a class="{{if eq .sort "hot"}}is-on{{end}}" href="/community?sort=hot{{if .tagSlug}}&tag={{.tagSlug}}{{end}}">{{T $.lang `热门`}}</a>
+    <a class="{{if eq .sort "unanswered"}}is-on{{end}}" href="/community?sort=unanswered{{if .tagSlug}}&tag={{.tagSlug}}{{end}}">{{T $.lang `待回答`}}</a>
+  </div>
+  <div class="seg-right">
+    <span class="section-note">{{T $.lang `共`}} {{.total}} {{T $.lang `个问题`}}</span>
+    <form class="mini-search" method="get" action="/community" role="search">
+      <input type="search" name="q" value="{{.query}}" placeholder="{{T $.lang `搜索问题…`}}" aria-label="{{T $.lang `搜索问题`}}">
+      <button class="btn is-ghost" type="submit">{{T $.lang `搜索`}}</button>
+    </form>
+  </div>
+</div>
+
+{{if .questions}}
+<div class="q-list">
+  {{range .questions}}
+  <article class="q-card">
+    <div class="q-stats">
+      <strong>{{.AnswerCount}}</strong>
+      <span>{{T $.lang `回答`}}</span>
+      <em>{{.Views}} {{T $.lang `浏览`}}</em>
+    </div>
+    <div class="q-body">
+      <h2 class="q-title">
+        <a href="{{.URL}}">{{.Title}}</a>
+        {{if eq .Status "closed"}}<span class="badge badge-muted">{{T $.lang `已关闭`}}</span>{{end}}
+      </h2>
+      <p class="q-excerpt">{{.Excerpt 140}}</p>
+      <div class="q-meta">
+        {{range .Tags}}<a class="chip" href="{{.URL}}">#{{.Name}}</a>{{end}}
+        <span class="q-author"><span class="q-avatar">{{if .Author.Avatar}}<img src="{{.Author.Avatar}}" alt="{{.Author.Name}}" loading="lazy" referrerpolicy="no-referrer">{{else}}{{initial .Author.Name}}{{end}}</span>{{.Author.Name}}{{template "role-badge" .Author.Role}}</span>
+        {{with .Region}}<span class="q-region">{{T $.lang `来自`}} {{.}}</span>{{end}}
+        <span class="q-time">{{relTime $.lang .LastActivityAt}}</span>
+      </div>
+    </div>
+  </article>
+  {{end}}
+</div>
+{{template "pagination" .}}
+{{else}}
+<div class="empty">
+  <p class="empty-title">{{T $.lang `还没有问题`}}</p>
+  <p class="empty-text">{{T $.lang `成为第一个提问的人，把遇到的问题写下来。`}}</p>
+  <a class="btn is-primary" href="/community/ask">{{T $.lang `去提问`}}</a>
+</div>
+{{end}}
+{{end}}

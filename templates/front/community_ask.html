@@ -1,0 +1,39 @@
+﻿{{define "content"}}
+<nav class="crumb-line"><a href="/">{{T $.lang `首页`}}</a><span>/</span><a href="/community">{{T $.lang `社区`}}</a><span>/</span><span>{{T $.lang `提问`}}</span></nav>
+<div class="page-head">
+  <h1 class="page-title">{{T $.lang `提问`}}</h1>
+  <p class="page-desc">{{T $.lang `把背景、做过什么、卡在哪里写清楚，会被更快地解答。支持 Markdown。`}}</p>
+</div>
+
+{{if not .user}}
+<div class="empty">
+  <p class="empty-title">{{T $.lang `需要登录后才能提问`}}</p>
+  <div class="form-actions">
+    <a class="btn is-primary" href="/login?next=/community/ask">{{T $.lang `登录`}}</a>
+    <a class="btn is-ghost" href="/register">{{T $.lang `注册`}}</a>
+  </div>
+</div>
+{{else}}
+{{if .error}}<div class="flash is-error" role="alert"><span>{{.error}}</span></div>{{end}}
+<form method="post" action="/community/ask" class="compose-form stack" data-draft="ask">
+  {{.csrf}}
+  <label class="field">
+    <span class="field-label">{{T $.lang `标题`}}</span>
+    <input class="input" type="text" name="title" required minlength="6" maxlength="120" value="{{.form.title}}" placeholder="{{T $.lang `例如：GORM 的 Preload 为什么没有生效？`}}">
+  </label>
+  <label class="field">
+    <span class="field-label">{{T $.lang `正文`}}</span>
+    <textarea class="textarea md-textarea" name="content" rows="12" required minlength="10" maxlength="20000" placeholder="{{T $.lang `环境、复现步骤、报错信息、已经试过的方案…`}}">{{.form.content}}</textarea>
+  </label>
+  <label class="field">
+    <span class="field-label">{{T $.lang `标签`}}</span>
+    <input class="input" type="text" name="tags" maxlength="120" value="{{.form.tags}}" placeholder="{{T $.lang `用逗号分隔，最多 5 个，例如：Go, GORM, SQLite`}}">
+    <span class="field-hint">{{T $.lang `已有标签可以直接复用，不存在的会自动创建。`}}</span>
+  </label>
+  <div class="form-actions">
+    <button class="btn is-primary" type="submit">{{T $.lang `发布问题`}}</button>
+    <a class="btn is-ghost" href="/community">{{T $.lang `取消`}}</a>
+  </div>
+</form>
+{{end}}
+{{end}}

@@ -1,0 +1,23 @@
+﻿{{define "content"}}
+<div class="page-head">
+  <p class="eyebrow">{{T $.lang `社区`}}</p>
+  <h1 class="page-title">{{T $.lang `标签`}}</h1>
+  <p class="page-desc">{{T $.lang `按主题浏览问题，标签由提问者添加。`}}</p>
+</div>
+
+{{if .allTags}}
+<div class="tag-cloud">
+  {{range .allTags}}
+  <a class="tag-pill" href="{{.URL}}">
+    <span>#{{.Name}}</span>
+    <em>{{.Count}}</em>
+  </a>
+  {{end}}
+</div>
+{{else}}
+<div class="empty">
+  <p class="empty-title">{{T $.lang `还没有标签`}}</p>
+  <p class="empty-text">{{T $.lang `发布第一个问题时会自动创建标签。`}}</p>
+</div>
+{{end}}
+{{end}}

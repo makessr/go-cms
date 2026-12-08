@@ -1,0 +1,37 @@
+﻿{{define "content"}}
+<div class="auth-wrap">
+  <div class="auth-card">
+    <p class="eyebrow">{{T $.lang `加入社区`}}</p>
+    <h1 class="auth-title">{{T $.lang `注册`}}</h1>
+    <p class="auth-sub">{{T $.lang `注册后即可提问、回答和评论。`}}</p>
+
+    {{if .error}}<div class="flash is-error" role="alert"><span>{{.error}}</span></div>{{end}}
+
+    <form method="post" action="/register" class="stack">
+      {{.csrf}}
+      <label class="field">
+        <span class="field-label">{{T $.lang `用户名`}}</span>
+        <input class="input" type="text" name="username" value="{{.form.username}}" minlength="3" maxlength="20" pattern="[A-Za-z0-9_]{3,20}" autocomplete="username" required autofocus>
+        <span class="field-hint">{{T $.lang `3–20 位字母、数字或下划线，用于在社区里显示。`}}</span>
+      </label>
+      <label class="field">
+        <span class="field-label">{{T $.lang `邮箱`}}</span>
+        <input class="input" type="email" name="email" value="{{.form.email}}" autocomplete="email" required>
+      </label>
+      <label class="field">
+        <span class="field-label">{{T $.lang `密码`}}</span>
+        <input class="input" type="password" name="password" minlength="8" autocomplete="new-password" required>
+        <span class="field-hint">{{T $.lang `至少 8 位。`}}</span>
+      </label>
+      <label class="field">
+        <span class="field-label">{{T $.lang `确认密码`}}</span>
+        <input class="input" type="password" name="password_confirm" minlength="8" autocomplete="new-password" required>
+      </label>
+      <div class="form-actions">
+        <button class="btn is-primary" type="submit">{{T $.lang `创建账号`}}</button>
+        <a class="btn is-ghost" href="/login">{{T $.lang `已有账号，去登录`}}</a>
+      </div>
+    </form>
+  </div>
+</div>
+{{end}}

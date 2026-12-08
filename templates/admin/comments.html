@@ -1,0 +1,82 @@
+{{define "content"}}
+<div class="page-head">
+  <div>
+    <h1>评论</h1>
+    <p class="muted">审核与管理读者留言。</p>
+  </div>
+</div>
+
+<nav class="tabs">
+  <a class="tab {{if eq .status "all"}}active{{end}}" href="/admin/comments?status=all">全部 <span class="count">{{index .counts "all"}}</span></a>
+  <a class="tab {{if eq .status "pending"}}active{{end}}" href="/admin/comments?status=pending">待审核 <span class="count">{{index .counts "pending"}}</span></a>
+  <a class="tab {{if eq .status "approved"}}active{{end}}" href="/admin/comments?status=approved">已批准 <span class="count">{{index .counts "approved"}}</span></a>
+  <a class="tab {{if eq .status "spam"}}active{{end}}" href="/admin/comments?status=spam">垃圾 <span class="count">{{index .counts "spam"}}</span></a>
+  <a class="tab {{if eq .status "trash"}}active{{end}}" href="/admin/comments?status=trash">回收站 <span class="count">{{index .counts "trash"}}</span></a>
+</nav>
+
+{{if .comments}}
+<section class="card card-flush">
+  <ul class="moderation-list">
+    {{range .comments}}
+    <li class="moderation-item">
+      <span class="avatar">{{.Initial}}</span>
+      <div class="moderation-body">
+        <div class="moderation-head">
+          <strong>{{.AuthorName}}</strong>
+          {{if .AuthorEmail}}<span class="muted small">{{.AuthorEmail}}</span>{{end}}
+          <span class="badge badge-{{if eq .Status "approved"}}approved{{else if eq .Status "spam"}}spam{{else if eq .Status "trash"}}trash{{else}}pending{{end}}">{{commentStatusName .Status}}</span>
+          <span class="muted small">{{datetime .CreatedAt}}</span>
+        </div>
+        <p class="moderation-text">{{.Content}}</p>
+        <p class="moderation-context muted small">
+          评论于 {{if .Post.ID}}<a href="{{.Post.URL}}" target="_blank" rel="noopener">{{.Post.Title}}</a>（<a href="/admin/posts/edit/{{.PostID}}">编辑</a>）{{else}}（文章已删除）{{end}}
+          {{if .AuthorURL}} · <a href="{{.AuthorURL}}" rel="nofollow noopener" target="_blank">作者网站</a>{{end}}
+        </p>
+      </div>
+      <div class="moderation-actions">
+        {{if ne .Status "approved"}}
+        <form method="post" action="/admin/comments/action/{{.ID}}" class="inline-form">
+          {{$.csrf}}
+          <input type="hidden" name="action" value="approve">
+          <input type="hidden" name="back" value="/admin/comments?status={{$.status}}">
+          <button type="submit" class="btn btn-sm btn-primary">批准</button>
+        </form>
+        {{end}}
+        {{if ne .Status "pending"}}
+        <form method="post" action="/admin/comments/action/{{.ID}}" class="inline-form">
+          {{$.csrf}}
+          <input type="hidden" name="action" value="pending">
+          <input type="hidden" name="back" value="/admin/comments?status={{$.status}}">
+          <button type="submit" class="btn btn-sm">待审</button>
+        </form>
+        {{end}}
+        {{if ne .Status "spam"}}
+        <form method="post" action="/admin/comments/action/{{.ID}}" class="inline-form">
+          {{$.csrf}}
+          <input type="hidden" name="action" value="spam">
+          <input type="hidden" name="back" value="/admin/comments?status={{$.status}}">
+          <button type="submit" class="btn btn-sm">垃圾</button>
+        </form>
+        {{end}}
+        <form method="post" action="/admin/comments/action/{{.ID}}" class="inline-form" data-confirm="确定永久删除这条评论吗？">
+          {{$.csrf}}
+          <input type="hidden" name="action" value="delete">
+          <input type="hidden" name="back" value="/admin/comments?status={{$.status}}">
+          <button type="submit" class="btn btn-sm btn-danger">删除</button>
+        </form>
+      </div>
+    </li>
+    {{end}}
+  </ul>
+</section>
+{{else}}
+<section class="card">
+  <div class="empty-state">
+    <p class="empty-title">这里没有评论</p>
+    <p class="muted">读者在文章页提交的评论会出现在这里。</p>
+  </div>
+</section>
+{{end}}
+
+{{template "pagination" .}}
+{{end}}

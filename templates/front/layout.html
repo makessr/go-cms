@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{if .seo.Title}}{{.seo.Title}}{{else}}{{with .title}}{{.}} · {{end}}{{.site.Title}}{{end}}</title>
+  {{with .seo}}
+  <meta name="description" content="{{.Description}}">
+  {{with .Keywords}}<meta name="keywords" content="{{.}}">{{end}}
+  {{with .Canonical}}<link rel="canonical" href="{{.}}">{{end}}
+  {{if .NoIndex}}<meta name="robots" content="noindex,follow">{{end}}
+  <meta property="og:site_name" content="{{.SiteName}}">
+  <meta property="og:type" content="{{.Type}}">
+  <meta property="og:title" content="{{.Title}}">
+  <meta property="og:description" content="{{.Description}}">
+  {{with .Canonical}}<meta property="og:url" content="{{.}}">{{end}}
+  {{with .Image}}<meta property="og:image" content="{{.}}">{{end}}
+  <meta name="twitter:card" content="{{if .Image}}summary_large_image{{else}}summary{{end}}">
+  <meta name="twitter:title" content="{{.Title}}">
+  <meta name="twitter:description" content="{{.Description}}">
+  {{with .Image}}<meta name="twitter:image" content="{{.}}">{{end}}
+  {{end}}
+  <link rel="alternate" type="application/rss+xml" title="{{.site.Title}}" href="/feed.xml">
+  <link rel="icon" {{if .site.Favicon}}href="{{.site.Favicon}}"{{else}}href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%233a6df0%27/%3E%3Cpath d=%27M16 6l8 4.6v9.4L16 24.6 8 20V10.6L16 6z%27 fill=%27none%27 stroke=%27%23fff%27 stroke-width=%271.6%27/%3E%3Cpath d=%27M16 11l4.4 2.5v5.2L16 21.2l-4.4-2.5v-5.2L16 11z%27 fill=%27%23fff%27/%3E%3C/svg%3E"{{end}}>
+  <link rel="stylesheet" href="/static/front.css?v={{.asset_version}}">
+{{if .theme_css}}<link rel="stylesheet" href="{{.theme_css}}">{{end}}
+<style>
+  :root {
+    --brand: {{.site.Accent}};
+    --brand-ink: color-mix(in srgb, {{.site.Accent}} 78%, #000);
+    --brand-soft: color-mix(in srgb, {{.site.Accent}} 12%, #fff);
+    --radius: {{.site.Radius}}px;
+    --shell-w: {{.site.ContentWidth}}px;
+  }
+  html[data-theme="dark"] {
+    --brand-soft: color-mix(in srgb, {{.site.Accent}} 18%, #151b24);
+  }
+</style>
+  {{with .jsonLD}}<script type="application/ld+json">{{.}}</script>{{end}}
+  <script>try{var t=localStorage.getItem("cms-theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+</head>
+<body class="site" data-active="{{.active}}" data-page="{{.pageKey}}" data-aside="{{if or .stats .sidebarModules}}1{{else}}0{{end}}">
+<div class="shell">
+  <aside class="rail" id="rail">
+    <a class="brand" href="/">
+      <span class="brand-mark{{if .site.Logo}} has-logo{{end}}" aria-hidden="true">
+        {{if .site.Logo}}<img src="{{.site.Logo}}" alt="{{.site.Title}}">{{else}}
+        <svg viewBox="0 0 32 32" fill="none"><path d="M16 3l11 6.4v13.2L16 29 5 22.6V9.4L16 3z" stroke="currentColor" stroke-width="1.7"/><path d="M16 10.5l5.6 3.2v6.6L16 23.5l-5.6-3.2v-6.6L16 10.5z" fill="currentColor" opacity=".9"/></svg>
+        {{end}}
+      </span>
+      <strong class="brand-name">{{.site.Title}}</strong>
+      <small class="brand-sub">{{if .site.Tagline}}{{.site.Tagline}}{{else}}CONTENT STUDIO{{end}}</small>
+    </a>
+
+    {{if .site.NavSearch}}
+    <form class="rail-search" method="get" action="/search" role="search">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <input type="search" name="q" placeholder="{{T $.lang `搜索内容…`}}" value="{{with .query}}{{.}}{{end}}" aria-label="搜索">
+    </form>
+    {{end}}
+
+    <nav class="rail-nav">
+      {{range .navItems}}
+      <div class="rail-item">
+      <a class="rail-link {{if menuActive $.path .URL}}is-on{{end}}{{if .Children}} has-sub{{end}}" href="{{.URL}}"{{if .Blank}} target="_blank" rel="noopener"{{end}}>
+        {{if eq .Icon "search"}}
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.7"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        {{else if eq .Icon "page"}}
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.7"/><path d="M12 11v5.5M12 7.6v.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+        {{else if eq .Icon "feed"}}
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 11a8 8 0 018 8M5 5.5A13.5 13.5 0 0118.5 19" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="6.5" cy="17.5" r="1.6" fill="currentColor"/></svg>
+        {{else if eq .Icon "community"}}
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 12.3c0 3.7-3.6 6.7-8 6.7-1 0-2-.15-2.9-.42L4.5 20l1.1-3.1C4.6 15.8 4 14.1 4 12.3 4 8.6 7.6 5.6 12 5.6s8 3 8 6.7z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.5 11.5h7M8.5 14h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        {{else if eq .Icon "link"}}
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        {{else}}
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 10.5L12 4l8 6.5V20a1 1 0 01-1 1h-4v-6H9v6H5a1 1 0 01-1-1v-9.5z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+        {{end}}
+        <span>{{T $.lang .Label}}</span>
+        {{if .Children}}<span class="rail-caret" data-rail-caret role="button" tabindex="0" aria-label="{{T $.lang `展开子菜单`}}"></span>{{end}}
+      </a>
+      {{if .Children}}
+      <div class="rail-sub {{if .Open}}is-open{{end}}">
+        {{range .Children}}
+        <a class="rail-sublink {{if menuActive $.path .URL}}is-on{{end}}" href="{{.URL}}"{{if .Blank}} target="_blank" rel="noopener"{{end}}>{{T $.lang .Label}}</a>
+        {{end}}
+      </div>
+      {{end}}
+      </div>
+      {{end}}
+    </nav>
+
+    <p class="rail-hint" aria-hidden="true">
+      <span>{{T $.lang `向下滚动查看更多`}}</span>
+      <svg viewBox="0 0 24 24" fill="none"><path d="M12 4.5v13M6.5 12.5L12 18l5.5-5.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </p>
+
+    {{if .site.NavCategories}}
+    <div class="rail-cats-wrap">
+      <p class="rail-cats-title">{{T $.lang `分类`}}</p>
+      {{if .navCategories}}
+      <ul class="rail-cats">
+        {{range .navCategories}}
+        <li>
+          <a href="{{.URL}}"><span class="dot"></span>{{.Name}}</a>
+          <em>{{.Count}}</em>
+        </li>
+        {{end}}
+      </ul>
+      {{else}}
+      <p class="rail-empty">{{T $.lang `还没有分类`}}</p>
+      {{end}}
+    </div>
+    {{end}}
+
+    <div class="rail-foot">
+      <div class="rail-tools">
+        <button class="theme-switch" id="themeToggle" type="button" aria-label="toggle theme" data-label-night="{{T $.lang `夜间模式`}}" data-label-day="{{T $.lang `日间模式`}}">
+          <svg class="ico-moon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 019.5 4a8.5 8.5 0 1010.5 10.5z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+          <svg class="ico-sun" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="4.2" stroke="currentColor" stroke-width="1.7"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6L18 18M18 6l-1.4 1.4M7.4 16.6L6 18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+          <span class="theme-label">{{T $.lang `夜间模式`}}</span>
+        </button>
+        <form class="lang-switch-front" method="post" action="/lang">
+          {{$.csrf}}
+          <input type="hidden" name="back" value="{{$.path}}">
+          <select name="lang" onchange="this.form.submit()" aria-label="language">
+            {{range $.languages}}<option value="{{.Code}}"{{if eq $.lang .Code}} selected{{end}}>{{.Label}}</option>{{end}}
+          </select>
+        </form>
+      </div>
+      <div class="rail-links">
+        {{if .user}}
+        <a class="rail-chip" href="/u/{{.user.Username}}">{{T $.lang `我的资料`}}</a>
+        <a class="rail-chip" href="/notifications">{{T $.lang `通知`}}{{if .notifUnread}}<em>{{.notifUnread}}</em>{{end}}</a>
+        <a class="rail-chip" href="/messages">{{T $.lang `私信`}}{{if .msgUnread}}<em>{{.msgUnread}}</em>{{end}}</a>
+        {{else}}
+        <a class="rail-chip" href="/feed.xml">RSS</a>
+        <a class="rail-chip" href="/page/about">{{T $.lang `关于`}}</a>
+        {{end}}
+      </div>
+      <a class="rail-admin" href="{{if .user}}{{if ge (roleRank .user.Role) 30}}/admin{{else}}/community{{end}}{{else}}/login{{end}}">{{if .user}}{{if ge (roleRank .user.Role) 30}}{{T $.lang `管理后台`}}{{else}}{{T $.lang `我的社区`}}{{end}}{{else}}{{T $.lang `登录 / 注册`}}{{end}}</a>
+    </div>
+  </aside>
+
+  <div class="main">
+    {{template "flash" .}}
+
+    <div class="content">
+      <div class="feed">
+        {{template "content" .}}
+      </div>
+      {{if or .stats .sidebarModules}}<aside class="aside">{{template "sidebar" .}}</aside>{{end}}
+    </div>
+
+  </div>
+  {{if .site.FloatEnabled}}
+  <div class="float-dock" id="floatDock">
+    {{range .site.FloatLinks}}
+    <a class="float-btn" href="{{.URL}}" title="{{.Label}}" aria-label="{{.Label}}">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M10 13.5a4.6 4.6 0 0 0 6.9.5l2.4-2.4a4.6 4.6 0 0 0-6.5-6.5l-1.5 1.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M14 10.5a4.6 4.6 0 0 0-6.9-.5l-2.4 2.4a4.6 4.6 0 0 0 6.5 6.5l1.5-1.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+    </a>
+    {{end}}
+    <button class="float-btn float-top" id="floatTop" type="button" title="{{T $.lang `回到顶部`}}" aria-label="{{T $.lang `回到顶部`}}">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 19V6M6.5 11.5L12 6l5.5 5.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  </div>
+  {{end}}
+</div>
+
+<footer class="foot">
+  <p class="foot-text">{{if .site.FooterText}}{{customHTML .site.FooterText}}{{else}}&copy; {{.year}} {{.site.Title}}{{end}}</p>
+  <p class="foot-links">
+    {{if .site.FooterLinks}}
+    {{range .site.FooterLinks}}<a href="{{.URL}}">{{.Label}}</a>{{end}}
+    {{else}}
+    <a href="/feed.xml">RSS</a>
+    <a href="/page/about">{{T $.lang `关于`}}</a>
+    <a href="/admin">{{T $.lang `管理后台`}}</a>
+    {{end}}
+  </p>
+</footer>
+<button class="rail-toggle" id="railToggle" type="button" aria-label="{{T $.lang `打开导航`}}">
+  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+</button>
+<div class="veil" id="veil"></div>
+<script src="/static/front.js?v={{.asset_version}}" defer></script>
+</body>
+</html>
+
+{{define "user-avatar"}}
+{{- with . -}}
+<span class="avatar{{if .Avatar}} has-img{{end}}">{{if .Avatar}}<img src="{{.Avatar}}" alt="{{.Name}}" loading="lazy" referrerpolicy="no-referrer">{{else}}{{initial .Name}}{{end}}</span>
+{{- end -}}
+{{end}}
+
+{{define "role-badge"}}
+{{- with roleTitle . -}}<span class="role-badge">{{.}}</span>{{- else -}}<span class="role-badge is-guest">游客</span>{{- end -}}
+{{end}}
+
+{{define "postcard"}}
+<article class="card">
+  <a class="card-thumb" href="{{.URL}}" aria-hidden="true" tabindex="-1">
+    {{if .FeaturedImage}}
+    <img src="{{.FeaturedImage}}" alt="" loading="lazy">
+    {{else}}
+    <span class="thumb-ph">{{initial .Title}}</span>
+    {{end}}
+  </a>
+  <div class="card-body">
+    <div class="card-badges">
+      {{with .Category}}<a class="badge" href="{{.URL}}">{{.Name}}</a>{{else}}<span class="badge">{{T $.Lang `随笔`}}</span>{{end}}
+    </div>
+    <h2 class="card-title"><a href="{{.URL}}">{{.Title}}</a></h2>
+    <p class="card-excerpt">{{.Summary 110}}</p>
+    <div class="card-meta">
+      <span class="meta-item">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2.8 12S6.6 5.8 12 5.8 21.2 12 21.2 12 17.4 18.2 12 18.2 2.8 12 2.8 12z" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="2.6" stroke="currentColor" stroke-width="1.6"/></svg>
+        {{.Views}}
+      </span>
+      <span class="meta-item">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 12.3c0 3.7-3.6 6.7-8 6.7-1 0-2-.15-2.9-.42L4.5 20l1.1-3.1C4.6 15.8 4 14.1 4 12.3 4 8.6 7.6 5.6 12 5.6s8 3 8 6.7z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+        {{.CommentCount}}
+      </span>
+      <span class="meta-time">{{relTime $.Lang .PublishedAt}}</span>
+    </div>
+  </div>
+</article>
+{{end}}
+
+{{define "announceWidget"}}
+<section class="widget widget-announce">
+  <h2 class="widget-title">{{if .site.AnnounceTitle}}{{.site.AnnounceTitle}}{{else}}{{T .lang `站点公告`}}{{end}}</h2>
+  <ul class="announce-list">
+    {{range .announcements}}
+    <li>
+      <time class="announce-date" datetime="{{date .PublishedAt}}">{{date .PublishedAt}}</time>
+      {{if .Body}}
+      <details class="announce-item">
+        <summary>{{.Title}}</summary>
+        <div class="announce-body prose">{{customHTML .Body}}</div>
+        {{if .Link}}<a class="widget-more" href="{{.Link}}">{{T $.lang `查看详情`}}</a>{{end}}
+      </details>
+      {{else if .Link}}
+      <a class="announce-item" href="{{.Link}}">{{.Title}}</a>
+      {{else}}
+      <span class="announce-item">{{.Title}}</span>
+      {{end}}
+    </li>
+    {{end}}
+  </ul>
+</section>
+{{end}}
+
+{{define "sidebar"}}
+{{if .stats}}
+{{if and .site.AnnounceEnabled .announcements}}{{template "announceWidget" .}}{{end}}
+<section class="widget">
+  <h2 class="widget-title">{{T $.lang `社区概览`}}</h2>
+  <div class="stats">
+    <div class="stat"><strong>{{.stats.questions}}</strong><span>{{T $.lang `问题`}}</span></div>
+    <div class="stat"><strong>{{.stats.answers}}</strong><span>{{T $.lang `回答`}}</span></div>
+    <div class="stat"><strong>{{.stats.solved}}</strong><span>{{T $.lang `已解决`}}</span></div>
+    <div class="stat"><strong>{{.stats.members}}</strong><span>{{T $.lang `成员`}}</span></div>
+  </div>
+  <p class="widget-text">{{T $.lang `今日新增成员`}} {{.stats.today}} {{T $.lang `位。`}}</p>
+</section>
+
+<section class="widget">
+  <h2 class="widget-title">{{T $.lang `热门标签`}}</h2>
+  {{if .tags}}
+  <div class="tag-cloud is-compact">
+    {{range .tags}}<a class="tag-pill" href="{{.URL}}"><span>#{{.Name}}</span><em>{{.Count}}</em></a>{{end}}
+  </div>
+  <a class="widget-more" href="/community/tags">{{T $.lang `全部标签`}}</a>
+  {{else}}
+  <p class="widget-empty">{{T $.lang `还没有标签`}}</p>
+  {{end}}
+</section>
+
+<section class="widget">
+  <h2 class="widget-title">{{T $.lang `贡献榜`}}</h2>
+  {{if .ranks}}
+  <ol class="rank-list">
+    {{range $i, $r := .ranks}}
+    <li>
+      <span class="rank-no">{{add $i 1}}</span>
+      <span class="q-avatar is-sm">{{if $r.Avatar}}<img src="{{$r.Avatar}}" alt="{{$r.Name}}" loading="lazy" referrerpolicy="no-referrer">{{else}}{{initial $r.Name}}{{end}}</span>
+      <span class="rank-name">{{$r.Name}}</span>
+      <em>{{$r.Score}}</em>
+    </li>
+    {{end}}
+  </ol>
+  <a class="widget-more" href="/community/users">{{T $.lang `查看完整榜单`}}</a>
+  {{else}}
+  <p class="widget-empty">{{T $.lang `暂无排名`}}</p>
+  {{end}}
+</section>
+
+<section class="widget widget-cta">
+  <h2 class="widget-title">{{T $.lang `参与社区`}}</h2>
+  <p class="widget-text">{{T $.lang `把踩过的坑写下来，后来的人会感谢你。`}}</p>
+  <a class="btn btn-block" href="/community/ask">{{T $.lang `提问`}}</a>
+</section>
+{{else}}
+{{range .sidebarModules}}
+{{if eq . "announce"}}{{if and $.site.AnnounceEnabled $.announcements}}{{template "announceWidget" $}}{{end}}{{end}}
+{{if eq . "stats"}}{{if $.site.SidebarStats}}
+<section class="widget">
+  <h2 class="widget-title">{{if $.site.SidebarStatsTitle}}{{$.site.SidebarStatsTitle}}{{else}}{{T $.lang `站点概览`}}{{end}}</h2>
+  {{if $.site.SidebarStatsContent}}
+  <div class="widget-custom prose">{{customHTML $.site.SidebarStatsContent}}</div>
+  {{else}}
+  <div class="stats">
+    <div class="stat"><strong>{{$.frontStats.posts}}</strong><span>{{T $.lang `文章`}}</span></div>
+    <div class="stat"><strong>{{$.frontStats.comments}}</strong><span>{{T $.lang `评论`}}</span></div>
+    <div class="stat"><strong>{{$.frontStats.views}}</strong><span>{{T $.lang `阅读`}}</span></div>
+    <div class="stat"><strong>{{$.frontStats.categories}}</strong><span>{{T $.lang `分类`}}</span></div>
+  </div>
+  {{end}}
+</section>
+{{end}}{{end}}
+{{if eq . "hot"}}{{if $.site.SidebarHot}}
+<section class="widget">
+  <h2 class="widget-title">{{if $.site.SidebarHotTitle}}{{$.site.SidebarHotTitle}}{{else}}{{T $.lang `热门阅读`}}{{end}}</h2>
+  {{if $.site.SidebarHotContent}}
+  <div class="widget-custom prose">{{customHTML $.site.SidebarHotContent}}</div>
+  {{else if $.popularPosts}}
+  <ol class="hot-list">
+    {{range $i, $p := $.popularPosts}}
+    <li>
+      <span class="hot-no">{{add $i 1}}</span>
+      <a href="{{$p.URL}}">{{$p.Title}}</a>
+      <em>{{$p.Views}}</em>
+    </li>
+    {{end}}
+  </ol>
+  {{else}}
+  <p class="widget-empty">{{T $.lang `暂无文章`}}</p>
+  {{end}}
+</section>
+{{end}}{{end}}
+{{if eq . "replies"}}{{if $.site.SidebarReplies}}
+<section class="widget">
+  <h2 class="widget-title">{{if $.site.SidebarRepliesTitle}}{{$.site.SidebarRepliesTitle}}{{else}}{{T $.lang `最新回复`}}{{end}}</h2>
+  {{if $.site.SidebarRepliesContent}}
+  <div class="widget-custom prose">{{customHTML $.site.SidebarRepliesContent}}</div>
+  {{else if $.latestComments}}
+  <ul class="reply-list">
+    {{range $.latestComments}}
+    <li>
+      {{if .User}}<span class="reply-avatar">{{if .User.Avatar}}<img src="{{.User.Avatar}}" alt="{{.User.Name}}" loading="lazy" referrerpolicy="no-referrer">{{else}}{{initial .User.Name}}{{end}}</span>{{else}}<span class="reply-avatar">{{initial .AuthorName}}</span>{{end}}
+      <div class="reply-body">
+        <p class="reply-head"><strong>{{.AuthorName}}</strong>{{if .User}}{{template "role-badge" .User.Role}}{{else}}{{template "role-badge" ""}}{{end}}<time>{{relTime $.lang .CreatedAt}}</time></p>
+        <p class="reply-text">{{truncate .Content 42}}</p>
+        {{with .Post}}<a class="reply-on" href="{{.URL}}#comments">{{T $.lang `来自`}}《{{truncate .Title 18}}》</a>{{end}}
+      </div>
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <p class="widget-empty">{{T $.lang `还没有评论`}}</p>
+  {{end}}
+</section>
+{{end}}{{end}}
+{{if eq . "subscribe"}}{{if $.site.SidebarSubscribe}}
+<section class="widget widget-sub">
+  <h2 class="widget-title">{{if $.site.SidebarSubscribeTitle}}{{$.site.SidebarSubscribeTitle}}{{else}}{{T $.lang `保持关注`}}{{end}}</h2>
+  {{if $.site.SidebarSubscribeContent}}
+  <div class="widget-custom prose">{{customHTML $.site.SidebarSubscribeContent}}</div>
+  {{else}}
+  <p class="widget-text">{{T $.lang `订阅 RSS，第一时间读到新内容。`}}</p>
+  <a class="btn btn-block" href="/feed.xml">{{T $.lang `订阅更新`}}</a>
+  {{end}}
+</section>
+{{end}}{{end}}
+{{end}}
+{{end}}
+{{end}}

@@ -1,0 +1,22 @@
+# 运行时数据（数据库与上传文件）
+/data/
+
+# 构建产物
+/gocms
+/gocms.exe
+/bin/
+
+# 数据库临时文件
+*.db
+*.db-shm
+*.db-wal
+
+# 编辑器 / 系统
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# 临时文件与 agent 记忆库
+/.tmp/
+/.memsearch/

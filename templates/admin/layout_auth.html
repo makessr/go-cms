@@ -1,0 +1,24 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>{{with .title}}{{.}} · {{end}}{{.site.Title}}</title>
+  <link rel="icon" {{if .site.Favicon}}href="{{.site.Favicon}}"{{else}}href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%233a6df0%27/%3E%3Cpath d=%27M16 6l8 4.6v9.4L16 24.6 8 20V10.6L16 6z%27 fill=%27none%27 stroke=%27%23fff%27 stroke-width=%271.6%27/%3E%3Cpath d=%27M16 11l4.4 2.5v5.2L16 21.2l-4.4-2.5v-5.2L16 11z%27 fill=%27%23fff%27/%3E%3C/svg%3E"{{end}}>
+  <link rel="stylesheet" href="/static/admin.css?v={{.asset_version}}">
+</head>
+<body class="auth-body">
+  <main class="auth-wrap">
+    {{template "content" .}}
+  </main>
+  <script src="/static/admin.js?v={{.asset_version}}" defer></script>
+<form class="lang-switch lang-switch-auth" method="post" action="/admin/lang">
+  {{.csrf}}
+  <input type="hidden" name="back" value="/admin/login">
+  <select name="lang" onchange="this.form.submit()" aria-label="界面语言">
+    {{range .languages}}<option value="{{.Code}}" {{if eq $.lang .Code}}selected{{end}}>{{.Label}}</option>{{end}}
+  </select>
+</form>
+</body>
+</html>

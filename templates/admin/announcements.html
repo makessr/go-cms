@@ -1,0 +1,49 @@
+{{define "content"}}
+<div class="page-head">
+  <div>
+    <h1>公告</h1>
+    <p class="muted">前台右侧栏「站点公告」展示的条目，按发布时间倒序，最多显示 5 条。</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-primary" href="/admin/announcements/new">新建公告</a>
+  </div>
+</div>
+
+<section class="card card-flush">
+  <table class="table">
+    <thead>
+      <tr>
+        <th class="col-main">标题</th>
+        <th>发布时间</th>
+        <th>状态</th>
+        <th class="ta-right">操作</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .announcements}}
+      <tr>
+        <td class="col-main">
+          <a class="title-link" href="/admin/announcements/{{.ID}}/edit">{{.Title}}</a>
+          {{if .Link}}<p class="row-meta">{{.Link}}</p>{{end}}
+        </td>
+        <td class="muted small">{{datetime .PublishedAt}}</td>
+        <td>{{if .Visible}}<span class="badge badge-publish">显示</span>{{else}}<span class="badge">已隐藏</span>{{end}}</td>
+        <td class="ta-right">
+          <div class="row-actions">
+            <a class="link-btn" href="/admin/announcements/{{.ID}}/edit">编辑</a>
+            <form method="post" action="/admin/announcements/delete/{{.ID}}" class="inline-form" data-confirm="确定删除这条公告吗？">
+              {{$.csrf}}
+              <button type="submit" class="link-btn danger">删除</button>
+            </form>
+          </div>
+        </td>
+      </tr>
+      {{else}}
+      <tr>
+        <td colspan="4" class="muted">还没有公告，点右上角「新建公告」添加第一条。</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</section>
+{{end}}

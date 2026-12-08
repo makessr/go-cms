@@ -1,0 +1,74 @@
+/* 纸张主题：暖白底、细边框、无阴影，适合长文阅读。 */
+:root {
+  --bg: #f4efe6;
+  --bg-soft: #ece5d8;
+  --panel: #fffdf8;
+  --panel-2: #faf6ec;
+  --line: #e3dac8;
+  --line-strong: #d3c7ae;
+  --ink: #2b2721;
+  --ink-2: #5b554a;
+  --ink-3: #8b8375;
+  --shadow: none;
+  --shadow-sm: none;
+  --radius: 6px;
+  --r-lg: 8px;
+  --r-md: 6px;
+  --r-sm: 4px;
+}
+
+html[data-theme="dark"] {
+  --bg: #191612;
+  --bg-soft: #211d18;
+  --panel: #221e19;
+  --panel-2: #2a251e;
+  --line: #3a332a;
+  --line-strong: #4a4236;
+  --ink: #f0e9dc;
+  --ink-2: #c4bba9;
+  --ink-3: #8f8677;
+}
+
+body {
+  background-image: linear-gradient(#00000005 1px, transparent 1px);
+  background-size: 100% 32px;
+}
+
+.card,
+.widget,
+.reader,
+.q-card,
+.panel {
+  border-radius: var(--r-md);
+}
+
+.card:hover {
+  transform: none;
+  box-shadow: none;
+  border-color: var(--line-strong);
+}
+
+.hero {
+  background: linear-gradient(135deg, #fbf4e6 0%, #f3e9d6 60%, #efe2c8 100%);
+}
+
+html[data-theme="dark"] .hero {
+  background: linear-gradient(135deg, #241f18 0%, #2b2419 100%);
+}
+
+.hero::after {
+  border-color: #b99b62;
+  opacity: 0.25;
+}
+
+.site-name,
+.hero-title,
+.page-title,
+.q-title,
+.card-title-text {
+  letter-spacing: 0.01em;
+}
+
+.badge {
+  border-radius: 3px;
+}

@@ -1,0 +1,73 @@
+{{define "content"}}
+<header class="page-head page-head-row">
+  <div>
+    <p class="eyebrow">{{T $.lang `消息中心`}}</p>
+    <h1 class="page-title">{{T $.lang `私信`}}</h1>
+    <p class="page-desc">{{T $.lang `和社区里的其他成员一对一交流，未读消息会在这里提示。`}}</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn btn-ghost" href="/notifications">{{T $.lang `我的通知`}}</a>
+    <a class="btn btn-ghost" href="/messages/blocked">{{T $.lang `黑名单`}}{{if .blockCount}}（{{.blockCount}}）{{end}}</a>
+  </div>
+</header>
+
+<form method="get" action="/messages" class="mini-search conv-search">
+  <input type="search" name="q" value="{{.q}}" placeholder="{{T $.lang `搜索私信内容…`}}">
+  <button class="btn btn-sm" type="submit">{{T $.lang `搜索`}}</button>
+  {{if .q}}<a class="btn btn-sm" href="/messages">{{T $.lang `清除`}}</a>{{end}}
+</form>
+
+{{if .q}}
+<p class="field-hint">{{T $.lang `关键词`}}「{{.q}}」{{T $.lang `的搜索结果，共`}} {{len .convs}} {{T $.lang `个会话。`}}</p>
+{{end}}
+
+<section class="panel">
+  {{if .convs}}
+  <ul class="conv-list">
+    {{range .convs}}
+    <li class="conv-item">
+      <span class="q-avatar">{{if .User.Avatar}}<img src="{{.User.Avatar}}" alt="{{.User.Name}}" loading="lazy" referrerpolicy="no-referrer">{{else}}{{initial .User.Name}}{{end}}</span>
+      <div class="conv-body">
+        <p class="conv-head">
+          <a href="/messages/{{.User.ID}}"><strong>{{.User.Name}}</strong></a>
+          {{if .Unread}}<span class="badge badge-soft">{{.Unread}} {{T $.lang `条未读`}}</span>{{end}}
+          <time>{{relTime $.lang .Last.CreatedAt}}</time>
+        </p>
+        {{if $.q}}
+        <p class="conv-text">{{if .LastMine}}{{T $.lang `我：`}}{{end}}{{.Snippet}}</p>
+        {{else}}
+        <p class="conv-text">{{if .LastMine}}{{T $.lang `我：`}}{{end}}{{truncate .Last.Body 60}}</p>
+        {{end}}
+      </div>
+      <a class="btn btn-sm" href="/messages/{{.User.ID}}">{{T $.lang `打开`}}</a>
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <div class="empty">
+    <p class="empty-title">{{if .q}}{{T $.lang `没有匹配的私信`}}{{else}}{{T $.lang `还没有私信`}}{{end}}</p>
+    <p class="empty-text">{{if .q}}{{T $.lang `换个关键词试试。`}}{{else}}{{T $.lang `去社区成员榜找个人聊聊，或者在问题页点「私信」。`}}{{end}}</p>
+    <a class="btn" href="/community/users">{{T $.lang `看看成员`}}</a>
+  </div>
+  {{end}}
+</section>
+
+<section class="panel is-padded" style="margin-top:16px">
+  <h2 class="widget-title">{{T $.lang `发起新私信`}}</h2>
+  <p class="widget-text">{{T $.lang `输入对方的用户名（3–20 位字母、数字或下划线）。`}}</p>
+  <form method="post" action="/messages/send" class="form-grid two">
+    {{.csrf}}
+    <label class="field">
+      <span class="field-label">{{T $.lang `收件人`}}</span>
+      <input type="text" name="to" placeholder="{{T $.lang `对方用户名`}}" required>
+    </label>
+    <label class="field field-wide">
+      <span class="field-label">{{T $.lang `内容`}}</span>
+      <textarea name="body" rows="3" placeholder="{{T $.lang `想说的话…`}}" required></textarea>
+    </label>
+    <div class="form-actions">
+      <button class="btn btn-primary" type="submit">{{T $.lang `发送`}}</button>
+    </div>
+  </form>
+</section>
+{{end}}

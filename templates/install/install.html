@@ -1,0 +1,79 @@
+{{define "content"}}
+<div class="install-card">
+  <h1>选择数据库并创建管理员</h1>
+  <p class="sub">支持 SQLite、MySQL、PostgreSQL。安装信息会写入 data/config.json，之后可在后台「设置」中查看。</p>
+
+  {{if .Error}}<div class="install-alert is-error">{{.Error}}</div>{{end}}
+  {{if .Notice}}<div class="install-alert is-ok">{{.Notice}}</div>{{end}}
+
+  <form method="post" action="/install">
+    {{.csrf}}
+
+    <div class="driver-grid">
+      {{range .Drivers}}
+      <label class="driver {{if eq $.Form.Driver .Value}}is-on{{end}}" data-driver="{{.Value}}">
+        <input type="radio" name="driver" value="{{.Value}}" {{if eq $.Form.Driver .Value}}checked{{end}}>
+        <strong>{{.Label}}</strong>
+        <span>{{.Note}}</span>
+      </label>
+      {{end}}
+    </div>
+
+    <div class="driver-fields {{if eq .Form.Driver "sqlite"}}is-on{{end}}" data-driver="sqlite">
+      <div class="field">
+        <label for="sqlite_path">数据库文件路径</label>
+        <input class="input" id="sqlite_path" name="sqlite_path" value="{{.Form.Path}}" placeholder="data/cms.db">
+        <p class="field-hint">相对路径以运行目录为基准，文件不存在会自动创建。</p>
+      </div>
+    </div>
+
+    <div class="driver-fields {{if eq .Form.Driver "mysql"}}is-on{{end}}" data-driver="mysql">
+      <div class="field-grid">
+        <div class="field"><label for="mysql_host">主机</label><input class="input" id="mysql_host" name="mysql_host" value="{{.Form.Host}}"></div>
+        <div class="field"><label for="mysql_port">端口</label><input class="input" id="mysql_port" name="mysql_port" value="{{.Form.Port}}" placeholder="3306"></div>
+        <div class="field"><label for="mysql_user">用户名</label><input class="input" id="mysql_user" name="mysql_user" value="{{.Form.User}}"></div>
+        <div class="field"><label for="mysql_pass">密码</label><input class="input" id="mysql_pass" type="password" name="mysql_pass" value="{{.Form.Pass}}"></div>
+        <div class="field"><label for="mysql_name">数据库名</label><input class="input" id="mysql_name" name="mysql_name" value="{{.Form.Name}}"></div>
+      </div>
+      <p class="field-hint">数据库需提前创建，字符集建议 utf8mb4。</p>
+    </div>
+
+    <div class="driver-fields {{if eq .Form.Driver "postgres"}}is-on{{end}}" data-driver="postgres">
+      <div class="field-grid">
+        <div class="field"><label for="pg_host">主机</label><input class="input" id="pg_host" name="pg_host" value="{{.Form.Host}}"></div>
+        <div class="field"><label for="pg_port">端口</label><input class="input" id="pg_port" name="pg_port" value="{{.Form.Port}}" placeholder="5432"></div>
+        <div class="field"><label for="pg_user">用户名</label><input class="input" id="pg_user" name="pg_user" value="{{.Form.User}}"></div>
+        <div class="field"><label for="pg_pass">密码</label><input class="input" id="pg_pass" type="password" name="pg_pass" value="{{.Form.Pass}}"></div>
+        <div class="field"><label for="pg_name">数据库名</label><input class="input" id="pg_name" name="pg_name" value="{{.Form.Name}}"></div>
+        <div class="field"><label for="pg_ssl">SSL 模式</label>
+          <select class="input" id="pg_ssl" name="pg_ssl">
+            {{$ssl := .Form.SSL}}
+            <option value="disable" {{if or (eq $ssl "") (eq $ssl "disable")}}selected{{end}}>disable</option>
+            <option value="require" {{if eq $ssl "require"}}selected{{end}}>require</option>
+            <option value="verify-full" {{if eq $ssl "verify-full"}}selected{{end}}>verify-full</option>
+          </select>
+        </div>
+      </div>
+      <p class="field-hint">数据库需提前创建；容器或云数据库通常用 disable 或 require。</p>
+    </div>
+
+    <hr class="divider">
+
+    <div class="field-grid">
+      <div class="field"><label for="site_title">站点标题</label><input class="input" id="site_title" name="site_title" value="{{.SiteTitle}}"></div>
+      <div class="field"><label for="admin_user">管理员账号</label><input class="input" id="admin_user" name="admin_user" value="{{.AdminUser}}"></div>
+      <div class="field"><label for="admin_mail">管理员邮箱</label><input class="input" id="admin_mail" name="admin_mail" value="{{.AdminMail}}"></div>
+      <div class="field"><label for="admin_pass">管理员密码</label><input class="input" id="admin_pass" name="admin_pass" type="password" placeholder="至少 8 位"></div>
+      <div class="field"><label for="admin_pass_confirm">确认密码</label><input class="input" id="admin_pass_confirm" name="admin_pass_confirm" type="password"></div>
+      <div class="field"><label for="demo">示例文章数量</label><input class="input" id="demo" name="demo" type="number" min="0" max="2000" value="{{.Demo}}">
+        <p class="field-hint">生成 Markdown 教程系列，0 表示不生成。</p>
+      </div>
+    </div>
+
+    <div class="install-actions">
+      <button class="btn btn-ghost" type="submit" formaction="/install/test" formnovalidate>测试连接</button>
+      <button class="btn btn-primary" type="submit">开始安装</button>
+    </div>
+  </form>
+</div>
+{{end}}

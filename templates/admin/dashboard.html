@@ -1,0 +1,130 @@
+﻿{{define "content"}}
+<div class="page-head">
+  <div>
+    <h1>你好，{{.user.Name}}</h1>
+    <p class="muted">这里汇总了站点内容的当前状态。</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-primary" href="/admin/posts/new">写文章</a>
+    <a class="btn" href="/admin/posts/new?type=page">新建页面</a>
+  </div>
+</div>
+
+<div class="stat-grid">
+  <a class="stat-card" href="/admin/posts?status=publish">
+    <span class="stat-label">已发布文章</span>
+    <strong class="stat-value">{{.publishedPosts}}</strong>
+    <span class="stat-hint">草稿 {{.draftPosts}} 篇</span>
+  </a>
+  <a class="stat-card" href="/admin/posts?type=page">
+    <span class="stat-label">独立页面</span>
+    <strong class="stat-value">{{.pages}}</strong>
+    <span class="stat-hint">回收站 {{.trashed}} 项</span>
+  </a>
+  <a class="stat-card" href="/admin/comments?status=pending">
+    <span class="stat-label">待审评论</span>
+    <strong class="stat-value">{{.pendingComments}}</strong>
+    <span class="stat-hint">已批准 {{.approvedComments}} 条</span>
+  </a>
+  <a class="stat-card" href="/admin/media">
+    <span class="stat-label">媒体文件</span>
+    <strong class="stat-value">{{.mediaCount}}</strong>
+    <span class="stat-hint">占用 {{formatBytes .mediaSize}}</span>
+  </a>
+</div>
+
+<div class="stat-grid">
+  <a class="stat-card" href="/admin/forum/questions">
+    <span class="stat-label">社区问题</span>
+    <strong class="stat-value">{{.communityStats.questions}}</strong>
+    <span class="stat-hint">回答 {{.communityStats.answers}} · 隐藏 {{.communityStats.hidden}}</span>
+  </a>
+  <a class="stat-card" href="/admin/users">
+    <span class="stat-label">近 14 天注册</span>
+    <strong class="stat-value">{{.regTotal}}</strong>
+    <span class="stat-hint">开放注册已开启时自动统计</span>
+  </a>
+</div>
+
+<section class="card">
+  <header class="card-head">
+    <h2>注册趋势（近 14 天）</h2>
+    <a class="card-link" href="/admin/users">全部用户</a>
+  </header>
+  <div class="bar-chart" role="img" aria-label="近 14 天每日注册人数">
+    {{range .regBars}}
+    <div class="bar-col" title="{{.day}}：{{.count}} 人">
+      <span class="bar" style="height: {{.pct}}%"></span>
+      <span class="bar-tick">{{.count}}</span>
+    </div>
+    {{end}}
+  </div>
+</section>
+
+<div class="grid-2">
+  <section class="card">
+    <header class="card-head">
+      <h2>最近文章</h2>
+      <a class="card-link" href="/admin/posts">全部文章</a>
+    </header>
+    {{if .recentPosts}}
+    <table class="table table-compact">
+      <thead>
+        <tr><th>标题</th><th>状态</th><th class="ta-right">更新时间</th></tr>
+      </thead>
+      <tbody>
+        {{range .recentPosts}}
+        <tr>
+          <td>
+            <a class="title-link" href="/admin/posts/edit/{{.ID}}">{{.Title}}</a>
+            {{if .Category}}<span class="muted small"> · {{.Category.Name}}</span>{{end}}
+          </td>
+          <td><span class="badge badge-{{if eq .Status "publish"}}publish{{else}}draft{{end}}">{{statusName .Status}}</span></td>
+          <td class="ta-right muted small">{{date .UpdatedAt}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p class="empty">还没有文章，<a href="/admin/posts/new">写第一篇</a>吧。</p>
+    {{end}}
+  </section>
+
+  <section class="card">
+    <header class="card-head">
+      <h2>最近评论</h2>
+      <a class="card-link" href="/admin/comments">全部评论</a>
+    </header>
+    {{if .recentComments}}
+    <ul class="comment-list">
+      {{range .recentComments}}
+      <li class="comment-item">
+        <span class="avatar avatar-sm">{{.Initial}}</span>
+        <div class="comment-body">
+          <div class="comment-meta">
+            <strong>{{.AuthorName}}</strong>
+            {{if eq .Status "pending"}}<span class="badge badge-pending">待审核</span>{{end}}
+            <span class="muted small">在 {{if .Post.ID}}<a href="/admin/posts/edit/{{.PostID}}">{{.Post.Title}}</a>{{else}}（已删除的文章）{{end}}</span>
+          </div>
+          <p class="comment-text">{{truncate .Content 80}}</p>
+        </div>
+      </li>
+      {{end}}
+    </ul>
+    {{else}}
+    <p class="empty">暂时没有评论。</p>
+    {{end}}
+  </section>
+</div>
+
+<section class="card">
+  <header class="card-head"><h2>快捷操作</h2></header>
+  <div class="quick-actions">
+    <a class="quick-item" href="/admin/posts/new"><strong>写文章</strong><span>发布新的内容</span></a>
+    <a class="quick-item" href="/admin/posts/new?type=page"><strong>新建页面</strong><span>关于、联系等固定页面</span></a>
+    <a class="quick-item" href="/admin/media"><strong>上传媒体</strong><span>图片和附件</span></a>
+    <a class="quick-item" href="/admin/categories"><strong>管理分类</strong><span>整理内容结构</span></a>
+    <a class="quick-item" href="/admin/settings"><strong>站点设置</strong><span>标题、简介与评论</span></a>
+  </div>
+</section>
+{{end}}

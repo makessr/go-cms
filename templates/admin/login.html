@@ -1,0 +1,33 @@
+﻿{{define "content"}}
+<div class="login-card">
+  <div class="login-head">
+    <span class="brand-mark brand-mark-lg">C</span>
+    <h1>{{.t.loginTitle}}</h1>
+    <p class="muted">{{.site.Title}}</p>
+  </div>
+
+  {{template "flash" .}}
+
+  {{with .error}}<div class="alert alert-error">{{.}}</div>{{end}}
+
+  <form method="post" action="/admin/login" class="form">
+    {{.csrf}}
+    <input type="hidden" name="next" value="{{.next}}">
+    <label class="field">
+      <span>{{.t.loginUser}}</span>
+      <input type="text" name="username" value="{{.username}}" autocomplete="username" required autofocus>
+    </label>
+    <label class="field">
+      <span>{{.t.loginPassword}}</span>
+      <input type="password" name="password" autocomplete="current-password" required>
+    </label>
+    <label class="checkbox">
+      <input type="checkbox" name="remember" value="1">
+      <span>{{.t.loginRemember}}</span>
+    </label>
+    <button type="submit" class="btn btn-primary btn-block">{{.t.loginSubmit}}</button>
+  </form>
+
+  <p class="login-foot">还没有账号？请联系站点管理员开通。</p>
+</div>
+{{end}}

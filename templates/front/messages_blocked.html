@@ -1,0 +1,42 @@
+{{define "content"}}
+<header class="page-head page-head-row">
+  <div>
+    <p class="eyebrow">{{T $.lang `消息中心`}}</p>
+    <h1 class="page-title">{{T $.lang `黑名单`}}</h1>
+    <p class="page-desc">{{T $.lang `被拉黑的人无法再给你发私信，你们的会话也不会出现在收件箱里。`}}</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn btn-ghost" href="/messages">{{T $.lang `返回私信`}}</a>
+  </div>
+</header>
+
+<section class="panel">
+  {{if .blocks}}
+  <ul class="conv-list">
+    {{range .blocks}}
+    {{$u := index $.users .BlockedID}}
+    <li class="conv-item">
+      <span class="q-avatar">{{if $u.Avatar}}<img src="{{$u.Avatar}}" alt="{{$u.Name}}" loading="lazy" referrerpolicy="no-referrer">{{else}}{{initial $u.Name}}{{end}}</span>
+      <div class="conv-body">
+        <p class="conv-head"><strong>{{if $u.ID}}{{$u.Name}}{{else}}（用户已删除）{{end}}</strong>
+          <time>{{date .CreatedAt}}</time>
+        </p>
+        <p class="conv-text">{{T $.lang `拉黑时间`}}：{{datetime .CreatedAt}}</p>
+      </div>
+      <form method="post" action="/messages/unblock/{{.BlockedID}}">
+        {{$.csrf}}
+        <input type="hidden" name="back" value="/messages/blocked">
+        <button class="btn btn-sm" type="submit">{{T $.lang `解除`}}</button>
+      </form>
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <div class="empty">
+    <p class="empty-title">{{T $.lang `黑名单是空的`}}</p>
+    <p class="empty-text">{{T $.lang `在私信会话页点「拉黑」，对方就无法再给你发消息。`}}</p>
+    <a class="btn" href="/messages">{{T $.lang `返回私信`}}</a>
+  </div>
+  {{end}}
+</section>
+{{end}}

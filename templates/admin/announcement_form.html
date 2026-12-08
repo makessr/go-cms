@@ -1,0 +1,49 @@
+{{define "content"}}
+<div class="page-head">
+  <div>
+    <h1>{{if .isNew}}新建公告{{else}}编辑公告{{end}}</h1>
+    <p class="muted">正文支持 HTML，展示时会按白名单清洗。</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn" href="/admin/announcements">返回列表</a>
+  </div>
+</div>
+
+{{if .error}}<div class="alert alert-error">{{.error}}</div>{{end}}
+
+<form method="post" action="/admin/announcements/save" class="form form-narrow">
+  {{.csrf}}
+  <input type="hidden" name="id" value="{{.ann.ID}}">
+
+  <section class="card">
+    <label class="field">
+      <span>标题</span>
+      <input type="text" name="title" value="{{.ann.Title}}" maxlength="200" required autofocus placeholder="例如：本周六凌晨维护">
+    </label>
+    <label class="field">
+      <span>正文（可选）</span>
+      <textarea name="body" rows="6" placeholder="支持 HTML，例如 &lt;p&gt;本周六 02:00–04:00 维护，可能短暂无法访问。&lt;/p&gt;">{{.ann.Body}}</textarea>
+      <small class="hint">前台以折叠列表展示，点标题展开。</small>
+    </label>
+    <label class="field">
+      <span>详情链接（可选）</span>
+      <input type="text" name="link" value="{{.ann.Link}}" placeholder="/archives/... 或 https://...">
+    </label>
+    <label class="field">
+      <span>发布时间</span>
+      <input type="datetime-local" name="published_at" value="{{.published}}">
+      <small class="hint">到点后才会出现在前台。</small>
+    </label>
+    <div class="switch-row">
+      <div class="switch-text"><strong>前台显示</strong><p class="muted">关闭后即使到了发布时间也不显示。</p></div>
+      <input type="hidden" name="visible" value="0">
+      <label class="switch"><input type="checkbox" name="visible" value="1" {{if .ann.Visible}}checked{{end}}><span class="switch-track"></span></label>
+    </div>
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">保存公告</button>
+      <a class="btn btn-ghost" href="/admin/announcements">取消</a>
+    </div>
+  </section>
+</form>
+{{end}}

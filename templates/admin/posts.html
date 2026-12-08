@@ -1,0 +1,124 @@
+{{define "content"}}
+{{$type := .postType}}
+<div class="page-head">
+  <div>
+    <h1>{{if eq .postType "page"}}页面{{else}}文章{{end}}</h1>
+    <p class="muted">{{if eq .postType "page"}}用于关于、联系等固定内容。{{else}}管理站点的所有文章内容。{{end}}</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-primary" href="/admin/posts/new?type={{.postType}}">{{if eq .postType "page"}}新建页面{{else}}写文章{{end}}</a>
+  </div>
+</div>
+
+<nav class="tabs">
+  <a class="tab {{if eq .status "all"}}active{{end}}" href="/admin/posts?type={{.postType}}&status=all{{if .search}}&s={{queryEscape .search}}{{end}}">全部 <span class="count">{{index .counts "all"}}</span></a>
+  <a class="tab {{if eq .status "publish"}}active{{end}}" href="/admin/posts?type={{.postType}}&status=publish{{if .search}}&s={{queryEscape .search}}{{end}}">已发布 <span class="count">{{index .counts "publish"}}</span></a>
+  <a class="tab {{if eq .status "draft"}}active{{end}}" href="/admin/posts?type={{.postType}}&status=draft{{if .search}}&s={{queryEscape .search}}{{end}}">草稿 <span class="count">{{index .counts "draft"}}</span></a>
+  <a class="tab {{if eq .status "trash"}}active{{end}}" href="/admin/posts?type={{.postType}}&status=trash{{if .search}}&s={{queryEscape .search}}{{end}}">回收站 <span class="count">{{index .counts "trash"}}</span></a>
+</nav>
+
+<form class="toolbar" method="get" action="/admin/posts">
+  <input type="hidden" name="type" value="{{.postType}}">
+  <div class="toolbar-search">
+    <input type="search" name="s" value="{{.search}}" placeholder="搜索标题或正文">
+    <button type="submit" class="btn btn-sm">搜索</button>
+    {{if .search}}<a class="btn btn-sm btn-ghost" href="/admin/posts?type={{.postType}}&status={{.status}}">清除</a>{{end}}
+  </div>
+  <div class="toolbar-filter">
+    <select name="status" onchange="this.form.submit()">
+      <option value="all" {{if eq .status "all"}}selected{{end}}>全部状态</option>
+      <option value="publish" {{if eq .status "publish"}}selected{{end}}>已发布</option>
+      <option value="draft" {{if eq .status "draft"}}selected{{end}}>草稿</option>
+      <option value="trash" {{if eq .status "trash"}}selected{{end}}>回收站</option>
+    </select>
+  </div>
+</form>
+
+<section class="card card-flush">
+  {{if .posts}}
+  <div class="bulk-bar">
+    <label class="check-inline"><input type="checkbox" id="bulkCheckAll"> 全选本页</label>
+    <span class="bulk-count" id="bulkCount">已选 0 项</span>
+    <div class="bulk-actions">
+      <button type="button" class="btn btn-sm" data-bulk="publish">发布</button>
+      <button type="button" class="btn btn-sm" data-bulk="draft">转草稿</button>
+      <button type="button" class="btn btn-sm" data-bulk="trash">移到回收站</button>
+      <button type="button" class="btn btn-sm btn-ghost" data-bulk="restore">恢复</button>
+      <button type="button" class="btn btn-sm btn-danger" data-bulk="delete" data-confirm="确定永久删除选中的内容吗？此操作不可撤销。">删除</button>
+    </div>
+  </div>
+  <form id="bulkForm" method="post" action="/admin/posts/bulk" hidden>
+    {{.csrf}}
+    <input type="hidden" name="bulk_action" id="bulkAction">
+    <input type="hidden" name="back" value="/admin/posts?type={{.postType}}&status={{.status}}{{if .search}}&s={{queryEscape .search}}{{end}}">
+    <div id="bulkIds"></div>
+  </form>
+  <table class="table">
+    <thead>
+      <tr>
+        <th class="col-check"><input type="checkbox" id="checkAllTop" class="row-check-all" aria-label="全选"></th>
+        <th class="col-main">标题</th>
+        <th>状态</th>
+        <th>作者</th>
+        <th>{{if eq .postType "page"}}页面{{else}}分类{{end}}</th>
+        <th class="ta-right">更新时间</th>
+        <th class="ta-right">操作</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .posts}}
+      <tr>
+        <td class="col-check"><input type="checkbox" class="row-check" value="{{.ID}}" aria-label="选择 {{.Title}}"></td>
+        <td class="col-main">
+          <a class="title-link" href="/admin/posts/edit/{{.ID}}">{{.Title}}</a>
+          <p class="row-meta">/{{if eq .Type "page"}}page{{else}}archives{{end}}/{{.Slug}}</p>
+        </td>
+        <td>
+          <span class="badge badge-{{if eq .Status "publish"}}publish{{else if eq .Status "trash"}}trash{{else}}draft{{end}}">{{statusName .Status}}</span>
+        </td>
+        <td class="muted">{{if .Author}}{{.Author.Name}}{{end}}</td>
+        <td class="muted">{{if .Category}}{{.Category.Name}}{{else}}—{{end}}</td>
+        <td class="ta-right muted small">{{date .UpdatedAt}}</td>
+        <td class="ta-right">
+          <div class="row-actions">
+            {{if ne .Status "trash"}}
+              <a class="link-btn" href="/admin/posts/edit/{{.ID}}">编辑</a>
+              <a class="link-btn" href="/admin/posts/revisions/{{.ID}}">版本</a>
+              {{if eq .Status "publish"}}<a class="link-btn" href="{{.URL}}" target="_blank" rel="noopener">查看</a>{{end}}
+              <form method="post" action="/admin/posts/action/{{.ID}}" class="inline-form">
+                {{$.csrf}}
+                <input type="hidden" name="action" value="trash">
+                <input type="hidden" name="back" value="/admin/posts?type={{$type}}&status={{$.status}}">
+                <button type="submit" class="link-btn danger">移入回收站</button>
+              </form>
+            {{else}}
+              <a class="link-btn" href="/admin/posts/revisions/{{.ID}}">版本</a>
+              <form method="post" action="/admin/posts/action/{{.ID}}" class="inline-form">
+                {{$.csrf}}
+                <input type="hidden" name="action" value="restore">
+                <input type="hidden" name="back" value="/admin/posts?type={{$type}}&status=trash">
+                <button type="submit" class="link-btn">恢复</button>
+              </form>
+              <form method="post" action="/admin/posts/action/{{.ID}}" class="inline-form" data-confirm="确定永久删除《{{.Title}}》吗？此操作不可撤销。">
+                {{$.csrf}}
+                <input type="hidden" name="action" value="delete">
+                <input type="hidden" name="back" value="/admin/posts?type={{$type}}&status=trash">
+                <button type="submit" class="link-btn danger">永久删除</button>
+              </form>
+            {{end}}
+          </div>
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <div class="empty-state">
+    <p class="empty-title">没有找到内容</p>
+    <p class="muted">{{if .search}}换个关键词试试，或{{end}}<a href="/admin/posts/new?type={{.postType}}">{{if eq .postType "page"}}新建一个页面{{else}}写一篇文章{{end}}</a>。</p>
+  </div>
+  {{end}}
+</section>
+
+{{template "pagination" .}}
+{{end}}

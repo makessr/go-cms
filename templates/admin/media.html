@@ -1,0 +1,76 @@
+{{define "content"}}
+<div class="page-head">
+  <div>
+    <h1>媒体库</h1>
+    <p class="muted">共 {{.total}} 个文件，占用 {{formatBytes .totalSize}} · 当前存储：{{.storageName}}</p>
+  </div>
+  <div class="head-actions">
+    <button type="button" class="btn" id="batchDeleteBtn">删除选中</button>
+    <form class="upload-form" method="post" action="/admin/media/upload" enctype="multipart/form-data">
+      {{.csrf}}
+      <label class="btn btn-primary upload-label">
+        上传文件
+        <input type="file" name="files" multiple class="sr-only" onchange="this.form.submit()">
+      </label>
+    </form>
+  </div>
+</div>
+
+<form id="batchDeleteForm" method="post" action="/admin/media/batch-delete" hidden>
+  {{.csrf}}
+</form>
+
+<section class="card">
+  <p class="hint">支持 jpg / png / gif / webp / pdf，单个文件不超过 10MB。上传后可在文章编辑页粘贴地址；「替换」会保留原地址（换成别的类型时地址会更新）。</p>
+</section>
+
+{{if .media}}
+<div class="media-toolbar">
+  <label class="check-inline"><input type="checkbox" id="mediaCheckAll"> 全选本页</label>
+  <span class="muted small">勾选后可批量删除</span>
+</div>
+<div class="media-grid">
+  {{range .media}}
+  <figure class="media-item">
+    <label class="media-pick" title="选择">
+      <input type="checkbox" class="media-check" value="{{.ID}}" aria-label="选择 {{.OriginalName}}">
+    </label>
+    <div class="media-thumb">
+      {{if .IsImage}}
+      <img src="{{.URL}}" alt="{{.OriginalName}}" loading="lazy">
+      {{else}}
+      <span class="file-badge">{{.MimeType}}</span>
+      {{end}}
+    </div>
+    <figcaption>
+      <p class="media-name" title="{{.OriginalName}}">{{.OriginalName}}</p>
+      <p class="media-meta muted small">{{formatBytes .Size}} · {{date .CreatedAt}}{{if .Width}} · {{.Width}}×{{.Height}}{{end}}{{if .Storage}} · {{if eq .Storage "local"}}本地{{else if eq .Storage "s3"}}S3{{else if eq .Storage "oss"}}OSS{{else if eq .Storage "qiniu"}}七牛{{else}}{{.Storage}}{{end}}{{end}}</p>
+      <div class="media-actions">
+        <button type="button" class="link-btn" data-copy="{{.URL}}">复制链接</button>
+        <a class="link-btn" href="{{.URL}}" target="_blank" rel="noopener">打开</a>
+        <form method="post" action="/admin/media/replace/{{.ID}}" class="inline-form" enctype="multipart/form-data">
+          {{$.csrf}}
+          <label class="link-btn">替换
+            <input type="file" name="file" class="sr-only" onchange="this.form.submit()">
+          </label>
+        </form>
+        <form method="post" action="/admin/media/delete/{{.ID}}" class="inline-form" data-confirm="确定删除这个文件吗？">
+          {{$.csrf}}
+          <button type="submit" class="link-btn danger">删除</button>
+        </form>
+      </div>
+    </figcaption>
+  </figure>
+  {{end}}
+</div>
+{{else}}
+<section class="card">
+  <div class="empty-state">
+    <p class="empty-title">还没有上传任何文件</p>
+    <p class="muted">点击右上角「上传文件」开始。</p>
+  </div>
+</section>
+{{end}}
+
+{{template "pagination" .}}
+{{end}}

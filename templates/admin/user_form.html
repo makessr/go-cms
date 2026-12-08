@@ -1,0 +1,72 @@
+{{define "content"}}
+<div class="page-head">
+  <div>
+    <h1>{{if .isNew}}添加用户{{else}}编辑用户{{end}}</h1>
+    <p class="muted">账号信息与角色权限。</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn" href="/admin/users">返回列表</a>
+  </div>
+</div>
+
+{{if .error}}<div class="alert alert-error">{{.error}}</div>{{end}}
+
+<form method="post" action="/admin/users/save" class="form form-narrow" enctype="multipart/form-data">
+  {{.csrf}}
+  <input type="hidden" name="id" value="{{.editUser.ID}}">
+
+  <section class="card">
+    <div class="field-grid">
+      <label class="field">
+        <span>用户名</span>
+        <input type="text" name="username" value="{{.editUser.Username}}" required autocomplete="off">
+        <small class="hint">登录名，建议使用英文和数字。</small>
+      </label>
+      <label class="field">
+        <span>显示名称</span>
+        <input type="text" name="display_name" value="{{.editUser.DisplayName}}" placeholder="留空则显示用户名">
+      </label>
+      <label class="field">
+        <span>邮箱</span>
+        <input type="email" name="email" value="{{.editUser.Email}}" required>
+      </label>
+      <label class="field">
+        <span>角色</span>
+        <select name="role">
+          <option value="administrator" {{if eq .editUser.Role "administrator"}}selected{{end}}>管理员</option>
+          <option value="editor" {{if eq .editUser.Role "editor"}}selected{{end}}>编辑</option>
+          <option value="author" {{if eq .editUser.Role "author"}}selected{{end}}>作者</option>
+          <option value="member" {{if eq .editUser.Role "member"}}selected{{end}}>普通用户</option>
+        </select>
+      </label>
+    </div>
+
+    <label class="field">
+      <span>{{if .isNew}}密码{{else}}重置密码{{end}}</span>
+      <input type="password" name="password" autocomplete="new-password" {{if .isNew}}required{{end}} placeholder="{{if .isNew}}至少 8 位{{else}}留空表示不修改{{end}}">
+    </label>
+
+    <label class="field">
+      <span>头像地址</span>
+      <input type="text" name="avatar" value="{{.editUser.Avatar}}" placeholder="/uploads/avatar.png 或 https://…">
+      <small class="hint">留空时前台显示姓名首字。支持站内路径或图片外链。</small>
+    </label>
+
+    <label class="field">
+      <span>上传头像</span>
+      <input type="file" name="avatar_file" accept="image/*">
+      <small class="hint">上传后会自动替换上面的头像地址。</small>
+    </label>
+
+    <label class="field">
+      <span>个人简介</span>
+      <textarea name="bio" rows="3">{{.editUser.Bio}}</textarea>
+    </label>
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">保存</button>
+      <a class="btn btn-ghost" href="/admin/users">取消</a>
+    </div>
+  </section>
+</form>
+{{end}}

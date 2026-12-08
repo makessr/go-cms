@@ -1,0 +1,99 @@
+{{define "content"}}
+{{$kind := .kind}}
+{{$editing := .editing}}
+{{$list := .categories}}
+{{if eq $kind "tag"}}{{$list = .tags}}{{end}}
+
+<div class="page-head">
+  <div>
+    <h1>{{if eq $kind "category"}}分类{{else}}标签{{end}}</h1>
+    <p class="muted">{{if eq $kind "category"}}文章可以归入一个分类，分类支持父子层级。{{else}}标签用于跨分类描述文章主题。{{end}}</p>
+  </div>
+</div>
+
+<div class="grid-sidebar">
+  <div>
+    <section class="card card-flush">
+      {{if $list}}
+      <table class="table">
+        <thead>
+          <tr>
+            <th class="col-main">名称</th>
+            <th>别名</th>
+            {{if eq $kind "category"}}<th>上级</th>{{end}}
+            <th class="ta-right">文章数</th>
+            <th class="ta-right">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range $list}}
+          <tr>
+            <td class="col-main">
+              <a class="title-link" href="{{.URL}}" target="_blank" rel="noopener">{{.Name}}</a>
+              {{if eq $kind "category"}}{{with .Description}}<p class="row-meta">{{.}}</p>{{end}}{{end}}
+            </td>
+            <td class="muted small">{{.Slug}}</td>
+            {{if eq $kind "category"}}<td class="muted small">{{with .Parent}}{{.Name}}{{else}}—{{end}}</td>{{end}}
+            <td class="ta-right">{{index $.counts .ID}}</td>
+            <td class="ta-right">
+              <div class="row-actions">
+                <a class="link-btn" href="/admin/{{if eq $kind "category"}}categories{{else}}tags{{end}}?edit={{.ID}}">编辑</a>
+                <form method="post" action="/admin/terms/delete/{{.ID}}" class="inline-form" data-confirm="确定删除「{{.Name}}」吗？">
+                  {{$.csrf}}
+                  <input type="hidden" name="kind" value="{{$kind}}">
+                  <button type="submit" class="link-btn danger">删除</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+      {{else}}
+      <div class="empty-state">
+        <p class="empty-title">还没有{{if eq $kind "category"}}分类{{else}}标签{{end}}</p>
+        <p class="muted">在右侧表单中添加第一个。</p>
+      </div>
+      {{end}}
+    </section>
+  </div>
+
+  <aside>
+    <section class="card">
+      <h2 class="card-title">{{if $editing}}编辑{{else}}添加{{end}}{{if eq $kind "category"}}分类{{else}}标签{{end}}</h2>
+      <form method="post" action="/admin/terms/save" class="form">
+        {{.csrf}}
+        <input type="hidden" name="kind" value="{{$kind}}">
+        <input type="hidden" name="id" value="{{if $editing}}{{$editing.ID}}{{else}}0{{end}}">
+        <label class="field">
+          <span>名称</span>
+          <input type="text" name="name" value="{{if $editing}}{{$editing.Name}}{{end}}" required autofocus>
+        </label>
+        <label class="field">
+          <span>别名（URL）</span>
+          <input type="text" name="slug" value="{{if $editing}}{{$editing.Slug}}{{end}}" placeholder="留空自动生成">
+        </label>
+        {{if eq $kind "category"}}
+        <label class="field">
+          <span>描述</span>
+          <textarea name="description" rows="3">{{if $editing}}{{$editing.Description}}{{end}}</textarea>
+        </label>
+        <label class="field">
+          <span>上级分类</span>
+          <select name="parent_id">
+            <option value="0">无（顶级分类）</option>
+            {{range $.categories}}
+            <option value="{{.ID}}" {{if and $editing (eq .ID (derefUint $editing.ParentID))}}selected{{end}}>{{.Name}}</option>
+            {{end}}
+          </select>
+        </label>
+        {{end}}
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">保存</button>
+          {{if $editing}}<a class="btn btn-ghost" href="/admin/{{if eq $kind "category"}}categories{{else}}tags{{end}}">取消</a>{{end}}
+        </div>
+      </form>
+    </section>
+  </aside>
+</div>
+{{end}}

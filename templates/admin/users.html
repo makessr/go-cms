@@ -1,0 +1,64 @@
+{{define "content"}}
+<div class="page-head">
+  <div>
+    <h1>用户</h1>
+    <p class="muted">管理后台账号与角色权限。</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-primary" href="/admin/users/new">添加用户</a>
+  </div>
+</div>
+
+<section class="card card-flush">
+  <table class="table">
+    <thead>
+      <tr>
+        <th class="col-main">用户</th>
+        <th>角色</th>
+        <th>邮箱</th>
+        <th class="ta-right">内容数</th>
+        <th>加入时间</th>
+        <th class="ta-right">操作</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .users}}
+      <tr>
+        <td class="col-main">
+          <span class="avatar">{{if .Avatar}}<img src="{{.Avatar}}" alt="{{.Name}}" loading="lazy" referrerpolicy="no-referrer">{{else}}{{.Initial}}{{end}}</span>
+          <div class="user-cell">
+            <a class="title-link" href="/admin/users/edit/{{.ID}}">{{.Name}}</a>
+            <p class="row-meta">@{{.Username}}{{if .Bio}} · {{truncate .Bio 40}}{{end}}</p>
+          </div>
+        </td>
+        <td><span class="badge badge-role-{{.Role}}">{{roleName .Role}}</span></td>
+        <td class="muted">{{.Email}}</td>
+        <td class="ta-right">{{index $.counts .ID}}</td>
+        <td class="muted small">{{date .CreatedAt}}</td>
+        <td class="ta-right">
+          <div class="row-actions">
+            <a class="link-btn" href="/admin/users/edit/{{.ID}}">编辑</a>
+            {{if ne .ID $.user.ID}}
+            <form method="post" action="/admin/users/delete/{{.ID}}" class="inline-form" data-confirm="确定删除用户 {{.Name}} 吗？">
+              {{$.csrf}}
+              <button type="submit" class="link-btn danger">删除</button>
+            </form>
+            {{end}}
+          </div>
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</section>
+
+<section class="card">
+  <h2 class="card-title">角色说明</h2>
+  <ul class="plain-list">
+    <li><span class="badge badge-role-administrator">管理员</span> 拥有全部权限，包括用户与站点设置。</li>
+    <li><span class="badge badge-role-editor">编辑</span> 可以创建、编辑、发布任何人的文章。</li>
+    <li><span class="badge badge-role-author">作者</span> 只能管理自己的文章，可以发布。</li>
+    <li><span class="badge badge-role-member">普通用户</span> 前台注册的成员，可以提问、回答和评论。</li>
+  </ul>
+</section>
+{{end}}

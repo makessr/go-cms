@@ -1,0 +1,21 @@
+﻿{{define "content"}}
+<section class="search-hero">
+  <p class="eyebrow">{{T $.lang `搜索`}}</p>
+  <h1>{{T $.lang `找点什么`}}</h1>
+  <p class="page-sub">{{T $.lang `输入关键词，检索站内全部文章。`}}</p>
+  <form class="big-search" method="get" action="/search" role="search">
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    <input type="search" name="q" placeholder="{{T $.lang `输入关键词后回车…`}}" autofocus aria-label="{{T $.lang `搜索关键词`}}">
+    <button class="btn is-primary" type="submit">{{T $.lang `搜索`}}</button>
+  </form>
+</section>
+
+{{if .navCategories}}
+<section class="search-cats">
+  <h2 class="block-title">{{T $.lang `按分类浏览`}}</h2>
+  <div class="chip-row">
+    {{range .navCategories}}<a class="chip" href="{{.URL}}">{{.Name}} <em>{{.Count}}</em></a>{{end}}
+  </div>
+</section>
+{{end}}
+{{end}}

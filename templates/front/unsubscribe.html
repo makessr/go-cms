@@ -1,0 +1,28 @@
+{{define "content"}}
+<header class="page-head">
+  <p class="eyebrow">{{T $.lang `邮件通知`}}</p>
+  <h1 class="page-title">{{if .valid}}{{T $.lang `退订邮件通知`}}{{else}}{{T $.lang `退订链接无效`}}{{end}}</h1>
+</header>
+
+<section class="panel is-padded">
+  {{if .valid}}
+  <p class="page-desc">
+    {{if .who}}{{T $.lang `你好`}}，{{.who}}：{{end}}
+    {{T $.lang `退订后你不会再收到本站的邮件提醒，站内通知（顶栏铃铛）仍会保留。`}}
+  </p>
+  <form method="post" action="/unsubscribe" class="form-actions">
+    {{.csrf}}
+    <input type="hidden" name="token" value="{{.token}}">
+    <button class="btn is-primary" type="submit">{{T $.lang `确认退订邮件`}}</button>
+    <a class="btn btn-ghost" href="/">{{T $.lang `暂不退订`}}</a>
+  </form>
+  {{else}}
+  <p class="page-desc">
+    {{T $.lang `这个退订链接不完整或签名不正确，可能是邮件客户端截断了地址。请从最新一封通知邮件底部重新点击退订链接。`}}
+  </p>
+  <div class="form-actions">
+    <a class="btn btn-ghost" href="/">{{T $.lang `返回首页`}}</a>
+  </div>
+  {{end}}
+</section>
+{{end}}

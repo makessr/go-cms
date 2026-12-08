@@ -1,0 +1,51 @@
+{{define "content"}}
+<div class="page-head">
+  <p class="eyebrow">{{T $.lang `社区`}}</p>
+  <h1 class="page-title">{{T $.lang `贡献榜`}}</h1>
+  <p class="page-desc">{{T $.lang `每个问题 2 分、每个回答 1 分、被采纳 5 分，按总分排序。`}}</p>
+</div>
+
+{{if .ranking}}
+<div class="panel">
+  <table class="table rank-table">
+    <thead>
+      <tr>
+        <th class="rank-col">#</th>
+        <th>{{T $.lang `成员`}}</th>
+        <th class="num">{{T $.lang `问题`}}</th>
+        <th class="num">{{T $.lang `回答`}}</th>
+        <th class="num">{{T $.lang `采纳`}}</th>
+        <th class="num">{{T $.lang `积分`}}</th>
+        <th class="rank-region">{{T $.lang `IP 归属地`}}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range $i, $r := .ranking}}
+      <tr class="{{if lt $i 3}}is-top{{end}}">
+        <td class="rank-col"><span class="rank-badge rank-{{add $i 1}}">{{add $i 1}}</span></td>
+        <td>
+          <div class="user-cell">
+            <span class="q-avatar">{{if $r.Avatar}}<img src="{{$r.Avatar}}" alt="{{$r.Name}}" loading="lazy" referrerpolicy="no-referrer">{{else}}{{initial $r.Name}}{{end}}</span>
+            <div>
+              <strong><a href="/u/{{$r.Username}}">{{$r.Name}}</a></strong>
+              {{template "role-badge" $r.Role}}
+            </div>
+          </div>
+        </td>
+        <td class="num">{{$r.Questions}}</td>
+        <td class="num">{{$r.Answers}}</td>
+        <td class="num">{{$r.Accepted}}</td>
+        <td class="num"><strong>{{$r.Score}}</strong></td>
+        <td class="rank-region">{{if $r.Region}}{{$r.Region}}{{else}}—{{end}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{else}}
+<div class="empty">
+  <p class="empty-title">{{T $.lang `还没有成员上榜`}}</p>
+  <p class="empty-text">{{T $.lang `提问或回答之后就会出现在这里。`}}</p>
+</div>
+{{end}}
+{{end}}

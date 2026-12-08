@@ -1,0 +1,155 @@
+package cms
+
+import (
+	"net/http"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+)
+
+// langCookie 保存后台界面语言。
+const langCookie = "cms_lang"
+
+// language 是可选语言。
+type language struct {
+	Code  string
+	Label string
+}
+
+// languages 列出后台支持的语言，第一个是默认语言。
+var languages = []language{
+	{Code: "zh", Label: "中文"},
+	{Code: "en", Label: "English"},
+}
+
+// adminStrings 是后台界面的文案表；缺失的键回落到中文，再回落到键名。
+var adminStrings = map[string]map[string]string{
+	"en": {
+		"groupContent":     "Content",
+		"groupCommunity":   "Community",
+		"groupAppearance":  "Appearance",
+		"groupStructure":   "Structure",
+		"groupUsers":       "Users",
+		"groupSettings":    "Settings",
+		"groupSystem":      "System",
+		"navDashboard":     "Dashboard",
+		"navPosts":         "Posts",
+		"navPages":         "Pages",
+		"navMedia":         "Media",
+		"navComments":      "Comments",
+		"navAnnouncements": "Announcements",
+		"navQuestions":     "Questions",
+		"navForumTags":     "Forum tags",
+		"navWords":         "Banned words",
+		"navMenus":         "Menus",
+		"navThemes":        "Themes",
+		"navCategories":    "Categories",
+		"navTags":          "Tags",
+		"navUsers":         "Users",
+		"navSettings":      "Settings",
+		"navBackup":        "Backup",
+		"navProfile":       "Profile",
+		"viewSite":         "View site",
+		"logout":           "Sign out",
+		"frontend":         "Frontend",
+		"loginTitle":       "Sign in",
+		"loginUser":        "Username or email",
+		"loginPassword":    "Password",
+		"loginRemember":    "Keep me signed in",
+		"loginSubmit":      "Sign in",
+		"loginHint":        "The admin console is for staff only.",
+		"newPost":          "New post",
+		"newPage":          "New page",
+	},
+	"zh": {
+		"groupContent":     "内容",
+		"groupCommunity":   "社区",
+		"groupAppearance":  "外观",
+		"groupStructure":   "结构",
+		"groupUsers":       "用户",
+		"groupSettings":    "设置",
+		"groupSystem":      "系统",
+		"navDashboard":     "仪表盘",
+		"navPosts":         "文章",
+		"navPages":         "页面",
+		"navMedia":         "媒体库",
+		"navComments":      "评论",
+		"navAnnouncements": "公告",
+		"navQuestions":     "问题",
+		"navForumTags":     "社区标签",
+		"navWords":         "敏感词",
+		"navMenus":         "菜单",
+		"navThemes":        "主题",
+		"navCategories":    "分类",
+		"navTags":          "标签",
+		"navUsers":         "用户",
+		"navSettings":      "设置",
+		"navBackup":        "备份",
+		"navProfile":       "个人资料",
+		"viewSite":         "查看站点",
+		"logout":           "退出登录",
+		"frontend":         "前台",
+		"loginTitle":       "登录",
+		"loginUser":        "用户名或邮箱",
+		"loginPassword":    "密码",
+		"loginRemember":    "记住我",
+		"loginSubmit":      "登录",
+		"loginHint":        "管理后台仅对站点工作人员开放。",
+		"newPost":          "写文章",
+		"newPage":          "新建页面",
+	},
+}
+
+// tr 返回指定语言的文案。
+func tr(lang, key string) string {
+	if table, ok := adminStrings[lang]; ok {
+		if v, ok := table[key]; ok && v != "" {
+			return v
+		}
+	}
+	if v, ok := adminStrings["zh"][key]; ok && v != "" {
+		return v
+	}
+	return key
+}
+
+// uiDict 返回某语言的全部文案，供模板通过 .t.key 读取。
+func uiDict(lang string) map[string]string {
+	dict := make(map[string]string, len(adminStrings["en"]))
+	for key := range adminStrings["en"] {
+		dict[key] = tr(lang, key)
+	}
+	return dict
+}
+
+// langOf 读取当前请求的语言，默认中文。
+func langOf(c *gin.Context) string {
+	raw, err := c.Cookie(langCookie)
+	if err != nil {
+		return "zh"
+	}
+	for _, l := range languages {
+		if strings.EqualFold(raw, l.Code) {
+			return l.Code
+		}
+	}
+	return "zh"
+}
+
+// adminLang 切换后台界面语言并回到来源页。
+func (a *App) adminLang(c *gin.Context) {
+	lang := strings.TrimSpace(c.PostForm("lang"))
+	if lang != "en" {
+		lang = "zh"
+	}
+	http.SetCookie(c.Writer, &http.Cookie{
+		Name:     langCookie,
+		Value:    lang,
+		Path:     "/",
+		MaxAge:   365 * 24 * 60 * 60,
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+	})
+	back := backURL(c, "/admin")
+	c.Redirect(http.StatusFound, back)
+}

@@ -1,0 +1,58 @@
+{{define "content"}}
+{{$p := .profile}}
+<section class="profile-card">
+  <div class="profile-head">
+    <span class="avatar is-lg{{if $p.Avatar}} has-img{{end}}">
+      {{if $p.Avatar}}<img src="{{$p.Avatar}}" alt="{{$p.Name}}" loading="lazy" referrerpolicy="no-referrer">{{else}}{{initial $p.Name}}{{end}}
+    </span>
+    <div class="profile-id">
+      <h1>{{$p.Name}}</h1>
+      <p class="profile-handle">@{{$p.Username}} {{template "role-badge" $p.Role}}</p>
+      {{if $p.Bio}}<p class="profile-bio">{{$p.Bio}}</p>{{else}}<p class="profile-bio muted">{{T .lang `这个人还没有写简介。`}}</p>{{end}}
+      <p class="profile-join">{{T .lang `加入于`}} {{date $p.CreatedAt}}</p>
+    </div>
+  </div>
+  <dl class="profile-stats">
+    <div><dt>{{T .lang `文章`}}</dt><dd>{{.counts.posts}}</dd></div>
+    <div><dt>{{T .lang `提问`}}</dt><dd>{{.counts.questions}}</dd></div>
+    <div><dt>{{T .lang `回答`}}</dt><dd>{{.counts.answers}}</dd></div>
+    <div><dt>{{T .lang `评论`}}</dt><dd>{{.counts.comments}}</dd></div>
+  </dl>
+</section>
+
+{{if .posts}}
+<section class="profile-section">
+  <h2 class="block-title">{{T .lang `最近发布`}}</h2>
+  <ul class="profile-list">
+    {{range .posts}}
+    <li>
+      <a class="profile-row" href="{{.URL}}">
+        <span class="profile-row-main">{{.Title}}</span>
+        <span class="profile-row-meta">{{with .Category}}{{.Name}} · {{end}}{{relTime $.lang .PublishedAt}}</span>
+      </a>
+    </li>
+    {{end}}
+  </ul>
+</section>
+{{end}}
+
+{{if .questions}}
+<section class="profile-section">
+  <h2 class="block-title">{{T .lang `最近提问`}}</h2>
+  <ul class="profile-list">
+    {{range .questions}}
+    <li>
+      <a class="profile-row" href="{{.URL}}">
+        <span class="profile-row-main">{{.Title}}</span>
+        <span class="profile-row-meta">{{.AnswerCount}} {{T $.lang `回答`}} · {{relTime $.lang .CreatedAt}}</span>
+      </a>
+    </li>
+    {{end}}
+  </ul>
+</section>
+{{end}}
+
+{{if and (not .posts) (not .questions)}}
+<p class="comment-empty">{{T .lang `还没有公开内容。`}}</p>
+{{end}}
+{{end}}

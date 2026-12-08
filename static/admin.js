@@ -1,0 +1,1103 @@
+/* 后台交互：侧栏、提示、确认、复制、编辑器（Markdown / 富文本）、媒体库、菜单拖拽 */
+(function () {
+  "use strict";
+
+  /* ---------- 基础兼容与错误提示 ---------- */
+  if (window.NodeList && !NodeList.prototype.forEach) {
+    NodeList.prototype.forEach = Array.prototype.forEach;
+  }
+  if (window.Element && !Element.prototype.closest) {
+    Element.prototype.closest = function (selector) {
+      var node = this;
+      while (node) {
+        if (node.matches && node.matches(selector)) return node;
+        node = node.parentElement;
+      }
+      return null;
+    };
+  }
+
+  window.addEventListener("error", function (event) {
+    if (!event || !event.message) return;
+    if (window.__cmsErrorShown) return;
+    window.__cmsErrorShown = true;
+    var bar = document.createElement("div");
+    bar.className = "copy-toast is-error";
+    bar.textContent = "脚本出错：" + event.message + "（刷新页面后若仍出现，请联系管理员）";
+    document.body.appendChild(bar);
+    setTimeout(function () { bar.remove(); }, 6000);
+  });
+
+  function csrfToken() {
+    var input = document.querySelector('input[name="_csrf"]');
+    return input ? input.value : "";
+  }
+
+  function toast(message, kind) {
+    var box = document.createElement("div");
+    box.className = "copy-toast" + (kind === "error" ? " is-error" : "");
+    box.textContent = message;
+    document.body.appendChild(box);
+    setTimeout(function () { box.remove(); }, 2200);
+  }
+
+  /* ---------- 移动端侧栏 ---------- */
+  var sidebar = document.getElementById("sidebar");
+  var backdrop = document.getElementById("sidebarBackdrop");
+  var menuToggle = document.getElementById("menuToggle");
+  var sidebarClose = document.getElementById("sidebarClose");
+
+  function setSidebar(open) {
+    if (!sidebar) return;
+    sidebar.classList.toggle("is-open", open);
+    if (backdrop) backdrop.classList.toggle("is-open", open);
+  }
+
+  if (menuToggle) menuToggle.addEventListener("click", function () { setSidebar(true); });
+  if (sidebarClose) sidebarClose.addEventListener("click", function () { setSidebar(false); });
+  if (backdrop) backdrop.addEventListener("click", function () { setSidebar(false); });
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") setSidebar(false);
+  });
+  window.addEventListener("resize", function () {
+    if (window.innerWidth > 1024) setSidebar(false);
+  });
+
+  /* ---------- 提示条、删除确认、复制 ---------- */
+  document.addEventListener("click", function (event) {
+    var close = event.target.closest(".flash-close");
+    if (close && close.parentElement) close.parentElement.remove();
+  });
+
+  document.addEventListener("submit", function (event) {
+    var form = event.target;
+    if (!form || !form.dataset || !form.dataset.confirm) return;
+    if (!window.confirm(form.dataset.confirm)) event.preventDefault();
+  });
+
+  document.addEventListener("click", function (event) {
+    var btn = event.target.closest("[data-copy]");
+    if (!btn) return;
+    var value = btn.getAttribute("data-copy");
+    if (!value) return;
+    function done() { toast("已复制：" + value); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(value).then(done, function () { fallback(); });
+    } else {
+      fallback();
+    }
+    function fallback() {
+      var input = document.createElement("textarea");
+      input.value = value;
+      input.style.position = "fixed";
+      input.style.opacity = "0";
+      document.body.appendChild(input);
+      input.select();
+      try { document.execCommand("copy"); done(); } catch (e) { /* ignore */ }
+      input.remove();
+    }
+  });
+
+  /* ---------- 设置页：存储驱动字段显隐 ---------- */
+  var storageDriver = document.getElementById("storageDriver");
+  if (storageDriver) {
+    var storageFields = document.querySelectorAll(".storage-fields");
+    var applyDriver = function () {
+      storageFields.forEach(function (group) {
+        var list = (group.getAttribute("data-driver") || "").split(/\s+/);
+        group.hidden = list.indexOf(storageDriver.value) === -1;
+      });
+    };
+    storageDriver.addEventListener("change", applyDriver);
+    applyDriver();
+  }
+
+  /* ---------- 后台导航：分组折叠（记住状态） ---------- */
+  (function () {
+    var nav = document.querySelector(".admin-nav");
+    if (!nav) return;
+    var groups = Array.prototype.slice.call(nav.querySelectorAll(".nav-group"));
+    if (!groups.length) return;
+    var STORAGE_KEY = "cms-nav-collapsed";
+    var load = function () {
+      try {
+        var raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+        return Array.isArray(raw) ? raw : [];
+      } catch (e) { return []; }
+    };
+    var save = function (list) {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); } catch (e) { /* ignore */ }
+    };
+    var itemsOf = function (group) {
+      var out = [];
+      var el = group.nextElementSibling;
+      while (el && !el.classList.contains("nav-group")) {
+        if (el.classList.contains("nav-item") || el.classList.contains("nav-sub")) out.push(el);
+        el = el.nextElementSibling;
+      }
+      return out;
+    };
+    var keyOf = function (group) { return (group.textContent || "").trim(); };
+    var apply = function (group, isCollapsed) {
+      group.classList.toggle("is-collapsed", isCollapsed);
+      itemsOf(group).forEach(function (item) { item.classList.toggle("is-hidden", isCollapsed); });
+    };
+    groups.forEach(function (group) {
+      var key = keyOf(group);
+      apply(group, load().indexOf(key) !== -1);
+      group.setAttribute("role", "button");
+      group.setAttribute("tabindex", "0");
+      var toggle = function () {
+        var next = !group.classList.contains("is-collapsed");
+        apply(group, next);
+        var list = load().filter(function (k) { return k !== key; });
+        if (next) list.push(key);
+        save(list);
+      };
+      group.addEventListener("click", toggle);
+      group.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); }
+      });
+    });
+    // 当前页所在的分组始终展开，避免看不到高亮项。
+    var active = nav.querySelector(".nav-item.active");
+    if (active) {
+      var group = active.previousElementSibling;
+      while (group && !group.classList.contains("nav-group")) group = group.previousElementSibling;
+      if (group && group.classList.contains("is-collapsed")) {
+        apply(group, false);
+        save(load().filter(function (k) { return k !== keyOf(group); }));
+      }
+    }
+  })();
+
+  /* ---------- 设置页：Logo / 站点图标上传 ---------- */
+  (function () {
+    var buttons = document.querySelectorAll("[data-upload-target]");
+    if (!buttons.length) return;
+    var upload = function (file, targetId, previewId) {
+      var fd = new FormData();
+      fd.append("file", file);
+      return fetch("/admin/upload", {
+        method: "POST",
+        body: fd,
+        credentials: "same-origin",
+        headers: { "X-CSRF-Token": csrfToken() },
+      }).then(function (res) {
+        return res.json();
+      }).then(function (data) {
+        if (!data || !data.ok) throw new Error((data && data.error) || "上传失败");
+        var input = document.getElementById(targetId);
+        if (input) input.value = data.url;
+        var img = previewId ? document.getElementById(previewId) : null;
+        if (img) { img.src = data.url; img.hidden = false; }
+        if (window.toast) toast("已上传：" + (data.name || "文件"));
+        return data;
+      });
+    };
+    buttons.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var targetId = btn.getAttribute("data-upload-target");
+        var previewId = btn.getAttribute("data-upload-preview");
+        var picker = document.createElement("input");
+        picker.type = "file";
+        picker.accept = "image/*";
+        picker.addEventListener("change", function () {
+          if (!picker.files || !picker.files[0]) return;
+          btn.disabled = true;
+          upload(picker.files[0], targetId, previewId)
+            .catch(function (err) { if (window.toast) toast("上传失败：" + err.message); })
+            .then(function () { btn.disabled = false; });
+        });
+        picker.click();
+      });
+    });
+    document.querySelectorAll("[data-upload-clear]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var input = document.getElementById(btn.getAttribute("data-upload-clear"));
+        if (input) input.value = "";
+        var previewId = btn.getAttribute("data-upload-preview");
+        var img = previewId ? document.getElementById(previewId) : null;
+        if (img) { img.hidden = true; img.removeAttribute("src"); }
+      });
+    });
+  })();
+
+  /* ---------- 媒体库：全选与批量删除 ---------- */
+  (function () {
+    var checkAll = document.getElementById("mediaCheckAll");
+    var batchBtn = document.getElementById("batchDeleteBtn");
+    var batchForm = document.getElementById("batchDeleteForm");
+    if (!checkAll && !batchBtn) return;
+
+    if (checkAll) {
+      checkAll.addEventListener("change", function () {
+        document.querySelectorAll(".media-check").forEach(function (box) {
+          box.checked = checkAll.checked;
+        });
+      });
+    }
+
+    if (batchBtn && batchForm) {
+      batchBtn.addEventListener("click", function () {
+        var ids = Array.prototype.map.call(
+          document.querySelectorAll(".media-check:checked"),
+          function (box) { return box.value; }
+        );
+        if (!ids.length) { toast("先勾选要删除的文件", "error"); return; }
+        if (!window.confirm("确定删除选中的 " + ids.length + " 个文件吗？文件会从存储中一并删除。")) return;
+        ids.forEach(function (id) {
+          var input = document.createElement("input");
+          input.type = "hidden";
+          input.name = "ids";
+          input.value = id;
+          batchForm.appendChild(input);
+        });
+        batchForm.submit();
+      });
+    }
+  })();
+
+  /* ---------- 菜单拖拽排序 ---------- */
+  (function () {
+    var table = document.getElementById("menuTable");
+    var body = document.getElementById("menuBody");
+    if (!table || !body) return;
+
+    var dragging = null;
+    var lastTarget = null;
+
+    function allRows() {
+      return Array.prototype.slice.call(body.querySelectorAll("tr.menu-row"));
+    }
+
+    function clearMarks() {
+      allRows().forEach(function (row) {
+        row.classList.remove("drop-target", "dragging");
+      });
+    }
+
+    function childrenOf(id) {
+      return allRows().filter(function (row) { return row.dataset.parent === String(id); });
+    }
+
+    function insertRow(row, target) {
+      var moving = [row].concat(childrenOf(row.dataset.id));
+      moving.forEach(function (item) { body.insertBefore(item, target); });
+    }
+
+    function persist() {
+      var payload = allRows().map(function (row) {
+        return { id: Number(row.dataset.id), parent_id: Number(row.dataset.parent || 0) };
+      });
+      fetch("/admin/menus/reorder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken() },
+        body: JSON.stringify(payload),
+        credentials: "same-origin"
+      }).then(function (res) {
+        if (!res.ok) {
+          return res.json().then(function (data) { throw new Error((data && data.error) || "保存失败"); });
+        }
+        toast("菜单顺序已保存");
+      }).catch(function (err) {
+        toast(err.message || "保存失败", "error");
+      });
+    }
+
+    body.addEventListener("dragstart", function (event) {
+      var row = event.target.closest("tr.menu-row");
+      if (!row) return;
+      dragging = row;
+      row.classList.add("dragging");
+      if (event.dataTransfer) {
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("text/plain", row.dataset.id);
+      }
+    });
+
+    body.addEventListener("dragend", function () {
+      dragging = null;
+      lastTarget = null;
+      clearMarks();
+    });
+
+    body.addEventListener("dragover", function (event) {
+      if (!dragging) return;
+      var row = event.target.closest("tr.menu-row");
+      if (!row || row === dragging) return;
+      if (childrenOf(dragging.dataset.id).indexOf(row) >= 0) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+      if (lastTarget && lastTarget !== row) lastTarget.classList.remove("drop-target");
+      lastTarget = row;
+      row.classList.add("drop-target");
+    });
+
+    body.addEventListener("drop", function (event) {
+      if (!dragging) return;
+      var target = event.target.closest("tr.menu-row");
+      if (!target || target === dragging) return;
+      event.preventDefault();
+
+      var targetParent = target.dataset.parent || "0";
+      var hasChildren = dragging.dataset.hasChildren === "1";
+
+      if (hasChildren && targetParent !== "0") {
+        toast("含有子菜单的项不能移到子菜单下", "error");
+        clearMarks();
+        return;
+      }
+      if (childrenOf(dragging.dataset.id).indexOf(target) >= 0) {
+        clearMarks();
+        return;
+      }
+
+      dragging.dataset.parent = targetParent;
+      insertRow(dragging, target);
+      clearMarks();
+      dragging = null;
+      lastTarget = null;
+      persist();
+    });
+  })();
+
+  /* ---------- 文章编辑器 ---------- */
+  var editor = document.getElementById("editor");
+  var richEditor = document.getElementById("richEditor");
+  var formatSelect = document.getElementById("formatSelect");
+  var postForm = document.getElementById("postForm");
+  var previewPane = document.getElementById("previewPane");
+  var previewToggle = document.getElementById("previewToggle");
+  if (!editor) return;
+
+  var slugInput = postForm ? postForm.querySelector('input[name="slug"]') : null;
+  var titleInput = postForm ? postForm.querySelector('input[name="title"]') : null;
+  var slugTouched = slugInput ? Boolean(slugInput.value) : false;
+
+  if (slugInput) {
+    slugInput.addEventListener("input", function () { slugTouched = true; });
+  }
+  if (titleInput && slugInput) {
+    titleInput.addEventListener("blur", function () {
+      if (slugTouched || !titleInput.value) return;
+      var slug = titleInput.value
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+      if (slug) slugInput.value = slug;
+    });
+  }
+
+  function isRich() {
+    return Boolean(richEditor) && !richEditor.hidden;
+  }
+  window.__isRich = isRich;
+
+  function syncToRich() {
+    if (!richEditor) return;
+    var text = editor.value.trim();
+    richEditor.innerHTML = text ? renderMarkdown(text) : "";
+  }
+
+  function syncFromRich() {
+    if (!isRich()) return;
+    editor.value = htmlToMarkdown(richEditor.innerHTML);
+  }
+
+  function escapeHTML(value) {
+    return String(value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function escapeAttr(value) {
+    return escapeHTML(value).replace(/'/g, "&#39;");
+  }
+
+  function renderMarkdown(source) {
+    var lines = String(source).split(/\r?\n/);
+    var html = [];
+    var inCode = false;
+    var inList = false;
+    var pending = [];
+
+    function flushParagraph() {
+      if (!pending.length) return;
+      html.push("<p>" + pending.join("<br>") + "</p>");
+      pending = [];
+    }
+    function closeList() {
+      if (inList) { html.push("</ul>"); inList = false; }
+    }
+    function inline(text) {
+      return escapeHTML(text)
+        .replace(/`([^`]+)`/g, "<code>$1</code>")
+        .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+        .replace(/\*([^*]+)\*/g, "<em>$1</em>")
+        .replace(/~~([^~]+)~~/g, "<del>$1</del>")
+        .replace(/\[([^\]]+)\]\((https?:[^)\s]+|\/[^)\s]*)\)/g, '<a href="$2" rel="noopener">$1</a>');
+    }
+
+    lines.forEach(function (line) {
+      if (/^```/.test(line)) {
+        if (inCode) { html.push("</code></pre>"); inCode = false; }
+        else { flushParagraph(); closeList(); html.push("<pre><code>"); inCode = true; }
+        return;
+      }
+      if (inCode) { html.push(escapeHTML(line) + "\n"); return; }
+
+      if (!line.trim()) { flushParagraph(); closeList(); return; }
+
+      var heading = line.match(/^(#{1,3})\s+(.*)$/);
+      if (heading) {
+        flushParagraph(); closeList();
+        var level = heading[1].length + 1;
+        html.push("<h" + level + ">" + inline(heading[2]) + "</h" + level + ">");
+        return;
+      }
+      if (/^>\s?/.test(line)) {
+        flushParagraph(); closeList();
+        html.push("<blockquote>" + inline(line.replace(/^>\s?/, "")) + "</blockquote>");
+        return;
+      }
+      if (/^[-*]\s+/.test(line)) {
+        flushParagraph();
+        if (!inList) { html.push("<ul>"); inList = true; }
+        html.push("<li>" + inline(line.replace(/^[-*]\s+/, "")) + "</li>");
+        return;
+      }
+      if (/^---+$/.test(line)) {
+        flushParagraph(); closeList(); html.push("<hr>"); return;
+      }
+      flushParagraph();
+      pending.push(inline(line));
+    });
+
+    if (inCode) html.push("</code></pre>");
+    flushParagraph();
+    closeList();
+    return html.join("\n");
+  }
+
+  function htmlToMarkdown(html) {
+    var box = document.createElement("div");
+    box.innerHTML = html;
+    var out = [];
+
+    function walk(node, listDepth) {
+      if (node.nodeType === 3) {
+        var text = node.nodeValue.replace(/\s+/g, " ");
+        if (text.trim()) out.push(text);
+        return;
+      }
+      if (node.nodeType !== 1) return;
+      var tag = node.tagName.toLowerCase();
+      var children = function () {
+        Array.prototype.forEach.call(node.childNodes, function (child) { walk(child, listDepth); });
+      };
+      switch (tag) {
+        case "h1": case "h2": case "h3": case "h4":
+          out.push("\n" + "#".repeat(Math.min(Number(tag[1]), 4)) + " ");
+          children();
+          out.push("\n\n");
+          break;
+        case "p": case "div": case "section":
+          out.push("\n");
+          children();
+          out.push("\n\n");
+          break;
+        case "br": out.push("\n"); break;
+        case "strong": case "b": out.push("**"); children(); out.push("**"); break;
+        case "em": case "i": out.push("*"); children(); out.push("*"); break;
+        case "del": case "s": out.push("~~"); children(); out.push("~~"); break;
+        case "code": out.push("`"); children(); out.push("`"); break;
+        case "pre": out.push("\n```\n"); children(); out.push("\n```\n\n"); break;
+        case "blockquote": out.push("\n> "); children(); out.push("\n\n"); break;
+        case "ul": case "ol":
+          out.push("\n");
+          Array.prototype.forEach.call(node.children, function (child) {
+            out.push(tag === "ol" ? "1. " : "- ");
+            walk(child, listDepth + 1);
+            out.push("\n");
+          });
+          out.push("\n");
+          break;
+        case "li": children(); break;
+        case "a":
+          out.push("[");
+          children();
+          out.push("](" + (node.getAttribute("href") || "#") + ")");
+          break;
+        case "img":
+          out.push("![" + (node.getAttribute("alt") || "") + "](" + (node.getAttribute("src") || "") + ")");
+          break;
+        case "hr": out.push("\n---\n\n"); break;
+        case "table":
+          // 富文本表格转 Markdown 太易丢失，保留为纯文本。
+          out.push("\n");
+          children();
+          out.push("\n\n");
+          break;
+        default: children();
+      }
+    }
+
+    walk(box, 0);
+    return out.join("")
+      .replace(/\n{3,}/g, "\n\n")
+      .replace(/[ \t]+\n/g, "\n")
+      .trim();
+  }
+
+  function applyFormatSwitch(next) {
+    if (!formatSelect) return;
+    if (next === "html") {
+      syncToRich();
+      editor.hidden = true;
+      richEditor.hidden = false;
+      if (previewPane) previewPane.hidden = true;
+    } else {
+      syncFromRich();
+      richEditor.hidden = true;
+      editor.hidden = false;
+      if (previewPane) previewPane.hidden = true;
+    }
+    formatSelect.value = next;
+  }
+
+  if (formatSelect && richEditor) {
+    applyFormatSwitch(formatSelect.value === "html" ? "html" : "markdown");
+    formatSelect.addEventListener("change", function () {
+      applyFormatSwitch(formatSelect.value === "html" ? "html" : "markdown");
+    });
+  }
+
+  function insertIntoRich(html) {
+    if (!richEditor) return;
+    richEditor.focus();
+    var sel = window.getSelection();
+    if (!sel || !sel.rangeCount) {
+      richEditor.insertAdjacentHTML("beforeend", html);
+      return;
+    }
+    var range = sel.getRangeAt(0);
+    if (!richEditor.contains(range.commonAncestorContainer)) {
+      richEditor.insertAdjacentHTML("beforeend", html);
+      return;
+    }
+    range.deleteContents();
+    var fragment = range.createContextualFragment(html);
+    var last = fragment.lastChild;
+    range.insertNode(fragment);
+    if (last) {
+      range.setStartAfter(last);
+      range.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+  }
+
+  function insertText(before, after, placeholder) {
+    if (!editor) return;
+    var start = editor.selectionStart;
+    var end = editor.selectionEnd;
+    var value = editor.value;
+    var selected = value.slice(start, end) || placeholder || "";
+    var text = before + selected + after;
+    editor.value = value.slice(0, start) + text + value.slice(end);
+    var caret = start + before.length + selected.length;
+    editor.setSelectionRange(caret, caret);
+    editor.focus();
+  }
+
+  function wrapSelection(action) {
+    if (isRich()) { richCommand(action); return; }
+    switch (action) {
+      case "bold": insertText("**", "**", "加粗文字"); break;
+      case "italic": insertText("*", "*", "斜体文字"); break;
+      case "h2": insertText("## ", "", "标题"); break;
+      case "link": insertText("[", "](https://)", "链接文字"); break;
+      case "quote": insertText("> ", "", "引用"); break;
+      case "code": insertText("`", "`", "code"); break;
+      case "ul": insertText("- ", "", "列表项"); break;
+    }
+  }
+
+  function richCommand(action) {
+    if (!richEditor) return;
+    richEditor.focus();
+    var command = "bold";
+    switch (action) {
+      case "bold": command = "bold"; break;
+      case "italic": command = "italic"; break;
+      case "code": command = "formatBlock"; break;
+      case "h2": command = "formatBlock"; break;
+      case "quote": command = "formatBlock"; break;
+      case "ul": command = "insertUnorderedList"; break;
+      case "link": {
+        var url = window.prompt("链接地址", "https://");
+        if (url) document.execCommand("createLink", false, url);
+        return;
+      }
+      default: return;
+    }
+    if (command === "formatBlock") {
+      var tag = action === "h2" ? "<h2>" : action === "quote" ? "<blockquote>" : "<pre>";
+      document.execCommand(command, false, tag);
+      return;
+    }
+    document.execCommand(command, false, null);
+  }
+
+  document.addEventListener("click", function (event) {
+    var btn = event.target.closest("[data-md]");
+    if (!btn) return;
+    event.preventDefault();
+    wrapSelection(btn.getAttribute("data-md"));
+  });
+
+  if (previewToggle && previewPane) {
+    previewToggle.addEventListener("click", function () {
+      if (previewPane.hidden) {
+        if (isRich()) syncFromRich();
+        previewPane.innerHTML = renderMarkdown(editor.value);
+        previewPane.hidden = false;
+        if (isRich()) richEditor.hidden = true;
+        editor.hidden = true;
+        previewToggle.textContent = "编辑";
+      } else {
+        previewPane.hidden = true;
+        if (formatSelect && formatSelect.value === "html") {
+          richEditor.hidden = false;
+        } else {
+          editor.hidden = false;
+        }
+        previewToggle.textContent = "预览";
+      }
+    });
+  }
+
+  /* ---------- 上传与媒体库 ---------- */
+  function uploadOne(file) {
+    var form = new FormData();
+    form.append("file", file);
+    return fetch("/admin/upload", {
+      method: "POST",
+      headers: { "X-CSRF-Token": csrfToken() },
+      body: form,
+      credentials: "same-origin"
+    }).then(function (res) {
+      return res.json();
+    }).then(function (data) {
+      if (!data || !data.ok) throw new Error((data && data.error) || "上传失败");
+      return data;
+    });
+  }
+
+  function insertMediaMarkdown(item) {
+    var name = item.name || "文件";
+    if (isRich()) {
+      var html = item.isImage
+        ? '<img src="' + escapeAttr(item.url) + '" alt="' + escapeAttr(name) + '">'
+        : '<a href="' + escapeAttr(item.url) + '">' + escapeHTML(name) + "</a>";
+      insertIntoRich(html + "<p></p>");
+      return;
+    }
+    var markdown = item.isImage
+      ? "![" + name + "](" + item.url + ")"
+      : "[" + name + "](" + item.url + ")";
+    insertText(markdown, "", "");
+  }
+
+  function uploadAndInsert(files) {
+    if (!files || !files.length) return;
+    var list = Array.prototype.slice.call(files);
+    var chain = Promise.resolve();
+    toast("正在上传 " + list.length + " 个文件…");
+    list.forEach(function (file, index) {
+      chain = chain.then(function () {
+        return uploadOne(file).then(function (data) {
+          insertMediaMarkdown(data);
+          if (index === list.length - 1) toast("已插入：" + data.name);
+        });
+      });
+    });
+    chain.catch(function (err) { toast(err.message || "上传失败", "error"); });
+  }
+
+  var imageInput = document.getElementById("imageInput");
+  var fileInput = document.getElementById("fileInput");
+  var imageBtn = document.getElementById("uploadImageBtn");
+  var fileBtn = document.getElementById("uploadFileBtn");
+
+  document.addEventListener("click", function (event) {
+    if (event.target.closest("#uploadImageBtn") && imageInput) imageInput.click();
+    if (event.target.closest("#uploadFileBtn") && fileInput) fileInput.click();
+    if (event.target.closest("#pickMediaBtn") && window.__openMediaPicker) window.__openMediaPicker("editor");
+    if (event.target.closest("#featuredPickBtn") && window.__openMediaPicker) window.__openMediaPicker("featured");
+  });
+
+  if (imageInput) {
+    imageInput.addEventListener("change", function () {
+      uploadAndInsert(imageInput.files);
+      imageInput.value = "";
+    });
+  }
+  if (fileInput) {
+    fileInput.addEventListener("change", function () {
+      uploadAndInsert(fileInput.files);
+      fileInput.value = "";
+    });
+  }
+
+  function bindDropZone(el) {
+    if (!el) return;
+    el.addEventListener("dragover", function (event) {
+      event.preventDefault();
+      el.classList.add("is-dragover");
+    });
+    el.addEventListener("dragleave", function () {
+      el.classList.remove("is-dragover");
+    });
+    el.addEventListener("drop", function (event) {
+      if (!event.dataTransfer || !event.dataTransfer.files || !event.dataTransfer.files.length) return;
+      event.preventDefault();
+      el.classList.remove("is-dragover");
+      uploadAndInsert(event.dataTransfer.files);
+    });
+    el.addEventListener("paste", function (event) {
+      if (!event.clipboardData || !event.clipboardData.files || !event.clipboardData.files.length) return;
+      event.preventDefault();
+      uploadAndInsert(event.clipboardData.files);
+    });
+  }
+
+  bindDropZone(editor);
+  bindDropZone(richEditor);
+
+  /* 特色图片：上传后回填地址 */
+  var featuredImage = document.getElementById("featuredImage");
+  var featuredUploadBtn = document.getElementById("featuredUploadBtn");
+  if (featuredUploadBtn && featuredImage) {
+    featuredUploadBtn.addEventListener("click", function () {
+      var input = document.createElement("input");
+      input.type = "file";
+      input.accept = "image/*";
+      input.addEventListener("change", function () {
+        if (!input.files || !input.files.length) return;
+        uploadOne(input.files[0]).then(function (data) {
+          featuredImage.value = data.url;
+          toast("已设置为特色图片");
+        }).catch(function (err) { toast(err.message || "上传失败", "error"); });
+      });
+      input.click();
+    });
+  }
+
+  /* ---------- 媒体库选择弹窗 ---------- */
+  (function () {
+    var modal = document.getElementById("mediaPicker");
+    if (!modal) return;
+
+    var grid = document.getElementById("pickerGrid");
+    var empty = document.getElementById("pickerEmpty");
+    var count = document.getElementById("pickerCount");
+    var pageLabel = document.getElementById("pickerPage");
+    var prev = document.getElementById("pickerPrev");
+    var next = document.getElementById("pickerNext");
+    var imagesOnly = document.getElementById("pickerImagesOnly");
+    var title = document.getElementById("mediaPickerTitle");
+
+    var state = { mode: "editor", page: 1, pages: 1 };
+
+    function humanSize(bytes) {
+      if (!bytes) return "0 B";
+      var units = ["B", "KB", "MB", "GB"];
+      var i = 0;
+      var value = Number(bytes);
+      while (value >= 1024 && i < units.length - 1) { value /= 1024; i += 1; }
+      return (i === 0 ? value : value.toFixed(1)) + " " + units[i];
+    }
+
+    function open(mode) {
+      state.mode = mode;
+      state.page = 1;
+      title.textContent = mode === "featured" ? "选择特色图片" : "从媒体库选择";
+      imagesOnly.checked = mode === "featured" ? true : imagesOnly.checked;
+      modal.hidden = false;
+      document.body.style.overflow = "hidden";
+      load(1);
+    }
+
+    function close() {
+      modal.hidden = true;
+      document.body.style.overflow = "";
+    }
+
+    function load(page) {
+      var query = "/admin/media/json?page=" + page + (imagesOnly.checked ? "&type=image" : "");
+      fetch(query, { credentials: "same-origin" })
+        .then(function (res) { return res.json(); })
+        .then(function (data) {
+          state.page = data.page || 1;
+          state.pages = data.totalPages || 1;
+          render(data.items || []);
+          count.textContent = "共 " + (data.total || 0) + " 个文件";
+          pageLabel.textContent = "第 " + state.page + " / " + state.pages + " 页";
+          prev.disabled = state.page <= 1;
+          next.disabled = state.page >= state.pages;
+          empty.hidden = (data.items || []).length > 0;
+        })
+        .catch(function () { toast("读取媒体库失败", "error"); });
+    }
+
+    function render(items) {
+      grid.innerHTML = "";
+      items.forEach(function (item) {
+        var card = document.createElement("button");
+        card.type = "button";
+        card.className = "picker-item";
+        var thumb = document.createElement("div");
+        thumb.className = "picker-thumb";
+        if (item.isImage) {
+          var img = document.createElement("img");
+          img.src = item.url;
+          img.alt = item.name;
+          img.loading = "lazy";
+          thumb.appendChild(img);
+        } else {
+          var badge = document.createElement("span");
+          badge.className = "file-badge";
+          badge.textContent = "文件";
+          thumb.appendChild(badge);
+        }
+        var name = document.createElement("p");
+        name.className = "picker-name";
+        name.textContent = item.name;
+        var meta = document.createElement("p");
+        meta.className = "picker-meta";
+        meta.textContent = humanSize(item.size);
+        card.appendChild(thumb);
+        card.appendChild(name);
+        card.appendChild(meta);
+        card.addEventListener("click", function () { choose(item); });
+        grid.appendChild(card);
+      });
+    }
+
+    function choose(item) {
+      if (state.mode === "featured") {
+        if (featuredImage) featuredImage.value = item.url;
+        toast("已设置为特色图片");
+      } else {
+        insertMediaMarkdown(item);
+      }
+      close();
+    }
+
+    document.addEventListener("click", function (event) {
+      if (event.target.closest("[data-picker-close]")) close();
+    });
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && !modal.hidden) close();
+    });
+    if (prev) prev.addEventListener("click", function () { load(state.page - 1); });
+    if (next) next.addEventListener("click", function () { load(state.page + 1); });
+    if (imagesOnly) imagesOnly.addEventListener("change", function () { load(1); });
+
+    window.__openMediaPicker = open;
+  })();
+
+  /* ---------- 快捷键保存 ---------- */
+  document.addEventListener("keydown", function (event) {
+    if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s") return;
+    if (!postForm) return;
+    event.preventDefault();
+    syncFromRich();
+    var submitter = postForm.querySelector('button[type="submit"]:not([name="action"])');
+    if (submitter) {
+      submitter.click();
+    } else {
+      postForm.submit();
+    }
+  });
+})();
+
+// 文章列表的批量操作。
+(function () {
+  var form = document.getElementById("bulkForm");
+  if (!form) return;
+  var boxes = Array.prototype.slice.call(document.querySelectorAll(".row-check"));
+  var checkAll = document.getElementById("checkAllTop");
+  var checkAllBar = document.getElementById("bulkCheckAll");
+  var counter = document.getElementById("bulkCount");
+  var actionInput = document.getElementById("bulkAction");
+  var idBox = document.getElementById("bulkIds");
+
+  function selected() {
+    return boxes.filter(function (b) { return b.checked; });
+  }
+  function refresh() {
+    var n = selected().length;
+    if (counter) counter.textContent = "已选 " + n + " 项";
+    [checkAll, checkAllBar].forEach(function (el) {
+      if (!el) return;
+      el.checked = n > 0 && n === boxes.length;
+      el.indeterminate = n > 0 && n < boxes.length;
+    });
+  }
+  boxes.forEach(function (b) { b.addEventListener("change", refresh); });
+  [checkAll, checkAllBar].forEach(function (el) {
+    if (!el) return;
+    el.addEventListener("change", function () {
+      boxes.forEach(function (b) { b.checked = el.checked; });
+      refresh();
+    });
+  });
+
+  document.querySelectorAll("[data-bulk]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var list = selected();
+      if (!list.length) { toast("先勾选要操作的内容"); return; }
+      if (btn.dataset.confirm && !window.confirm(btn.dataset.confirm)) return;
+      actionInput.value = btn.dataset.bulk;
+      idBox.innerHTML = "";
+      list.forEach(function (b) {
+        var input = document.createElement("input");
+        input.type = "hidden";
+        input.name = "ids";
+        input.value = b.value;
+        idBox.appendChild(input);
+      });
+      form.submit();
+    });
+  });
+  refresh();
+})();
+
+// 编辑器草稿自动保存：输入停止 3 秒或每 30 秒触发一次。
+(function () {
+  var badge = document.getElementById("autosaveBadge");
+  var postForm = document.getElementById("postForm");
+  if (!badge || !postForm) return;
+  var postID = badge.dataset.postId;
+  if (!postID) return;
+
+  var timer = null;
+  var interval = null;
+  var lastSent = "";
+  var busy = false;
+
+  function field(name) {
+    var el = postForm.querySelector('[name="' + name + '"]');
+    if (!el) return "";
+    if (el.id === "richEditor" && typeof window.__isRich === "function" && window.__isRich()) {
+      return el.innerHTML;
+    }
+    return el.value || "";
+  }
+  function csrf() {
+    var input = postForm.querySelector('input[name="_csrf"]');
+    return input ? input.value : "";
+  }
+  function snapshot() {
+    return JSON.stringify([field("title"), field("content"), field("excerpt"), field("format")]);
+  }
+  function setState(text, cls) {
+    badge.textContent = text;
+    badge.classList.remove("is-saving", "is-error");
+    if (cls) badge.classList.add(cls);
+  }
+  function save(force) {
+    if (busy) return;
+    var snap = snapshot();
+    if (!force && snap === lastSent) return;
+    if (!field("title").trim()) return;
+    busy = true;
+    setState("保存中…", "is-saving");
+    fetch("/admin/posts/autosave", {
+      method: "POST",
+      headers: { "X-CSRF-Token": csrf(), "Content-Type": "application/x-www-form-urlencoded" },
+      credentials: "same-origin",
+      body: new URLSearchParams({
+        id: postID,
+        title: field("title"),
+        content: field("content"),
+        excerpt: field("excerpt"),
+        format: field("format")
+      })
+    }).then(function (res) { return res.json(); }).then(function (data) {
+      if (!data.ok) throw new Error(data.error || "自动保存失败");
+      lastSent = snap;
+      setState("已自动保存 " + data.savedAt);
+    }).catch(function (err) {
+      setState("自动保存失败：" + err.message, "is-error");
+    }).then(function () {
+      busy = false;
+    });
+  }
+
+  ["title", "excerpt"].forEach(function (name) {
+    var el = postForm.querySelector('[name="' + name + '"]');
+    if (!el) return;
+    el.addEventListener("input", function () {
+      clearTimeout(timer);
+      timer = setTimeout(function () { save(false); }, 3000);
+    });
+  });
+  var editor = document.getElementById("editor");
+  if (editor) {
+    editor.addEventListener("input", function () {
+      clearTimeout(timer);
+      timer = setTimeout(function () { save(false); }, 3000);
+    });
+  }
+  var rich = document.getElementById("richEditor");
+  if (rich) {
+    rich.addEventListener("input", function () {
+      clearTimeout(timer);
+      timer = setTimeout(function () { save(false); }, 3000);
+    });
+  }
+  interval = setInterval(function () { save(false); }, 30000);
+  window.addEventListener("beforeunload", function () { clearInterval(interval); });
+})();
+
+// 侧栏方案排序：↑↓ 通过移动整行并重排隐藏的顺序值实现，提交时仍是普通表单。
+(function () {
+  function rowsOf(block) {
+    return Array.prototype.slice.call(block.querySelectorAll(".layout-row"));
+  }
+  function refresh(block) {
+    var rows = rowsOf(block);
+    rows.forEach(function (row, index) {
+      var order = row.querySelector('input[type="hidden"][name$="_n"]');
+      if (order) order.value = String(index + 1);
+      var up = row.querySelector('[data-move="up"]');
+      var down = row.querySelector('[data-move="down"]');
+      if (up) up.disabled = index === 0;
+      if (down) down.disabled = index === rows.length - 1;
+    });
+  }
+  document.querySelectorAll(".layout-block").forEach(refresh);
+  document.addEventListener("click", function (event) {
+    var btn = event.target.closest(".layout-block [data-move]");
+    if (!btn) return;
+    var row = btn.closest(".layout-row");
+    var block = btn.closest(".layout-block");
+    if (!row || !block) return;
+    var rows = rowsOf(block);
+    var index = rows.indexOf(row);
+    if (btn.dataset.move === "up" && index > 0) {
+      block.insertBefore(row, rows[index - 1]);
+    } else if (btn.dataset.move === "down" && index < rows.length - 1) {
+      block.insertBefore(rows[index + 1], row);
+    } else {
+      return;
+    }
+    refresh(block);
+  });
+})();

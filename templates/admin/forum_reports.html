@@ -1,0 +1,53 @@
+﻿{{define "content"}}
+<div class="page-head page-head-row">
+  <div>
+    <h1>举报</h1>
+    <p class="muted">成员提交的问题、回答、评论举报。处理后可标记为已处理或忽略。</p>
+  </div>
+</div>
+
+<div class="tabs">
+  <a class="tab {{if eq .status "open"}}active{{end}}" href="/admin/forum/reports?status=open">待处理 <span class="count">{{index .counts "open"}}</span></a>
+  <a class="tab {{if eq .status "resolved"}}active{{end}}" href="/admin/forum/reports?status=resolved">已处理 <span class="count">{{index .counts "resolved"}}</span></a>
+  <a class="tab {{if eq .status "ignored"}}active{{end}}" href="/admin/forum/reports?status=ignored">已忽略 <span class="count">{{index .counts "ignored"}}</span></a>
+  <a class="tab {{if eq .status "all"}}active{{end}}" href="/admin/forum/reports?status=all">全部 <span class="count">{{.allCount}}</span></a>
+</div>
+
+<section class="card card-flush">
+  {{if .reports}}
+  <table class="table">
+    <thead>
+      <tr><th style="width:110px">目标</th><th>内容</th><th style="width:120px">原因</th><th style="width:120px">举报人</th><th style="width:110px">时间</th><th style="width:150px">操作</th></tr>
+    </thead>
+    <tbody>
+      {{range .reports}}
+      {{$key := printf "%s:%d" .TargetType .TargetID}}
+      <tr>
+        <td><span class="badge badge-muted">{{if eq .TargetType "question"}}问题{{else if eq .TargetType "answer"}}回答{{else}}评论{{end}}</span></td>
+        <td>
+          <strong class="muted-nowrap">{{if index $.targets $key}}{{index $.targets $key}}{{else}}（目标已被删除）{{end}}</strong>
+          {{if .Detail}}<p class="muted small">{{.Detail}}</p>{{end}}
+        </td>
+        <td>{{.Reason}}</td>
+        <td>{{if index $.reporters .ReporterID}}<span class="user-cell">{{initial (index $.reporters .ReporterID).Name}}</span> {{(index $.reporters .ReporterID).Name}}{{else}}·{{end}}</td>
+        <td class="muted">{{humanTime .CreatedAt}}</td>
+        <td>
+          <div class="btn-row">
+            {{if index $.links $key}}<a class="btn btn-sm" href="{{index $.links $key}}" target="_blank" rel="noopener">查看</a>{{end}}
+            {{if eq .Status "open"}}
+            <form method="post" action="/admin/forum/reports/{{.ID}}"><input type="hidden" name="_csrf" value="{{$.csrf}}"><input type="hidden" name="action" value="resolved"><button class="btn btn-sm" type="submit">已处理</button></form>
+            <form method="post" action="/admin/forum/reports/{{.ID}}"><input type="hidden" name="_csrf" value="{{$.csrf}}"><input type="hidden" name="action" value="ignored"><button class="btn btn-sm btn-ghost" type="submit">忽略</button></form>
+            {{end}}
+            <form method="post" action="/admin/forum/reports/{{.ID}}" data-confirm="删除这条举报记录？"><input type="hidden" name="_csrf" value="{{$.csrf}}"><input type="hidden" name="action" value="delete"><button class="btn btn-sm btn-danger" type="submit">删除</button></form>
+          </div>
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <div class="empty-state"><p>这个状态下没有举报。</p></div>
+  {{end}}
+</section>
+{{template "pagination" .}}
+{{end}}

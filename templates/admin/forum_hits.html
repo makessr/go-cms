@@ -1,0 +1,111 @@
+{{define "content"}}
+<div class="page-head page-head-row">
+  <div>
+    <h1>敏感词命中</h1>
+    <p class="muted">共 {{.allCount}} 条记录。用户提交的内容命中词库时会记一条，处理后可以单条删除或整体清空。</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn btn-ghost" href="{{.exportURL}}">导出 CSV</a>
+    {{if .allCount}}
+    <form method="post" action="/admin/forum/hits/clear">
+      {{.csrf}}
+      <button class="btn btn-danger" type="submit" data-confirm="确定要清空全部命中记录吗？">清空记录</button>
+    </form>
+    {{end}}
+  </div>
+</div>
+
+<div class="stat-grid">
+  <div class="stat-card">
+    <div class="stat-label">当前筛选命中</div>
+    <div class="stat-value">{{.pagination.Total}}</div>
+    <div class="stat-hint">全部记录 {{.allCount}} 条</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">涉及成员</div>
+    <div class="stat-value">{{.userCount}}</div>
+    <div class="stat-hint">按用户去重</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">高频命中词</div>
+    <div class="stat-value">{{len .topWords}}</div>
+    <div class="stat-hint">最多展示 12 个</div>
+  </div>
+</div>
+
+{{if .topWords}}
+<section class="card">
+  <h2 class="card-title">高频命中词</h2>
+  <div class="chip-row">
+    {{range .topWords}}
+    <span class="chip"><code class="code">{{.Word}}</code> <span class="muted">{{.Count}}</span></span>
+    {{end}}
+  </div>
+  {{if .kindStats}}
+  <p class="field-hint">
+    来源分布：
+    {{range $i, $k := .kindStats}}{{if $i}} · {{end}}{{$k.Label}} {{$k.Count}}{{end}}
+  </p>
+  {{end}}
+</section>
+{{else}}
+<section class="card">
+  <p class="empty">这个筛选下还没有命中记录，偶尔出现一两条属于正常波动。</p>
+</section>
+{{end}}
+
+<div class="tabs">
+  <a class="tab {{if eq .status "all"}}active{{end}}" href="/admin/forum/hits">全部 <span class="count">{{.allCount}}</span></a>
+  <a class="tab {{if eq .status "mask"}}active{{end}}" href="/admin/forum/hits?action=mask">打码 <span class="count">{{index .counts "mask"}}</span></a>
+  <a class="tab {{if eq .status "block"}}active{{end}}" href="/admin/forum/hits?action=block">拒绝 <span class="count">{{index .counts "block"}}</span></a>
+</div>
+
+<section class="card">
+  {{if .hits}}
+  <table class="table">
+    <thead>
+      <tr>
+        <th>时间</th>
+        <th>成员</th>
+        <th>来源</th>
+        <th>命中词</th>
+        <th>处理</th>
+        <th>操作</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .hits}}
+      <tr>
+        <td class="muted-nowrap">{{date .CreatedAt}}</td>
+        <td>{{if .User.ID}}<span class="user-cell">{{initial .User.Name}}</span> {{.User.Name}}{{else}}·{{end}}</td>
+        <td>{{.KindLabel}}</td>
+        <td><code class="code">{{.Word}}</code></td>
+        <td>
+          {{if eq .Action "block"}}<span class="badge badge-danger">已拒绝</span>
+          {{else}}<span class="badge badge-warn">已打码</span>{{end}}
+        </td>
+        <td class="actions">
+          {{if .Link}}<a href="{{.Link}}" target="_blank" rel="noopener">查看</a>{{end}}
+          <form method="post" action="/admin/forum/hits/delete/{{.ID}}">
+            {{$.csrf}}
+            <input type="hidden" name="back" value="/admin/forum/hits">
+            <button class="link-danger" type="submit" data-confirm="删除这条记录？">删除</button>
+          </form>
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="empty">这个筛选下还没有命中记录。</p>
+  {{end}}
+</section>
+
+{{if gt .pagination.TotalPages 1}}
+<div class="pagination">
+  {{if .pagination.HasPrev}}<a href="{{.pagination.PrevURL}}">上一页</a>{{end}}
+  <span>第 {{.pagination.Page}} / {{.pagination.TotalPages}} 页</span>
+  {{if .pagination.HasNext}}<a href="{{.pagination.NextURL}}">下一页</a>{{end}}
+</div>
+{{end}}
+{{end}}

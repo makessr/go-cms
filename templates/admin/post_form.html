@@ -1,0 +1,188 @@
+{{define "content"}}
+{{$post := .post}}
+<form id="postForm" class="post-form" method="post" action="/admin/posts/save">
+  {{.csrf}}
+  <input type="hidden" name="id" value="{{.post.ID}}">
+  <input type="hidden" name="type" value="{{.postType}}">
+
+  <div class="page-head">
+    <div>
+      <h1>{{if .isNew}}新建{{if eq .postType "page"}}页面{{else}}文章{{end}}{{else}}编辑{{if eq .postType "page"}}页面{{else}}文章{{end}}{{end}}</h1>
+      <p class="muted">{{if .isNew}}保存后会生成新的内容条目。{{else}}当前状态：{{.statusLabel}}{{end}}</p>
+    </div>
+    <div class="page-actions">
+      <a class="btn" href="/admin/posts?type={{.postType}}">返回列表</a>
+      {{if and (not .isNew) (eq .post.Status "publish")}}
+      <a class="btn" href="{{.post.URL}}" target="_blank" rel="noopener">查看</a>
+      {{end}}
+      {{if not .isNew}}
+      <a class="btn" href="/admin/posts/revisions/{{.post.ID}}">历史版本</a>
+      <span class="autosave-badge" id="autosaveBadge" data-post-id="{{.post.ID}}">
+        {{if .hasDraft}}有自动草稿 {{datetime .autosave.UpdatedAt}}{{else}}未自动保存{{end}}
+      </span>
+      {{end}}
+      <button type="submit" class="btn btn-primary">保存</button>
+    </div>
+  </div>
+
+  {{if .error}}<div class="alert alert-error">{{.error}}</div>{{end}}
+
+  <div class="editor-layout">
+    <div class="editor-main">
+      <section class="card">
+        <label class="title-field">
+          <span class="sr-only">标题</span>
+          <input type="text" name="title" value="{{.post.Title}}" placeholder="输入标题…" class="title-input" required autofocus>
+        </label>
+        <div class="permalink-row">
+          <span class="muted small">链接：</span>
+          <input type="text" name="slug" value="{{.post.Slug}}" placeholder="留空则自动生成" class="slug-input">
+        </div>
+      </section>
+
+      <section class="card editor-card">
+        <div class="md-toolbar" role="toolbar" aria-label="编辑器工具栏">
+          <select id="formatSelect" name="format" class="format-select" title="正文格式">
+            <option value="markdown" {{if ne .post.Format "html"}}selected{{end}}>Markdown</option>
+            <option value="html" {{if eq .post.Format "html"}}selected{{end}}>富文本</option>
+          </select>
+          <span class="md-sep"></span>
+          <button type="button" class="md-btn" data-md="bold" title="粗体">B</button>
+          <button type="button" class="md-btn" data-md="italic" title="斜体"><em>I</em></button>
+          <button type="button" class="md-btn" data-md="h2" title="标题">H</button>
+          <button type="button" class="md-btn" data-md="link" title="链接">🔗</button>
+          <button type="button" class="md-btn" data-md="quote" title="引用">❝</button>
+          <button type="button" class="md-btn" data-md="code" title="行内代码">&lt;/&gt;</button>
+          <button type="button" class="md-btn" data-md="ul" title="无序列表">•</button>
+          <span class="md-sep"></span>
+          <button type="button" class="md-btn md-btn-wide" id="uploadImageBtn" title="上传图片（也可直接拖拽或粘贴图片到正文）">图片</button>
+          <button type="button" class="md-btn md-btn-wide" id="uploadFileBtn" title="上传附件">附件</button>
+          <button type="button" class="md-btn md-btn-wide" id="pickMediaBtn" title="从媒体库选择已有文件">媒体库</button>
+          <span class="md-spacer"></span>
+          <button type="button" class="md-btn" id="previewToggle" title="切换预览">预览</button>
+        </div>
+        <textarea id="editor" name="content" class="md-textarea" rows="20" placeholder="用 Markdown 编写正文…">{{if eq .post.Format "html"}}{{.post.Content}}{{else}}{{.post.Content}}{{end}}</textarea>
+        <div id="richEditor" class="md-textarea rich-editor prose" contenteditable="true" data-format="{{if eq .post.Format "html"}}html{{else}}markdown{{end}}" hidden>{{if eq .post.Format "html"}}{{content .post}}{{end}}</div>
+        <div id="previewPane" class="md-preview prose" hidden></div>
+        <input type="file" id="imageInput" accept="image/*" hidden>
+        <input type="file" id="fileInput" hidden>
+        <p class="hint md-upload-hint">图片会自动转为 WebP，可拖拽或粘贴。富文本模式用工具栏排版；从 Markdown 切到富文本会做基础转换，复杂表格 / 脚注可能丢失。</p>
+      </section>
+
+      <section class="card">
+        <h2 class="card-title">摘要</h2>
+        <p class="hint">留空时自动截取正文前 200 字，用于列表和搜索结果。</p>
+        <textarea name="excerpt" rows="3" placeholder="可选">{{.post.Excerpt}}</textarea>
+      </section>
+    </div>
+
+    <aside class="editor-side">
+      <section class="card">
+        <h2 class="card-title">发布</h2>
+        <label class="field">
+          <span>状态</span>
+          <select name="status">
+            <option value="draft" {{if ne .post.Status "publish"}}selected{{end}}>草稿</option>
+            <option value="publish" {{if eq .post.Status "publish"}}selected{{end}}>已发布</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>发布时间</span>
+          <input type="datetime-local" name="published_at" value="{{with .post.PublishedAt}}{{.Format "2006-01-02T15:04"}}{{end}}">
+        </label>
+        <label class="field">
+          <span>评论</span>
+          <select name="comment_status">
+            <option value="open" {{if eq .post.CommentStatus "open"}}selected{{end}}>允许评论</option>
+            <option value="closed" {{if eq .post.CommentStatus "closed"}}selected{{end}}>关闭评论</option>
+          </select>
+        </label>
+        <button type="submit" class="btn btn-primary btn-block">保存</button>
+        {{if not .isNew}}
+        <button type="submit" class="btn btn-danger btn-block" name="action" value="delete"
+                formaction="/admin/posts/action/{{.post.ID}}"
+                onclick="return confirm('确定要永久删除这条内容吗？此操作不可撤销。')">永久删除</button>
+        {{end}}
+      </section>
+
+      <section class="card">
+        <h2 class="card-title">分类</h2>
+        <select name="category_id">
+          <option value="0" {{if eq (derefUint .post.CategoryID) 0}}selected{{end}}>未分类</option>
+          {{range .categories}}
+          <option value="{{.ID}}" {{if eq .ID (derefUint $post.CategoryID)}}selected{{end}}>{{.Name}}</option>
+          {{end}}
+        </select>
+      </section>
+
+      <section class="card">
+        <h2 class="card-title">标签</h2>
+        <input type="text" name="tags" value="{{.tagText}}" placeholder="用逗号分隔，例如：Go, 教程">
+        <p class="hint">不存在的标签会自动创建。</p>
+      </section>
+
+      <section class="card">
+        <h2 class="card-title">特色图片</h2>
+        <input type="text" name="featured_image" id="featuredImage" value="{{.post.FeaturedImage}}" placeholder="https://… 或 /uploads/…">
+        <div class="btn-row">
+          <button type="button" class="btn btn-sm" id="featuredUploadBtn">上传图片</button>
+          <button type="button" class="btn btn-sm" id="featuredPickBtn">从媒体库选择</button>
+        </div>
+        <p class="hint">从媒体库复制地址后粘贴，或直接上传。</p>
+      </section>
+
+      <section class="card">
+        <h2 class="card-title">SEO 与分享</h2>
+        <div class="field">
+          <label for="metaTitle">SEO 标题</label>
+          <input type="text" id="metaTitle" name="meta_title" value="{{.post.MetaTitle}}" maxlength="255" placeholder="留空使用文章标题">
+        </div>
+        <div class="field">
+          <label for="metaDescription">SEO 描述</label>
+          <textarea id="metaDescription" name="meta_description" rows="3" maxlength="500" placeholder="留空自动截取正文前 160 字">{{.post.MetaDescription}}</textarea>
+          <p class="hint">建议 80–160 字，会用于搜索结果和社交分享。</p>
+        </div>
+        <div class="field">
+          <label for="ogImage">分享图片（OG Image）</label>
+          <input type="text" id="ogImage" name="og_image" value="{{.post.OGImage}}" placeholder="留空使用特色图片">
+        </div>
+        <div class="field">
+          <label for="canonicalURL">规范链接（Canonical）</label>
+          <input type="text" id="canonicalURL" name="canonical_url" value="{{.post.CanonicalURL}}" placeholder="留空使用本文地址">
+        </div>
+        <label class="switch-row">
+          <input type="checkbox" name="no_index" value="1" {{if .post.NoIndex}}checked{{end}}>
+          <span>不让搜索引擎收录</span>
+        </label>
+      </section>
+    </aside>
+  </div>
+</form>
+
+<div class="modal" id="mediaPicker" hidden>
+  <div class="modal-backdrop" data-picker-close></div>
+  <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="mediaPickerTitle">
+    <header class="modal-head">
+      <h3 id="mediaPickerTitle">从媒体库选择</h3>
+      <button type="button" class="modal-close" data-picker-close aria-label="关闭">×</button>
+    </header>
+    <div class="modal-tools">
+      <label class="switch switch-sm">
+        <input type="checkbox" id="pickerImagesOnly" checked>
+        <span class="switch-track"></span>
+        <span>仅图片</span>
+      </label>
+      <span class="muted small" id="pickerCount"></span>
+    </div>
+    <div class="modal-body">
+      <div class="picker-grid" id="pickerGrid"></div>
+      <p class="picker-empty" id="pickerEmpty" hidden>媒体库里还没有文件，先上传一个吧。</p>
+    </div>
+    <footer class="modal-foot">
+      <button type="button" class="btn btn-sm" id="pickerPrev">上一页</button>
+      <span class="muted small" id="pickerPage"></span>
+      <button type="button" class="btn btn-sm" id="pickerNext">下一页</button>
+    </footer>
+  </div>
+</div>
+{{end}}

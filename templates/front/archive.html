@@ -1,0 +1,26 @@
+﻿{{define "content"}}
+<section class="page-head">
+  <p class="eyebrow">{{if eq .active "category"}}{{T $.lang `分类`}}{{else if eq .active "tag"}}{{T $.lang `标签`}}{{else if eq .active "search"}}{{T $.lang `搜索结果`}}{{else}}{{T $.lang `归档`}}{{end}}</p>
+  <h1>{{.title}}</h1>
+  <p class="page-sub">{{if .description}}{{.description}}{{else}}{{T $.lang `共`}} {{.total}} {{T $.lang `篇内容`}}{{end}}</p>
+  {{if .query}}
+  <form class="head-search" method="get" action="/search" role="search">
+    <input type="search" name="q" value="{{.query}}" aria-label="{{T $.lang `搜索`}}">
+    <button class="btn is-primary" type="submit">{{T $.lang `搜索`}}</button>
+  </form>
+  {{end}}
+</section>
+
+{{if .cards}}
+<div class="feed-list">
+  {{range .cards}}{{template "postcard" .}}{{end}}
+</div>
+{{template "pagination" .}}
+{{else}}
+<div class="empty">
+  <h3>{{T $.lang `这里还没有内容`}}</h3>
+  <p>{{T $.lang `换个分类，或者试试站内搜索。`}}</p>
+  <a class="btn" href="/">{{T $.lang `回到首页`}}</a>
+</div>
+{{end}}
+{{end}}

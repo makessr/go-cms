@@ -1,0 +1,61 @@
+/* 午夜主题：默认深色、高对比、圆角更小。 */
+:root,
+html[data-theme="dark"] {
+  --bg: #0b0e14;
+  --bg-soft: #111621;
+  --panel: #131923;
+  --panel-2: #182030;
+  --line: #232c3c;
+  --line-strong: #2f3a4d;
+  --ink: #e8edf6;
+  --ink-2: #a7b2c4;
+  --ink-3: #6f7b8e;
+  --shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+  --shadow-sm: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+html[data-theme="light"] {
+  --bg: #f2f5fa;
+  --panel: #ffffff;
+  --ink: #16202e;
+  --ink-2: #465469;
+  --line: #dde5f0;
+}
+
+body {
+  background-image:
+    radial-gradient(900px 420px at 15% -10%, color-mix(in srgb, var(--brand) 22%, transparent), transparent 70%),
+    radial-gradient(700px 380px at 95% 0%, #7c3aed22, transparent 65%);
+  background-repeat: no-repeat;
+}
+
+.hero {
+  background: linear-gradient(140deg, #16203300 0%, #162033cc 60%, #1b2740 100%);
+  border-color: #263149;
+}
+
+html[data-theme="light"] .hero {
+  background: linear-gradient(140deg, #eef3fb 0%, #dfe8f7 100%);
+}
+
+.card,
+.widget,
+.reader,
+.q-card,
+.panel {
+  backdrop-filter: blur(2px);
+  border-radius: var(--r-md);
+}
+
+.card:hover {
+  border-color: #33415a;
+}
+
+.topbar {
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: blur(10px);
+}
+
+.thumb-ph {
+  filter: saturate(0.9);
+}

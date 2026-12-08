@@ -1,0 +1,67 @@
+{{define "content"}}
+<div class="page-head">
+  <div>
+    <h1>{{.title}}</h1>
+    <p class="muted">{{.post.Title}} · 每次手动保存、恢复之前都会留一份快照，最多保留最近 60 条。</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-ghost" href="/admin/posts/revisions/{{.post.ID}}">刷新</a>
+    <a class="btn btn-primary" href="/admin/posts/edit/{{.post.ID}}">回到编辑器</a>
+  </div>
+</div>
+
+{{if .hasDraft}}
+<section class="card">
+  <div class="revision-head">
+    <div>
+      <h2 class="card-title">自动保存草稿</h2>
+      <p class="muted small">保存于 {{datetime .autosave.UpdatedAt}}，尚未正式提交。</p>
+    </div>
+  </div>
+  <details class="revision-detail">
+    <summary>查看草稿内容</summary>
+    <pre class="revision-pre">{{.autosave.Content}}</pre>
+  </details>
+  <p class="muted small">自动草稿只保存在这里，不会覆盖文章；需要的话把内容复制回编辑器再保存即可。</p>
+</section>
+{{end}}
+
+<section class="card card-flush">
+  <div class="card-head">
+    <h2 class="card-title">历史版本（{{len .revisions}}）</h2>
+  </div>
+  {{if .revisions}}
+  <ul class="revision-list">
+    {{range $i, $r := .revisions}}
+    <li class="revision-item">
+      <div class="revision-body">
+        <p class="revision-meta">
+          <strong>{{datetime $r.CreatedAt}}</strong>
+          <span class="badge badge-soft">{{if eq $r.Note ""}}保存{{else}}{{$r.Note}}{{end}}</span>
+          <span class="muted small">{{if index $.names $r.EditorID}}{{index $.names $r.EditorID}}{{else}}系统{{end}}</span>
+          <span class="muted small">{{statusName $r.Status}} · {{len $r.Content}} 字符</span>
+        </p>
+        <p class="revision-title">{{$r.Title}}</p>
+        <details class="revision-detail">
+          <summary>展开内容</summary>
+          <pre class="revision-pre">{{$r.Content}}</pre>
+        </details>
+      </div>
+      <div class="revision-actions">
+        {{if eq $i 0}}<span class="muted small">最新</span>{{end}}
+        <form method="post" action="/admin/posts/restore/{{$r.ID}}" class="inline-form" data-confirm="恢复到这个版本？当前内容会先保存为一份快照。">
+          {{$.csrf}}
+          <button type="submit" class="btn btn-sm">恢复此版本</button>
+        </form>
+      </div>
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <div class="empty-state">
+    <p class="empty-title">还没有历史版本</p>
+    <p class="muted">在编辑器里保存一次后，这里就会出现快照。</p>
+  </div>
+  {{end}}
+</section>
+{{end}}

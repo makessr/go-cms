@@ -1,0 +1,94 @@
+{{define "content"}}
+<header class="page-head page-head-row">
+  <div>
+    <p class="eyebrow">{{T $.lang `消息中心`}}</p>
+    <h1 class="page-title">{{T $.lang `通知设置`}}</h1>
+    <p class="page-desc">{{T $.lang `选择你希望收到哪些提醒，站内通知会出现在顶栏铃铛里。`}}</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn btn-ghost" href="/notifications">{{T $.lang `返回通知列表`}}</a>
+  </div>
+</header>
+
+<form method="post" action="/settings/notifications" class="panel is-padded">
+  {{.csrf}}
+
+  <div class="pref-row">
+    <div>
+      <strong>{{T $.lang `回答提醒`}}</strong>
+      <p class="field-hint">{{T $.lang `我关注的问题或我提的问题有新回答时提醒我。`}}</p>
+    </div>
+    <label class="switch">
+      <input type="hidden" name="answer" value="0">
+      <input type="checkbox" name="answer" value="1" {{if .prefs.Answer}}checked{{end}}>
+      <span class="switch-track"></span>
+    </label>
+  </div>
+
+  <div class="pref-row">
+    <div>
+      <strong>{{T $.lang `评论提醒`}}</strong>
+      <p class="field-hint">{{T $.lang `我的问题或回答被评论时提醒我。`}}</p>
+    </div>
+    <label class="switch">
+      <input type="hidden" name="comment" value="0">
+      <input type="checkbox" name="comment" value="1" {{if .prefs.Comment}}checked{{end}}>
+      <span class="switch-track"></span>
+    </label>
+  </div>
+
+  <div class="pref-row">
+    <div>
+      <strong>{{T $.lang `@ 提醒`}}</strong>
+      <p class="field-hint">{{T $.lang `有人在问题、回答或评论里 @ 我时提醒我。`}}</p>
+    </div>
+    <label class="switch">
+      <input type="hidden" name="mention" value="0">
+      <input type="checkbox" name="mention" value="1" {{if .prefs.Mention}}checked{{end}}>
+      <span class="switch-track"></span>
+    </label>
+  </div>
+
+  <div class="pref-row">
+    <div>
+      <strong>{{T $.lang `采纳提醒`}}</strong>
+      <p class="field-hint">{{T $.lang `我的回答被提问者采纳时提醒我。`}}</p>
+    </div>
+    <label class="switch">
+      <input type="hidden" name="accept" value="0">
+      <input type="checkbox" name="accept" value="1" {{if .prefs.Accept}}checked{{end}}>
+      <span class="switch-track"></span>
+    </label>
+  </div>
+
+  <div class="pref-row">
+    <div>
+      <strong>{{T $.lang `私信提醒`}}</strong>
+      <p class="field-hint">{{T $.lang `收到新的私信时提醒我。`}}</p>
+    </div>
+    <label class="switch">
+      <input type="hidden" name="message" value="0">
+      <input type="checkbox" name="message" value="1" {{if .prefs.Message}}checked{{end}}>
+      <span class="switch-track"></span>
+    </label>
+  </div>
+
+  <div class="pref-row">
+    <div>
+      <strong>{{T $.lang `邮件通知`}}</strong>
+      <p class="field-hint">
+        {{if .mailOn}}{{T $.lang `同时把提醒发到我的邮箱，多条提醒会合并成一封。`}}{{else}}{{T $.lang `站点管理员尚未开启邮件通知，这里可以先设好。`}}{{end}}
+      </p>
+    </div>
+    <label class="switch">
+      <input type="hidden" name="email" value="0">
+      <input type="checkbox" name="email" value="1" {{if .prefs.Email}}checked{{end}}>
+      <span class="switch-track"></span>
+    </label>
+  </div>
+
+  <div class="form-actions">
+    <button type="submit" class="btn is-primary">{{T $.lang `保存设置`}}</button>
+  </div>
+</form>
+{{end}}

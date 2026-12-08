@@ -1,0 +1,44 @@
+﻿{{define "content"}}
+<header class="page-head page-head-row">
+  <div>
+    <p class="eyebrow">{{T $.lang `消息中心`}}</p>
+    <h1 class="page-title">{{T $.lang `通知`}}</h1>
+    <p class="page-desc">{{T $.lang `回答、评论、@ 提醒、采纳与举报处理都会出现在这里，共`}} {{.total}} {{T $.lang `条。`}}</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn btn-ghost" href="/messages">{{T $.lang `我的私信`}}</a>
+    <a class="btn btn-ghost" href="/settings/notifications">{{T $.lang `通知设置`}}</a>
+    <form method="post" action="/notifications/read">
+      {{.csrf}}
+      <input type="hidden" name="back" value="/notifications">
+      <button class="btn" type="submit">{{T $.lang `全部标记已读`}}</button>
+    </form>
+  </div>
+</header>
+
+{{if .items}}
+<ul class="notif-list">
+  {{range .items}}
+  <li class="notif-item{{if not .Read}} is-unread{{end}}">
+    <span class="q-avatar">{{if index $.actors .ActorID}}{{initial (index $.actors .ActorID).Name}}{{else}}·{{end}}</span>
+    <div class="notif-body">
+      <p class="notif-head">
+        <span class="kind-chip">{{if eq .Kind "answer"}}{{T $.lang `回答`}}{{else if eq .Kind "comment"}}{{T $.lang `评论`}}{{else if eq .Kind "mention"}}{{T $.lang `@ 提醒`}}{{else if eq .Kind "accept"}}{{T $.lang `采纳`}}{{else if eq .Kind "report"}}{{T $.lang `举报`}}{{else if eq .Kind "message"}}{{T $.lang `私信`}}{{else}}{{T $.lang `系统`}}{{end}}</span>
+        <strong>{{.Subject}}</strong>
+        <time>{{relTime $.lang .CreatedAt}}</time>
+      </p>
+      {{if .Body}}<p class="notif-text">{{truncate .Body 120}}</p>{{end}}
+      {{if .Link}}<a class="notif-link" href="{{.Link}}">{{T $.lang `查看详情`}}</a>{{end}}
+    </div>
+  </li>
+  {{end}}
+</ul>
+{{template "pagination" .}}
+{{else}}
+<div class="empty">
+  <p class="empty-title">{{T $.lang `还没有通知`}}</p>
+  <p class="empty-text">{{T $.lang `收到回答、评论或被 @ 时会提醒你。`}}</p>
+  <a class="btn" href="/community">{{T $.lang `去社区看看`}}</a>
+</div>
+{{end}}
+{{end}}

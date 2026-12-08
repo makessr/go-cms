@@ -1,0 +1,194 @@
+﻿{{define "content"}}
+<div class="page-head">
+  <div>
+    <h1>问题详情</h1>
+    <p class="muted">
+      <a href="/admin/forum/questions">← 返回问题列表</a>
+    </p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-ghost" href="/community/q/{{.question.ID}}" target="_blank" rel="noopener">前台查看</a>
+  </div>
+</div>
+
+<article class="card">
+  <header class="detail-head">
+    <h2 class="detail-title">{{.question.Title}}</h2>
+    <p class="muted">
+      {{.question.Author.Name}} · {{datetime .question.CreatedAt}} · {{.question.Views}} 浏览
+      {{with .question.Region}} · 来自 {{.}}{{end}}
+      {{if eq .question.Status "hidden"}} · <span class="badge badge-muted">已隐藏</span>
+      {{else if eq .question.Status "closed"}} · <span class="badge badge-muted">已关闭</span>{{end}}
+    </p>
+    <div class="row-sub">
+      {{range .question.Tags}}<a class="badge badge-soft" href="/admin/forum/tags?edit={{.ID}}">#{{.Name}}</a>{{end}}
+    </div>
+  </header>
+  <div class="prose detail-body">{{md .question.Content}}</div>
+  <div class="detail-actions">
+    {{if eq .question.Status "hidden"}}
+    <form method="post" action="/admin/forum/questions/{{.question.ID}}">
+      {{.csrf}}
+      <input type="hidden" name="action" value="show">
+      <input type="hidden" name="back" value="/admin/forum/questions/{{.question.ID}}">
+      <button class="btn btn-sm" type="submit">恢复显示</button>
+    </form>
+    {{else}}
+    <form method="post" action="/admin/forum/questions/{{.question.ID}}" data-confirm="隐藏后前台不再显示，确定吗？">
+      {{.csrf}}
+      <input type="hidden" name="action" value="hide">
+      <input type="hidden" name="back" value="/admin/forum/questions/{{.question.ID}}">
+      <button class="btn btn-sm btn-ghost" type="submit">隐藏</button>
+    </form>
+    {{end}}
+    {{if eq .question.Status "closed"}}
+    <form method="post" action="/admin/forum/questions/{{.question.ID}}">
+      {{.csrf}}
+      <input type="hidden" name="action" value="open">
+      <input type="hidden" name="back" value="/admin/forum/questions/{{.question.ID}}">
+      <button class="btn btn-sm" type="submit">重新开放</button>
+    </form>
+    {{else}}
+    <form method="post" action="/admin/forum/questions/{{.question.ID}}">
+      {{.csrf}}
+      <input type="hidden" name="action" value="close">
+      <input type="hidden" name="back" value="/admin/forum/questions/{{.question.ID}}">
+      <button class="btn btn-sm btn-ghost" type="submit">关闭讨论</button>
+    </form>
+    {{end}}
+    <form method="post" action="/admin/forum/questions/{{.question.ID}}" data-confirm="删除后无法恢复，确定吗？">
+      {{.csrf}}
+      <input type="hidden" name="action" value="delete">
+      <button class="btn btn-sm btn-danger" type="submit">删除问题</button>
+    </form>
+  </div>
+</article>
+
+{{$qComments := index .comments "question"}}
+<section class="card">
+  <h2 class="card-title">问题下的评论（{{len $qComments}}）</h2>
+  {{if $qComments}}
+  <ul class="moderation-list">
+    {{range $qComments}}
+    <li class="{{if eq .Status "hidden"}}is-hidden{{end}}">
+      <div class="moderation-body">
+        <p class="moderation-head"><strong>{{.Author.Name}}</strong> · {{humanTime .CreatedAt}}{{with .Region}} · {{.}}{{end}}</p>
+        <p class="moderation-text">{{.Content}}</p>
+      </div>
+      <div class="moderation-actions">
+        {{if eq .Status "hidden"}}
+        <form method="post" action="/admin/forum/comments/{{.ID}}">
+          {{$.csrf}}
+          <input type="hidden" name="action" value="show">
+          <input type="hidden" name="back" value="/admin/forum/questions/{{$.question.ID}}">
+          <button class="btn btn-sm btn-ghost" type="submit">恢复</button>
+        </form>
+        {{else}}
+        <form method="post" action="/admin/forum/comments/{{.ID}}">
+          {{$.csrf}}
+          <input type="hidden" name="action" value="hide">
+          <input type="hidden" name="back" value="/admin/forum/questions/{{$.question.ID}}">
+          <button class="btn btn-sm btn-ghost" type="submit">隐藏</button>
+        </form>
+        {{end}}
+        <form method="post" action="/admin/forum/comments/{{.ID}}" data-confirm="删除这条评论？">
+          {{$.csrf}}
+          <input type="hidden" name="action" value="delete">
+          <input type="hidden" name="back" value="/admin/forum/questions/{{$.question.ID}}">
+          <button class="btn btn-sm btn-danger" type="submit">删除</button>
+        </form>
+      </div>
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <p class="muted">暂无评论。</p>
+  {{end}}
+</section>
+
+<section class="card">
+  <h2 class="card-title">回答（{{len .answers}}）</h2>
+  {{if .answers}}
+  <div class="answer-list">
+    {{range .answers}}
+    <article class="answer {{if .Accepted}}is-accepted{{end}}">
+      <header class="answer-head">
+        <div>
+          <strong>{{.Author.Name}}</strong>
+          <span class="muted"> · {{humanTime .CreatedAt}}{{with .Region}} · {{.}}{{end}}</span>
+        </div>
+        <div class="answer-tags">
+          {{if .Accepted}}<span class="badge badge-ok">已采纳</span>{{end}}
+          {{if eq .Status "hidden"}}<span class="badge badge-muted">已隐藏</span>{{end}}
+        </div>
+      </header>
+      <div class="prose answer-body">{{md .Content}}</div>
+
+      {{$aComments := index $.comments (printf "answer-%d" .ID)}}
+      {{if $aComments}}
+      <ul class="moderation-list is-inline">
+        {{range $aComments}}
+        <li class="{{if eq .Status "hidden"}}is-hidden{{end}}">
+          <div class="moderation-body">
+            <p class="moderation-head"><strong>{{.Author.Name}}</strong> · {{humanTime .CreatedAt}}</p>
+            <p class="moderation-text">{{.Content}}</p>
+          </div>
+          <div class="moderation-actions">
+            {{if eq .Status "hidden"}}
+            <form method="post" action="/admin/forum/comments/{{.ID}}">
+              {{$.csrf}}
+              <input type="hidden" name="action" value="show">
+              <input type="hidden" name="back" value="/admin/forum/questions/{{$.question.ID}}">
+              <button class="btn btn-sm btn-ghost" type="submit">恢复</button>
+            </form>
+            {{else}}
+            <form method="post" action="/admin/forum/comments/{{.ID}}">
+              {{$.csrf}}
+              <input type="hidden" name="action" value="hide">
+              <input type="hidden" name="back" value="/admin/forum/questions/{{$.question.ID}}">
+              <button class="btn btn-sm btn-ghost" type="submit">隐藏</button>
+            </form>
+            {{end}}
+            <form method="post" action="/admin/forum/comments/{{.ID}}" data-confirm="删除这条评论？">
+              {{$.csrf}}
+              <input type="hidden" name="action" value="delete">
+              <input type="hidden" name="back" value="/admin/forum/questions/{{$.question.ID}}">
+              <button class="btn btn-sm btn-danger" type="submit">删除</button>
+            </form>
+          </div>
+        </li>
+        {{end}}
+      </ul>
+      {{end}}
+
+      <div class="answer-actions">
+        {{if eq .Status "hidden"}}
+        <form method="post" action="/admin/forum/answers/{{.ID}}">
+          {{$.csrf}}
+          <input type="hidden" name="action" value="show">
+          <input type="hidden" name="back" value="/admin/forum/questions/{{$.question.ID}}">
+          <button class="btn btn-sm btn-ghost" type="submit">恢复回答</button>
+        </form>
+        {{else}}
+        <form method="post" action="/admin/forum/answers/{{.ID}}">
+          {{$.csrf}}
+          <input type="hidden" name="action" value="hide">
+          <input type="hidden" name="back" value="/admin/forum/questions/{{$.question.ID}}">
+          <button class="btn btn-sm btn-ghost" type="submit">隐藏回答</button>
+        </form>
+        {{end}}
+        <form method="post" action="/admin/forum/answers/{{.ID}}" data-confirm="删除这条回答及其评论？">
+          {{$.csrf}}
+          <input type="hidden" name="action" value="delete">
+          <input type="hidden" name="back" value="/admin/forum/questions/{{$.question.ID}}">
+          <button class="btn btn-sm btn-danger" type="submit">删除回答</button>
+        </form>
+      </div>
+    </article>
+    {{end}}
+  </div>
+  {{else}}
+  <p class="muted">还没有回答。</p>
+  {{end}}
+</section>
+{{end}}

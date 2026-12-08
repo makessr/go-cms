@@ -1,0 +1,177 @@
+﻿{{define "content"}}
+{{$editing := .editing}}
+{{$id := 0}}
+{{if $editing}}{{$id = $editing.ID}}{{end}}
+
+<div class="page-head">
+  <div>
+    <h1>菜单</h1>
+    <p class="muted">管理前台左侧栏的导航，拖动左侧手柄可调整顺序；把一项拖到另一项下面会变成它的子菜单（只支持两级）。</p>
+  </div>
+</div>
+
+<div class="grid-sidebar">
+  <div>
+    <section class="card card-flush">
+      {{if .tree}}
+      <table class="table menu-table" id="menuTable">
+        <thead>
+          <tr>
+            <th class="col-drag" aria-label="拖动排序"></th>
+            <th class="col-order">顺序</th>
+            <th class="col-main">名称</th>
+            <th>链接</th>
+            <th>显示</th>
+            <th class="ta-right">操作</th>
+          </tr>
+        </thead>
+        <tbody id="menuBody">
+          {{range $i, $node := .tree}}
+          <tr class="menu-row" data-id="{{$node.ID}}" data-parent="0" data-has-children="{{if $node.Children}}1{{else}}0{{end}}" draggable="true">
+            <td class="col-drag"><span class="drag-handle" title="按住拖动">⋮⋮</span></td>
+            <td class="col-order">
+              <div class="order-actions">
+                <form method="post" action="/admin/menus/move/{{$node.ID}}?dir=up">
+                  {{$.csrf}}
+                  <button type="submit" class="icon-btn" title="同级上移" {{if eq $i 0}}disabled{{end}}>↑</button>
+                </form>
+                <form method="post" action="/admin/menus/move/{{$node.ID}}?dir=down">
+                  {{$.csrf}}
+                  <button type="submit" class="icon-btn" title="同级下移" {{if eq $i (sub (len $.tree) 1)}}disabled{{end}}>↓</button>
+                </form>
+              </div>
+            </td>
+            <td class="col-main">
+              <span class="menu-label">
+                {{if eq $node.Icon "home"}}<span class="menu-ico">⌂</span>{{else if eq $node.Icon "search"}}<span class="menu-ico">⌕</span>{{else if eq $node.Icon "page"}}<span class="menu-ico">▤</span>{{else if eq $node.Icon "feed"}}<span class="menu-ico">◔</span>{{else if eq $node.Icon "community"}}<span class="menu-ico">☰</span>{{else}}<span class="menu-ico">↗</span>{{end}}
+                <strong>{{$node.Label}}</strong>
+                {{if $node.Children}}<span class="badge badge-soft">含 {{len $node.Children}} 个子项</span>{{end}}
+              </span>
+              <p class="row-meta">{{if $node.Blank}}新窗口打开{{else}}当前窗口{{end}}{{if $node.ParentID}} · 子菜单{{end}}</p>
+            </td>
+            <td class="muted small">{{$node.URL}}</td>
+            <td>{{if $node.Visible}}<span class="badge badge-publish">显示</span>{{else}}<span class="badge">已隐藏</span>{{end}}</td>
+            <td class="ta-right">
+              <div class="row-actions">
+                <a class="link-btn" href="/admin/menus?edit={{$node.ID}}">编辑</a>
+                <form method="post" action="/admin/menus/delete/{{$node.ID}}" class="inline-form" data-confirm="确定删除菜单项「{{$node.Label}}」吗？它的子菜单会变为顶级菜单。">
+                  {{$.csrf}}
+                  <button type="submit" class="link-btn danger">删除</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {{range $j, $child := $node.Children}}
+          <tr class="menu-row menu-row-child" data-id="{{$child.ID}}" data-parent="{{$node.ID}}" draggable="true">
+            <td class="col-drag"><span class="drag-handle" title="按住拖动">⋮⋮</span></td>
+            <td class="col-order">
+              <div class="order-actions">
+                <form method="post" action="/admin/menus/move/{{$child.ID}}?dir=up">
+                  {{$.csrf}}
+                  <button type="submit" class="icon-btn" title="同级上移" {{if eq $j 0}}disabled{{end}}>↑</button>
+                </form>
+                <form method="post" action="/admin/menus/move/{{$child.ID}}?dir=down">
+                  {{$.csrf}}
+                  <button type="submit" class="icon-btn" title="同级下移" {{if eq $j (sub (len $node.Children) 1)}}disabled{{end}}>↓</button>
+                </form>
+              </div>
+            </td>
+            <td class="col-main">
+              <span class="menu-label">
+                <span class="menu-indent">└</span>
+                {{if eq $child.Icon "home"}}<span class="menu-ico">⌂</span>{{else if eq $child.Icon "search"}}<span class="menu-ico">⌕</span>{{else if eq $child.Icon "page"}}<span class="menu-ico">▤</span>{{else if eq $child.Icon "feed"}}<span class="menu-ico">◔</span>{{else if eq $child.Icon "community"}}<span class="menu-ico">☰</span>{{else}}<span class="menu-ico">↗</span>{{end}}
+                <strong>{{$child.Label}}</strong>
+              </span>
+              <p class="row-meta">子菜单{{if $child.Blank}} · 新窗口打开{{end}}</p>
+            </td>
+            <td class="muted small">{{$child.URL}}</td>
+            <td>{{if $child.Visible}}<span class="badge badge-publish">显示</span>{{else}}<span class="badge">已隐藏</span>{{end}}</td>
+            <td class="ta-right">
+              <div class="row-actions">
+                <a class="link-btn" href="/admin/menus?edit={{$child.ID}}">编辑</a>
+                <form method="post" action="/admin/menus/delete/{{$child.ID}}" class="inline-form" data-confirm="确定删除菜单项「{{$child.Label}}」吗？">
+                  {{$.csrf}}
+                  <button type="submit" class="link-btn danger">删除</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {{end}}
+          {{end}}
+        </tbody>
+      </table>
+      <p class="hint" id="menuDragHint">拖动每行左侧的 ⋮⋮ 可以排序；拖到另一行上会归到它的下面（最多两级）。</p>
+      {{else}}
+      <div class="empty-state">
+        <p class="empty-title">还没有菜单项</p>
+        <p class="muted">在右侧添加第一项，比如「首页」或「关于本站」。</p>
+      </div>
+      {{end}}
+    </section>
+
+    <p class="hint">搜索框和分类列表不在这里，去 <a href="/admin/settings#appearance">设置 → 侧栏与导航</a> 里开关。</p>
+  </div>
+
+  <aside>
+    <section class="card">
+      <h2 class="card-title">{{if $editing}}编辑菜单项{{else}}添加菜单项{{end}}</h2>
+      <form method="post" action="/admin/menus/save" class="form">
+        {{.csrf}}
+        <input type="hidden" name="id" value="{{$id}}">
+
+        <label class="field">
+          <span>名称</span>
+          <input type="text" name="label" value="{{if $editing}}{{$editing.Label}}{{end}}" placeholder="例如：关于本站" required autofocus>
+        </label>
+
+        <label class="field">
+          <span>链接</span>
+          <input type="text" name="url" value="{{if $editing}}{{$editing.URL}}{{end}}" placeholder="/page/about 或 https://example.com" required>
+        </label>
+
+        <label class="field">
+          <span>上级菜单</span>
+          <select name="parent_id">
+            <option value="0">顶级菜单</option>
+            {{range .parents}}
+            <option value="{{.ID}}" {{if and $editing $editing.ParentID (eq (derefUint $editing.ParentID) .ID)}}selected{{end}}>{{.Label}}</option>
+            {{end}}
+          </select>
+          <small class="field-hint">只有顶级菜单可选；子菜单不能再挂子菜单。</small>
+        </label>
+
+        <label class="field">
+          <span>图标</span>
+          <select name="icon">
+            {{range .icons}}
+            <option value="{{.Value}}" {{if or (and $editing (eq $editing.Icon .Value)) (and (not $editing) (eq .Value "link"))}}selected{{end}}>{{.Label}}</option>
+            {{end}}
+          </select>
+        </label>
+
+        <label class="field">
+          <span>排序（数字小的在前）</span>
+          <input type="number" name="sort_order" value="{{if $editing}}{{$editing.SortOrder}}{{end}}" placeholder="留空自动排到最后">
+        </label>
+
+        <label class="switch">
+          <input type="checkbox" name="visible" value="1" {{if or (not $editing) $editing.Visible}}checked{{end}}>
+          <span class="switch-track"></span>
+          <span>在前台显示</span>
+        </label>
+
+        <label class="switch">
+          <input type="checkbox" name="blank" value="1" {{if and $editing $editing.Blank}}checked{{end}}>
+          <span class="switch-track"></span>
+          <span>在新窗口打开</span>
+        </label>
+
+        <div class="btn-row">
+          <button type="submit" class="btn btn-primary">保存</button>
+          {{if $editing}}<a class="btn" href="/admin/menus">取消</a>{{end}}
+        </div>
+      </form>
+    </section>
+  </aside>
+</div>
+{{end}}

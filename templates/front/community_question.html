@@ -1,0 +1,213 @@
+{{define "content"}}
+<nav class="crumb-line"><a href="/">{{T $.lang `首页`}}</a><span>/</span><a href="/community">{{T $.lang `社区`}}</a><span>/</span><span>{{T $.lang `问题`}}</span></nav>
+
+<article class="q-detail">
+  <header class="q-detail-head">
+    <div class="q-detail-badges">
+      {{if eq .question.Status "closed"}}<span class="badge badge-muted">{{T $.lang `已关闭`}}</span>{{else if eq .question.Status "hidden"}}<span class="badge badge-muted">{{T $.lang `已隐藏`}}</span>{{else}}<span class="badge">{{T $.lang `讨论中`}}</span>{{end}}
+      {{if .acceptedID}}<span class="badge badge-ok">{{T $.lang `已解决`}}</span>{{end}}
+    </div>
+    <h1 class="q-detail-title">{{.question.Title}}</h1>
+    <div class="q-detail-meta">
+      <span class="q-author"><span class="q-avatar">{{if .question.Author.Avatar}}<img src="{{.question.Author.Avatar}}" alt="{{.question.Author.Name}}" loading="lazy" referrerpolicy="no-referrer">{{else}}{{initial .question.Author.Name}}{{end}}</span>{{.question.Author.Name}}{{template "role-badge" .question.Author.Role}}</span>
+      <span>{{relTime $.lang .question.CreatedAt}}</span>
+      <span>{{.question.Views}} {{T $.lang `浏览`}}</span>
+      <span>{{len .answers}} {{T $.lang `回答`}}</span>
+      {{with .question.Region}}<span class="q-region">{{T $.lang `来自`}} {{.}}</span>{{end}}
+    </div>
+    <div class="q-tags">
+      {{range .question.Tags}}<a class="chip" href="{{.URL}}">#{{.Name}}</a>{{end}}
+    </div>
+  </header>
+
+  <div class="prose q-detail-body">{{md .question.Content}}</div>
+
+  <div class="q-detail-actions">
+    <a class="btn is-ghost" href="#answers">{{T $.lang `查看回答`}}</a>
+    {{if .user}}
+    <form method="post" action="/community/q/{{.question.ID}}/follow">
+      {{.csrf}}
+      <button class="btn {{if .followed}}is-ghost{{else}}is-ghost{{end}}" type="submit">{{if .followed}}{{T $.lang `已关注 · 取消`}}{{else}}{{T $.lang `关注问题`}}{{end}}</button>
+    </form>
+    <a class="btn is-ghost" href="/messages/{{.question.Author.ID}}">{{T $.lang `私信作者`}}</a>
+    <details class="report-box">
+      <summary class="btn is-ghost">{{T $.lang `举报`}}</summary>
+      <form method="post" action="/community/report" class="report-form">
+        {{.csrf}}
+        <input type="hidden" name="target_type" value="question">
+        <input type="hidden" name="target_id" value="{{.question.ID}}">
+        <input type="hidden" name="back" value="{{.path}}">
+        <label class="field">
+          <span class="field-label">{{T $.lang `原因`}}</span>
+          <select name="reason">
+            <option>{{T $.lang `垃圾广告`}}</option>
+            <option>{{T $.lang `人身攻击`}}</option>
+            <option>{{T $.lang `违法违规`}}</option>
+            <option>{{T $.lang `侵犯隐私`}}</option>
+            <option>{{T $.lang `其他`}}</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-label">{{T $.lang `补充说明`}}</span>
+          <textarea name="detail" rows="2" placeholder="{{T $.lang `选填，最多 300 字`}}"></textarea>
+        </label>
+        <button class="btn is-primary is-sm" type="submit">{{T $.lang `提交举报`}}</button>
+      </form>
+    </details>
+    {{else}}<a class="btn is-primary" href="/login?next={{.path}}">{{T $.lang `登录后回答`}}</a>{{end}}
+    {{if .canModerate}}
+    <form method="post" action="/admin/forum/questions/{{.question.ID}}" data-confirm="{{T $.lang `确定要删除这个问题吗？`}}">
+      {{.csrf}}
+      <input type="hidden" name="action" value="delete">
+      <button class="btn is-danger" type="submit">{{T $.lang `删除问题`}}</button>
+    </form>
+    {{end}}
+  </div>
+</article>
+
+{{$qComments := index .comments "question"}}
+<section class="q-comments" id="discussion">
+  <h2 class="section-title">{{T $.lang `讨论`}}（{{len $qComments}}）</h2>
+  {{if $qComments}}
+  <ul class="comment-list">
+    {{range $qComments}}
+    <li class="comment">
+      <span class="q-avatar is-sm">{{if .Author.Avatar}}<img src="{{.Author.Avatar}}" alt="{{.Author.Name}}" loading="lazy" referrerpolicy="no-referrer">{{else}}{{initial .Author.Name}}{{end}}</span>
+      <div class="comment-body">
+        <p class="comment-head"><strong>{{.Author.Name}}</strong>{{template "role-badge" .Author.Role}}<time>{{relTime $.lang .CreatedAt}}</time>{{with .Region}}<span class="q-region">{{T $.lang `来自`}} {{.}}</span>{{end}}</p>
+        <p class="comment-text">{{.Content}}</p>
+      </div>
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <p class="section-note">{{T $.lang `还没有补充讨论。`}}</p>
+  {{end}}
+  {{if .user}}
+  <form class="comment-form" method="post" action="/community/comment">
+    {{.csrf}}
+    <input type="hidden" name="target_type" value="question">
+    <input type="hidden" name="target_id" value="{{.question.ID}}">
+    <input type="hidden" name="back" value="{{.path}}">
+    <input class="input" type="text" name="content" maxlength="2000" required placeholder="{{T $.lang `补充说明、追问一句…`}}" aria-label="评论">
+    <button class="btn is-ghost is-sm" type="submit">{{T $.lang `发布`}}</button>
+  </form>
+  {{else}}
+  <p class="section-note"><a href="/login?next={{.path}}">{{T $.lang `登录`}}</a> {{T $.lang `后可以参与讨论。`}}</p>
+  {{end}}
+</section>
+
+<section class="answers" id="answers">
+  <h2 class="section-title">{{len .answers}} {{T $.lang `个回答`}}</h2>
+  {{if .answers}}
+  <div class="answer-list">
+    {{range .answers}}
+    <article class="answer {{if .Accepted}}is-accepted{{end}}" id="answer-{{.ID}}">
+      <div class="answer-head">
+        <span class="q-avatar">{{if .Author.Avatar}}<img src="{{.Author.Avatar}}" alt="{{.Author.Name}}" loading="lazy" referrerpolicy="no-referrer">{{else}}{{initial .Author.Name}}{{end}}</span>
+        <div>
+          <strong class="answer-author">{{.Author.Name}}</strong>{{template "role-badge" .Author.Role}}
+          <p class="answer-meta">{{relTime $.lang .CreatedAt}}{{with .Region}} · {{T $.lang `来自`}} {{.}}{{end}}</p>
+        </div>
+        {{if .Accepted}}<span class="badge badge-ok">{{T $.lang `已采纳`}}</span>{{end}}
+      </div>
+      <div class="prose answer-body">{{md .Content}}</div>
+      <div class="answer-foot">
+        {{if and $.canAccept (not .Accepted)}}
+        <form method="post" action="/community/q/{{$.question.ID}}/accept/{{.ID}}">
+          {{$.csrf}}
+          <button class="btn is-ghost is-sm" type="submit">{{T $.lang `采纳这个回答`}}</button>
+        </form>
+        {{end}}
+        {{if $.user}}
+        <details class="report-box is-inline">
+          <summary>{{T $.lang `举报这个回答`}}</summary>
+          <form method="post" action="/community/report" class="report-form">
+            {{$.csrf}}
+            <input type="hidden" name="target_type" value="answer">
+            <input type="hidden" name="target_id" value="{{.ID}}">
+            <input type="hidden" name="back" value="{{$.path}}">
+            <label class="field">
+              <span class="field-label">{{T $.lang `原因`}}</span>
+              <select name="reason">
+                <option>{{T $.lang `垃圾广告`}}</option>
+                <option>{{T $.lang `人身攻击`}}</option>
+                <option>{{T $.lang `违法违规`}}</option>
+                <option>{{T $.lang `侵犯隐私`}}</option>
+                <option>{{T $.lang `其他`}}</option>
+              </select>
+            </label>
+            <button class="btn is-primary is-sm" type="submit">{{T $.lang `提交举报`}}</button>
+          </form>
+        </details>
+        {{end}}
+        {{if $.canModerate}}
+        <form method="post" action="/admin/forum/answers/{{.ID}}" data-confirm="{{T $.lang `确定要删除这条回答吗？`}}">
+          {{$.csrf}}
+          <input type="hidden" name="action" value="delete">
+          <input type="hidden" name="back" value="{{$.path}}">
+          <button class="btn is-danger is-sm" type="submit">{{T $.lang `删除`}}</button>
+        </form>
+        {{end}}
+      </div>
+
+      {{$comments := index $.comments (printf "answer-%d" .ID)}}
+      {{if $comments}}
+      <ul class="comment-list">
+        {{range $comments}}
+        <li class="comment">
+          <span class="q-avatar is-sm">{{if .Author.Avatar}}<img src="{{.Author.Avatar}}" alt="{{.Author.Name}}" loading="lazy" referrerpolicy="no-referrer">{{else}}{{initial .Author.Name}}{{end}}</span>
+          <div class="comment-body">
+            <p class="comment-head"><strong>{{.Author.Name}}</strong>{{template "role-badge" .Author.Role}}<time>{{relTime $.lang .CreatedAt}}</time></p>
+            <p class="comment-text">{{.Content}}</p>
+          </div>
+        </li>
+        {{end}}
+      </ul>
+      {{end}}
+      {{if $.user}}
+      <form class="comment-form" method="post" action="/community/comment">
+        {{$.csrf}}
+        <input type="hidden" name="target_type" value="answer">
+        <input type="hidden" name="target_id" value="{{.ID}}">
+        <input type="hidden" name="back" value="{{$.path}}">
+        <input class="input" type="text" name="content" maxlength="2000" placeholder="{{T $.lang `补充一句评论…`}}" aria-label="评论">
+        <button class="btn is-ghost is-sm" type="submit">{{T $.lang `评论`}}</button>
+      </form>
+      {{end}}
+    </article>
+    {{end}}
+  </div>
+  {{else}}
+  <p class="section-note">{{T $.lang `还没有回答，来说点有用的。`}}</p>
+  {{end}}
+</section>
+
+{{if .user}}
+<section class="compose" id="answer-form">
+  <h2 class="section-title">{{T $.lang `写下你的回答`}}</h2>
+  <form method="post" action="/community/q/{{.question.ID}}/answer" class="stack">
+    {{.csrf}}
+    <textarea class="textarea md-textarea" name="content" rows="7" required minlength="10" placeholder="{{T $.lang `支持 Markdown，把过程、代码和结论写清楚…`}}"></textarea>
+    <div class="form-actions">
+      <button class="btn is-primary" type="submit">{{T $.lang `发布回答`}}</button>
+      <span class="section-note">{{T $.lang `回答会被敏感词规则检查，请文明发言。`}}</span>
+    </div>
+  </form>
+</section>
+{{else}}
+<section class="compose compose-guest">
+  <p class="compose-title">{{T $.lang `登录后即可回答这个问题`}}</p>
+  <div class="form-actions">
+    <a class="btn is-primary" href="/login?next={{.path}}">{{T $.lang `登录`}}</a>
+    <a class="btn is-ghost" href="/register">{{T $.lang `注册账号`}}</a>
+  </div>
+</section>
+{{end}}
+
+{{if and .canModerate}}
+<section class="mod-note">
+  <p>{{T $.lang `管理员操作：`}}<a href="/admin/forum/questions/{{.question.ID}}">{{T $.lang `在后台审核这条问题`}}</a></p>
+</section>
+{{end}}
+{{end}}

@@ -1,0 +1,211 @@
+package cms
+
+import (
+	"net/http"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+)
+
+// buildRouter 注册前台、后台全部路由。
+func (a *App) buildRouter() *gin.Engine {
+	r := gin.New()
+	r.Use(gin.Logger(), gin.Recovery())
+	// 顺序很重要：先取提示消息，再校验 CSRF，最后加载登录态。
+	r.Use(a.flashMiddleware(), a.csrfMiddleware(), a.sessionMiddleware(), a.cacheBustMiddleware())
+	r.MaxMultipartMemory = 32 << 20
+	// 尚未安装时，除静态资源与安装页外的请求都导向安装向导。
+	r.Use(a.installGateMiddleware())
+
+	// 静态资源与附件：带 ETag，带版本号的地址可以长期缓存。
+	r.GET("/static/*filepath", a.serveStatic)
+	r.HEAD("/static/*filepath", a.serveStatic)
+	r.GET("/uploads/*filepath", a.serveUploads)
+	r.HEAD("/uploads/*filepath", a.serveUploads)
+
+	// 安装向导：安装完成后这两个路由会自行重定向到后台。
+	r.GET("/install", a.installPage)
+	r.POST("/install/test", a.installTest)
+	r.POST("/install", a.installSubmit)
+
+	// 主题自带的额外样式（themes/<name>/static/theme.css），切主题即生效。
+	r.GET("/theme.css", a.serveThemeCSS)
+	r.HEAD("/theme.css", a.serveThemeCSS)
+
+	// 前台
+	r.GET("/", a.publicHome)
+	r.GET("/archives/:slug", a.publicPost) // 兼容旧链接
+	if prefix := PostPrefix(); prefix != "archives" {
+		r.GET("/"+prefix+"/:slug", a.publicPost)
+	}
+	r.GET("/page/:slug", a.publicPage)
+	r.GET("/category/:slug", a.publicCategory)
+	r.GET("/tag/:slug", a.publicTag)
+	r.GET("/search", a.publicSearch)
+	r.POST("/comments", a.publicComment)
+	r.POST("/lang", a.frontLang)
+	r.GET("/feed.xml", a.publicFeed)
+
+	// 社区
+	r.GET("/community", a.communityHome)
+	r.GET("/community/ask", a.communityAskGet)
+	r.POST("/community/ask", a.communityAskPost)
+	r.GET("/community/q/:id", a.communityQuestion)
+	r.POST("/community/q/:id/answer", a.communityAnswerPost)
+	r.POST("/community/q/:id/accept/:aid", a.communityAccept)
+	r.POST("/community/comment", a.communityCommentPost)
+	r.GET("/community/tags", a.communityTags)
+	r.GET("/community/tag/:slug", a.communityTagPage)
+	r.GET("/community/users", a.communityUserRank)
+	r.GET("/u/:name", a.publicUserProfile)
+	r.POST("/community/q/:id/follow", a.communityToggleFollow)
+	r.POST("/community/report", a.communityReport)
+	r.GET("/notifications", a.communityNotifications)
+	r.POST("/notifications/read", a.communityNotificationsRead)
+	r.GET("/settings/notifications", a.notificationSettings)
+	r.POST("/settings/notifications", a.notificationSettingsSave)
+	r.GET("/messages", a.communityMessages)
+	r.GET("/messages/:id", a.communityMessageThread)
+	r.POST("/messages/send", a.communityMessageSend)
+	r.GET("/messages/blocked", a.communityBlocked)
+	r.POST("/messages/block/:id", a.communityMessageBlock)
+	r.POST("/messages/unblock/:id", a.communityMessageUnblock)
+
+	// 前台账号
+	r.GET("/login", a.frontLoginPage)
+	r.POST("/login", a.frontLoginPost)
+	r.GET("/register", a.registerPage)
+	r.POST("/register", a.registerPost)
+	r.POST("/logout", a.frontLogout)
+
+	// 邮件退订：链接里带签名令牌，不需要登录。
+	r.GET("/unsubscribe", a.unsubscribePage)
+	r.POST("/unsubscribe", a.unsubscribeSubmit)
+
+	// GEO / SEO
+	r.GET("/llms.txt", a.llmsTXT)
+	r.GET("/robots.txt", a.robotsTXT)
+	r.GET("/sitemap.xml", a.sitemapXML)
+
+	admin := r.Group("/admin")
+	{
+		admin.POST("/lang", a.adminLang)
+		admin.GET("/login", a.loginPage)
+		admin.POST("/login", a.loginPost)
+		admin.POST("/logout", a.logout)
+
+		auth := admin.Group("")
+		auth.Use(a.RequireAuth(), a.RequireStaff())
+		{
+			auth.GET("", a.adminDashboard)
+			auth.GET("/", a.adminDashboard)
+
+			auth.GET("/posts", a.adminPostsList)
+			auth.GET("/posts/new", a.adminPostNew)
+			auth.GET("/posts/edit/:id", a.adminPostEdit)
+			auth.POST("/posts/save", a.adminPostSave)
+			auth.POST("/posts/bulk", a.adminPostsBulk)
+			auth.POST("/posts/autosave", a.adminPostAutosave)
+			auth.GET("/posts/revisions/:id", a.adminPostRevisions)
+			auth.POST("/posts/restore/:id", a.adminPostRestore)
+			auth.POST("/posts/action/:id", a.adminPostAction)
+			auth.POST("/posts/quickdraft", a.adminQuickDraft)
+
+			auth.GET("/media", a.adminMediaList)
+			auth.GET("/media/json", a.adminMediaAPI)
+			auth.POST("/media/upload", a.adminMediaUpload)
+			auth.POST("/media/delete/:id", a.adminMediaDelete)
+			auth.POST("/media/batch-delete", a.adminMediaBatchDelete)
+			auth.POST("/media/replace/:id", a.adminMediaReplace)
+			auth.POST("/upload", a.adminUploadAPI)
+
+			auth.GET("/comments", a.adminCommentsList)
+			auth.POST("/comments/action/:id", a.adminCommentAction)
+
+			auth.GET("/announcements", a.adminAnnouncements)
+			auth.GET("/announcements/new", a.adminAnnouncementNew)
+			auth.GET("/announcements/:id/edit", a.adminAnnouncementEdit)
+			auth.POST("/announcements/save", a.adminAnnouncementSave)
+			auth.POST("/announcements/delete/:id", a.adminAnnouncementDelete)
+
+			auth.GET("/categories", a.adminCategories)
+			auth.GET("/tags", a.adminTags)
+			auth.POST("/terms/save", a.adminTermSave)
+			auth.POST("/terms/delete/:id", a.adminTermDelete)
+
+			auth.GET("/menus", a.adminMenus)
+			auth.POST("/menus/save", a.adminMenuSave)
+			auth.POST("/menus/delete/:id", a.adminMenuDelete)
+			auth.POST("/menus/move/:id", a.adminMenuMove)
+			auth.POST("/menus/reorder", a.adminMenuReorder)
+
+			auth.GET("/themes", a.RequireRole(RoleAdmin), a.adminThemes)
+			auth.POST("/themes", a.RequireRole(RoleAdmin), a.adminThemeActivate)
+			auth.POST("/themes/appearance", a.RequireRole(RoleAdmin), a.adminThemeAppearance)
+			// 社区管理
+			auth.GET("/forum/questions", a.adminForumQuestions)
+			auth.GET("/forum/questions/:id", a.adminForumQuestion)
+			auth.POST("/forum/questions/:id", a.adminQuestionAction)
+			auth.POST("/forum/answers/:id", a.adminAnswerAction)
+			auth.POST("/forum/comments/:id", a.adminForumCommentAction)
+			auth.GET("/forum/tags", a.adminForumTags)
+			auth.POST("/forum/tags/save", a.adminForumTagSave)
+			auth.POST("/forum/tags/delete/:id", a.adminForumTagDelete)
+			auth.GET("/forum/reports", a.adminForumReports)
+			auth.POST("/forum/reports/:id", a.adminReportAction)
+			auth.GET("/forum/hits", a.adminForumHits)
+			auth.GET("/forum/hits/export.csv", a.adminForumHitsExport)
+			auth.POST("/forum/hits/delete/:id", a.adminForumHitDelete)
+			auth.POST("/forum/hits/clear", a.adminForumHitsClear)
+			auth.GET("/forum/words", a.adminForumWords)
+			auth.POST("/forum/words", a.adminForumWordsPolicy)
+			auth.POST("/forum/words/save", a.adminForumWordSave)
+			auth.POST("/forum/words/delete/:id", a.adminForumWordDelete)
+
+			auth.GET("/users", a.RequireRole(RoleAdmin), a.adminUsers)
+			auth.GET("/users/new", a.RequireRole(RoleAdmin), a.adminUserNew)
+			auth.GET("/users/edit/:id", a.RequireRole(RoleAdmin), a.adminUserEdit)
+			auth.POST("/users/save", a.RequireRole(RoleAdmin), a.adminUserSave)
+			auth.POST("/users/delete/:id", a.RequireRole(RoleAdmin), a.adminUserDelete)
+
+			auth.GET("/settings", a.RequireRole(RoleAdmin), a.adminSettingsGet)
+			auth.POST("/settings", a.RequireRole(RoleAdmin), a.adminSettingsSave)
+			auth.POST("/settings/storage-test", a.RequireRole(RoleAdmin), a.adminStorageTest)
+			auth.POST("/settings/mail-test", a.RequireRole(RoleAdmin), a.adminSettingsMailTest)
+
+			auth.GET("/backup", a.RequireRole(RoleAdmin), a.adminBackup)
+			auth.GET("/backup/download", a.RequireRole(RoleAdmin), a.adminBackupDownload)
+			auth.POST("/backup/restore", a.RequireRole(RoleAdmin), a.adminBackupRestore)
+
+			auth.GET("/profile", a.adminProfileGet)
+			auth.POST("/profile", a.adminProfileSave)
+			auth.POST("/profile/password", a.adminPasswordSave)
+		}
+	}
+
+	// 固定链接前缀可以在运行时修改，用 NoRoute 兜底匹配当前前缀。
+	r.NoRoute(func(c *gin.Context) {
+		if c.Request.Method == http.MethodGet {
+			trimmed := strings.Trim(c.Request.URL.Path, "/")
+			parts := strings.Split(trimmed, "/")
+			if len(parts) == 2 && parts[0] == PostPrefix() && parts[1] != "" {
+				c.Params = gin.Params{{Key: "slug", Value: parts[1]}}
+				a.publicPost(c)
+				return
+			}
+		}
+		a.publicNotFound(c)
+	})
+	return r
+}
+
+// cacheBustMiddleware 在任何写请求后让前台缓存整体失效。
+// 内容变更都发生在 POST/PUT/PATCH/DELETE 上，按方法判断足够精确。
+func (a *App) cacheBustMiddleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead && c.Request.Method != http.MethodOptions {
+			a.cache.Bump()
+		}
+		c.Next()
+	}
+}

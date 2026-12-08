@@ -1,0 +1,76 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>安装 · Go CMS</title>
+<link rel="stylesheet" href="/static/admin.css?v={{.asset_version}}">
+<style>
+  body.install-body { background: #eef1f7; min-height: 100vh; }
+  .install-shell { max-width: 880px; margin: 0 auto; padding: 48px 20px 80px; }
+  .install-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
+  .install-brand .logo { width: 44px; height: 44px; border-radius: 12px; background: linear-gradient(135deg, #4f46e5, #7c7cf5); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 20px; }
+  .install-brand strong { display: block; font-size: 17px; }
+  .install-brand span { font-size: 12px; color: #6b7280; letter-spacing: .08em; }
+  .install-card { background: #fff; border: 1px solid #e6e9f0; border-radius: 16px; box-shadow: 0 18px 40px rgba(17, 24, 39, .06); padding: 28px; }
+  .install-card h1 { font-size: 22px; margin: 0 0 6px; }
+  .install-card .sub { color: #6b7280; font-size: 13px; margin: 0 0 22px; }
+  .driver-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 8px 0 22px; }
+  .driver { border: 1px solid #e3e7ef; border-radius: 12px; padding: 14px; cursor: pointer; transition: .15s; }
+  .driver:hover { border-color: #c7d2fe; }
+  .driver input { display: none; }
+  .driver strong { display: block; font-size: 14px; }
+  .driver span { font-size: 12px; color: #6b7280; }
+  .driver.is-on { border-color: #4f46e5; box-shadow: 0 0 0 3px rgba(79, 70, 229, .12); }
+  .driver-fields { display: none; }
+  .driver-fields.is-on { display: block; }
+  .install-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 22px; }
+  .install-alert { border-radius: 10px; padding: 10px 12px; font-size: 13px; margin-bottom: 16px; }
+  .install-alert.is-error { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+  .install-alert.is-ok { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+  .install-card .field { margin-bottom: 14px; }
+  .install-card .field label { display: block; font-size: 13px; font-weight: 600; color: #374151; margin-bottom: 6px; }
+  .install-card .input {
+    width: 100%; height: 40px; padding: 0 12px; font-size: 14px;
+    border: 1px solid #d8dee9; border-radius: 8px; background: #fff; color: #111827;
+    box-sizing: border-box;
+  }
+  .install-card select.input { padding-right: 28px; }
+  .install-card .input:focus { outline: none; border-color: #4f46e5; box-shadow: 0 0 0 3px rgba(79, 70, 229, .12); }
+  .install-card .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+  .install-card .field-hint { margin: 6px 0 0; font-size: 12px; color: #6b7280; }
+  .install-card hr.divider { border: 0; border-top: 1px solid #edf0f5; margin: 20px 0 18px; }
+  .install-actions .btn + .btn { margin-top: 0; }
+  @media (max-width: 640px) { .install-card .field-grid { grid-template-columns: 1fr; } }  .install-foot { margin-top: 18px; font-size: 12px; color: #9aa3b2; text-align: center; }
+  @media (max-width: 640px) { .driver-grid { grid-template-columns: 1fr; } .install-card { padding: 20px; } }
+</style>
+</head>
+<body class="install-body">
+<div class="install-shell">
+  <div class="install-brand">
+    <div class="logo">G</div>
+    <div><strong>Go CMS 安装向导</strong><span>SETUP WIZARD</span></div>
+  </div>
+  {{template "content" .}}
+  <p class="install-foot">配置会写入 data/config.json，之后可在后台「设置」中查看。</p>
+</div>
+<script>
+(function () {
+  var drivers = document.querySelectorAll(".driver");
+  var groups = document.querySelectorAll(".driver-fields");
+  function sync(value) {
+    drivers.forEach(function (d) { d.classList.toggle("is-on", d.getAttribute("data-driver") === value); });
+    groups.forEach(function (g) { g.classList.toggle("is-on", g.getAttribute("data-driver") === value); });
+  }
+  drivers.forEach(function (d) {
+    d.addEventListener("click", function () {
+      var input = d.querySelector("input");
+      if (input) { input.checked = true; sync(input.value); }
+    });
+  });
+  var checked = document.querySelector(".driver input:checked");
+  if (checked) { sync(checked.value); }
+})();
+</script>
+</body>
+</html>

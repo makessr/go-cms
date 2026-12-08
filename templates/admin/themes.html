@@ -1,0 +1,70 @@
+﻿<!DOCTYPE html>
+{{define "content"}}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">主题</h1>
+    <p class="page-desc">前台的外观由主题决定：主题可以提供自己的模板与样式，也可以只覆盖样式。</p>
+  </div>
+  <a class="btn" href="/" target="_blank" rel="noopener">前台预览</a>
+</div>
+
+<div class="card">
+  <h2 class="card-title">可用主题</h2>
+  <div class="theme-grid">
+    {{range .themes}}
+    <div class="theme-card {{if eq $.current .Name}}is-current{{end}}">
+      <div class="theme-art theme-art-{{.Name}}">
+        <span class="theme-art-bar"></span>
+        <span class="theme-art-line"></span>
+        <span class="theme-art-line short"></span>
+      </div>
+      <div class="theme-body">
+        <div class="theme-head">
+          <strong>{{.Label}}</strong>
+          {{if eq $.current .Name}}<span class="badge badge-published">使用中</span>{{end}}
+        </div>
+        <p class="theme-desc">{{.Description}}</p>
+        <p class="theme-meta">模板名 {{.Name}}{{if .Version}} · v{{.Version}}{{end}}{{if .Author}} · {{.Author}}{{end}}</p>
+        {{if ne $.current .Name}}
+        <form method="post" action="/admin/themes">
+          {{$.csrf}}
+          <input type="hidden" name="theme" value="{{.Name}}">
+          <button class="btn btn-sm btn-primary" type="submit">启用</button>
+        </form>
+        {{else}}
+        <span class="muted small">当前主题</span>
+        {{end}}
+      </div>
+    </div>
+    {{end}}
+  </div>
+</div>
+
+<div class="card">
+  <h2 class="card-title">外观设置</h2>
+  <p class="card-hint">主色、圆角和内容宽度对所有主题生效，切换主题后保留。</p>
+  <form method="post" action="/admin/themes/appearance">
+    {{.csrf}}
+    <div class="field-grid">
+      <div class="field">
+        <label for="accent">主色</label>
+        <div class="color-field">
+          <input type="color" id="accent" name="accent" value="{{.site.Accent}}">
+          <input type="text" name="accent_text" value="{{.site.Accent}}" readonly>
+        </div>
+      </div>
+      <div class="field">
+        <label>内容宽度</label>
+        <p class="card-hint" style="margin:8px 0 0">当前 {{.site.ContentWidth}}px，在「设置 → 阅读」里修改。</p>
+      </div>
+      <div class="field">
+        <label for="radius">圆角（px）</label>
+        <input type="number" id="radius" name="radius" min="0" max="28" step="1" value="{{.site.Radius}}">
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-primary" type="submit">保存外观</button>
+    </div>
+  </form>
+</div>
+{{end}}

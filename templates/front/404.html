@@ -1,0 +1,11 @@
+﻿{{define "content"}}
+<section class="notfound">
+  <p class="notfound-code">404</p>
+  <h1>{{T $.lang `这个页面走丢了`}}</h1>
+  <p class="page-sub">{{T $.lang `链接可能已经失效，或者内容被移走了。`}}</p>
+  <div class="hero-actions">
+    <a class="btn is-primary" href="/">{{T $.lang `回到首页`}}</a>
+    <a class="btn" href="/search">{{T $.lang `站内搜索`}}</a>
+  </div>
+</section>
+{{end}}

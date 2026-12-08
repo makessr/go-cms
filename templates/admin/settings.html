@@ -1,0 +1,425 @@
+{{define "content"}}
+<div class="page-head">
+  <div>
+    <h1>设置</h1>
+    <p class="muted">站点的基本信息、阅读与评论策略。</p>
+  </div>
+</div>
+
+<form method="post" action="/admin/settings" class="form settings-form">
+  {{.csrf}}
+
+  <section class="card">
+    <h2 class="card-title">基本信息</h2>
+    <div class="field-grid">
+      <label class="field">
+        <span>站点标题</span>
+        <input type="text" name="site_title" value="{{index .settings "site_title"}}" required>
+      </label>
+      <label class="field">
+        <span>副标题</span>
+        <input type="text" name="site_tagline" value="{{index .settings "site_tagline"}}">
+      </label>
+    </div>
+    <label class="field">
+      <span>站点描述</span>
+      <textarea name="site_description" rows="2" placeholder="用于页脚与 SEO 描述">{{index .settings "site_description"}}</textarea>
+    </label>
+    <div class="field-grid">
+      <label class="field">
+        <span>站点地址</span>
+        <input type="url" name="site_url" value="{{index .settings "site_url"}}" placeholder="https://example.com（留空使用当前域名）">
+      </label>
+      <label class="field">
+        <span>管理员邮箱</span>
+        <input type="email" name="admin_email" value="{{index .settings "admin_email"}}">
+      </label>
+    </div>
+    <label class="field">
+      <span>SEO 关键词</span>
+      <input type="text" name="site_keywords" value="{{index .settings "site_keywords"}}" placeholder="用英文逗号分隔">
+    </label>
+    <label class="field">
+      <span>页脚文字</span>
+      <textarea name="footer_text" rows="2" placeholder="留空显示「© 年份 站点标题」，支持 HTML（会做基础清洗）">{{index .settings "footer_text"}}</textarea>
+    </label>
+    <label class="field">
+      <span>页脚链接</span>
+      <textarea name="footer_links" rows="3" placeholder="每行一个，格式：文字|链接&#10;RSS|/feed.xml&#10;关于|/page/about">{{index .settings "footer_links"}}</textarea>
+      <small class="hint">留空则显示默认的 RSS / 关于 / 管理后台</small>
+    </label>
+  </section>
+
+  <section class="card">
+    <h2 class="card-title">站点 Logo 与图标</h2>
+    <div class="field-grid">
+      <label class="field">
+        <span>站点 Logo</span>
+        <div class="media-input">
+          <input type="text" name="site_logo" id="siteLogo" value="{{index .settings "site_logo"}}" placeholder="/uploads/... 或 https://...">
+          <button type="button" class="btn btn-sm" data-upload-target="siteLogo" data-upload-preview="logoPreview">上传</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-upload-clear="siteLogo" data-upload-preview="logoPreview">清除</button>
+        </div>
+        <span class="image-preview image-preview-logo">
+          <img id="logoPreview" src="{{index .settings "site_logo"}}" alt="" {{if not (index .settings "site_logo")}}hidden{{end}}>
+          <em>未设置时显示内置图标</em>
+        </span>
+        <small class="hint">建议正方形或近正方形，前台左上角与后台侧栏都会使用。</small>
+      </label>
+      <label class="field">
+        <span>站点图标（favicon）</span>
+        <div class="media-input">
+          <input type="text" name="site_favicon" id="siteFavicon" value="{{index .settings "site_favicon"}}" placeholder="/uploads/... 或 https://...">
+          <button type="button" class="btn btn-sm" data-upload-target="siteFavicon" data-upload-preview="faviconPreview">上传</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-upload-clear="siteFavicon" data-upload-preview="faviconPreview">清除</button>
+        </div>
+        <span class="image-preview image-preview-icon">
+          <img id="faviconPreview" src="{{index .settings "site_favicon"}}" alt="" {{if not (index .settings "site_favicon")}}hidden{{end}}>
+          <em>未设置时使用内置图标</em>
+        </span>
+        <small class="hint">浏览器标签页图标，建议 64×64 或更大的正方形图片。</small>
+      </label>
+    </div>
+    </section>
+
+      <section class="card">
+    <h2 class="card-title">站点公告</h2>
+    <p class="card-desc">显示在右侧栏最上方，适合放活动、维护或版本说明。公告内容在「公告」页维护，可同时挂多条。</p>
+    <div class="switch-row">
+      <div class="switch-text"><strong>显示公告</strong><p class="muted">关闭后前台不渲染这块。</p></div>
+      <input type="hidden" name="announce_enabled" value="0">
+      <label class="switch"><input type="checkbox" name="announce_enabled" value="1" {{if ne (index .settings "announce_enabled") "0"}}checked{{end}}><span class="switch-track"></span></label>
+    </div>
+    <label class="field"><span>面板标题</span><input type="text" name="announce_title" value="{{index .settings "announce_title"}}" maxlength="40" placeholder="站点公告"></label>
+    <p class="field-hint">公告正文、链接和发布时间请到 <a href="/admin/announcements">公告</a> 页维护。</p>
+  </section>
+
+  <section class="card">
+    <h2 class="card-title">悬浮按钮</h2>
+    <p class="card-desc">前台右下角的竖排按钮组，最多三个自定义入口，另带一个「回到顶部」。</p>
+    <div class="switch-row">
+      <div class="switch-text"><strong>显示悬浮按钮</strong><p class="muted">小屏幕上会自动隐藏。</p></div>
+      <input type="hidden" name="float_buttons_enabled" value="0">
+      <label class="switch"><input type="checkbox" name="float_buttons_enabled" value="1" {{if ne (index .settings "float_buttons_enabled") "0"}}checked{{end}}><span class="switch-track"></span></label>
+    </div>
+    <div class="field-grid">
+      <label class="field"><span>按钮 1 文字</span><input type="text" name="float1_label" value="{{index .settings "float1_label"}}" maxlength="12" placeholder="联系我们"></label>
+      <label class="field"><span>按钮 1 链接</span><input type="text" name="float1_url" value="{{index .settings "float1_url"}}" placeholder="/page/about 或 https://..."></label>
+      <label class="field"><span>按钮 2 文字</span><input type="text" name="float2_label" value="{{index .settings "float2_label"}}" maxlength="12" placeholder="RSS"></label>
+      <label class="field"><span>按钮 2 链接</span><input type="text" name="float2_url" value="{{index .settings "float2_url"}}" placeholder="/feed.xml"></label>
+      <label class="field"><span>按钮 3 文字</span><input type="text" name="float3_label" value="{{index .settings "float3_label"}}" maxlength="12" placeholder="社区"></label>
+      <label class="field"><span>按钮 3 链接</span><input type="text" name="float3_url" value="{{index .settings "float3_url"}}" placeholder="/community"></label>
+    </div>
+    <p class="field-hint">链接留空即不显示该按钮；按钮上显示文字的首字符，鼠标悬停可看全称。</p>
+  </section>
+<section class="card">
+    <h2 class="card-title">首页幻灯片</h2>
+    <p class="card-desc">最多三张，配上标题与链接就会出现在首页顶部；全部留空时显示默认的站点介绍卡片。</p>
+    <div class="banner-row">
+      <div class="field">
+        <span>幻灯片 1 图片</span>
+        <div class="media-input">
+          <input type="text" name="banner1_image" id="banner1Image" value="{{index .settings "banner1_image"}}" placeholder="/uploads/... 或 https://...">
+          <button type="button" class="btn btn-sm" data-upload-target="banner1Image" data-upload-preview="banner1Preview">上传</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-upload-clear="banner1Image" data-upload-preview="banner1Preview">清除</button>
+        </div>
+        <span class="image-preview image-preview-wide"><img id="banner1Preview" src="{{index .settings "banner1_image"}}" alt="" {{if not (index .settings "banner1_image")}}hidden{{end}}><em>留空则不显示这一张</em></span>
+      </div>
+      <div class="field-grid">
+        <label class="field"><span>标题</span><input type="text" name="banner1_title" value="{{index .settings "banner1_title"}}" maxlength="60" placeholder="例如：本周更新"></label>
+        <label class="field"><span>链接</span><input type="text" name="banner1_link" value="{{index .settings "banner1_link"}}" placeholder="/archives/... 或 https://..."></label>
+      </div>
+      <label class="field"><span>说明文字</span><input type="text" name="banner1_text" value="{{index .settings "banner1_text"}}" maxlength="120" placeholder="一句话描述，可留空"></label>
+    </div>
+    <div class="banner-row">
+      <div class="field">
+        <span>幻灯片 2 图片</span>
+        <div class="media-input">
+          <input type="text" name="banner2_image" id="banner2Image" value="{{index .settings "banner2_image"}}" placeholder="/uploads/... 或 https://...">
+          <button type="button" class="btn btn-sm" data-upload-target="banner2Image" data-upload-preview="banner2Preview">上传</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-upload-clear="banner2Image" data-upload-preview="banner2Preview">清除</button>
+        </div>
+        <span class="image-preview image-preview-wide"><img id="banner2Preview" src="{{index .settings "banner2_image"}}" alt="" {{if not (index .settings "banner2_image")}}hidden{{end}}><em>留空则不显示这一张</em></span>
+      </div>
+      <div class="field-grid">
+        <label class="field"><span>标题</span><input type="text" name="banner2_title" value="{{index .settings "banner2_title"}}" maxlength="60" placeholder="例如：本周更新"></label>
+        <label class="field"><span>链接</span><input type="text" name="banner2_link" value="{{index .settings "banner2_link"}}" placeholder="/archives/... 或 https://..."></label>
+      </div>
+      <label class="field"><span>说明文字</span><input type="text" name="banner2_text" value="{{index .settings "banner2_text"}}" maxlength="120" placeholder="一句话描述，可留空"></label>
+    </div>
+    <div class="banner-row">
+      <div class="field">
+        <span>幻灯片 3 图片</span>
+        <div class="media-input">
+          <input type="text" name="banner3_image" id="banner3Image" value="{{index .settings "banner3_image"}}" placeholder="/uploads/... 或 https://...">
+          <button type="button" class="btn btn-sm" data-upload-target="banner3Image" data-upload-preview="banner3Preview">上传</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-upload-clear="banner3Image" data-upload-preview="banner3Preview">清除</button>
+        </div>
+        <span class="image-preview image-preview-wide"><img id="banner3Preview" src="{{index .settings "banner3_image"}}" alt="" {{if not (index .settings "banner3_image")}}hidden{{end}}><em>留空则不显示这一张</em></span>
+      </div>
+      <div class="field-grid">
+        <label class="field"><span>标题</span><input type="text" name="banner3_title" value="{{index .settings "banner3_title"}}" maxlength="60" placeholder="例如：本周更新"></label>
+        <label class="field"><span>链接</span><input type="text" name="banner3_link" value="{{index .settings "banner3_link"}}" placeholder="/archives/... 或 https://..."></label>
+      </div>
+      <label class="field"><span>说明文字</span><input type="text" name="banner3_text" value="{{index .settings "banner3_text"}}" maxlength="120" placeholder="一句话描述，可留空"></label>
+    </div>
+  </section>
+<section class="card">
+    <h2 class="card-title">阅读</h2>
+    <div class="field-grid">
+      <label class="field">
+        <span>每页文章数</span>
+        <input type="number" name="posts_per_page" min="1" max="100" value="{{index .settings "posts_per_page"}}">
+      </label>
+      <label class="field">
+        <span>固定链接前缀</span>
+        <input type="text" name="permalink_prefix" value="{{index .settings "permalink_prefix"}}" placeholder="archives" maxlength="40">
+        <small class="hint">文章地址形如 <code>/前缀/别名</code>，只能用小写字母、数字和连字符；旧地址 <code>/archives/别名</code> 始终可用。</small>
+      </label>
+      <label class="field">
+        <span>默认分享图片（OG Image）</span>
+        <input type="text" name="seo_default_og_image" value="{{index .settings "seo_default_og_image"}}" placeholder="/uploads/… 或 https://…">
+        <small class="hint">文章没有单独设置分享图片时使用。</small>
+      </label>
+      <label class="field">
+        <span>前台页面宽度</span>
+        <input type="number" name="theme_content_width" min="960" max="1600" step="10" value="{{if index .settings "theme_content_width"}}{{index .settings "theme_content_width"}}{{else}}1200{{end}}">
+        <small class="hint">内容区最大宽度，单位 px，默认 1200；窄屏时自动收窄。</small>
+      </label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 class="card-title">社区</h2>
+    <div class="switch-row">
+      <div>
+        <strong>启用社区</strong>
+        <p class="muted">关闭后前台 /community 与注册入口返回 404。</p>
+      </div>
+      <input type="hidden" name="community_enabled" value="0">
+      <label class="switch">
+        <input type="checkbox" name="community_enabled" value="1" {{if eq (index .settings "community_enabled") "1"}}checked{{end}}>
+        <span class="switch-track"></span>
+      </label>
+    </div>
+    <div class="switch-row">
+      <div>
+        <strong>启用敏感词过滤</strong>
+        <p class="muted">在提问、回答、评论提交时检查词库，命中后按策略处理。</p>
+      </div>
+      <input type="hidden" name="sensitive_words_enabled" value="0">
+      <label class="switch">
+        <input type="checkbox" name="sensitive_words_enabled" value="1" {{if eq (index .settings "sensitive_words_enabled") "1"}}checked{{end}}>
+        <span class="switch-track"></span>
+      </label>
+    </div>
+    <div class="field-grid">
+      <label class="field">
+        <span class="field-label">每页问题数</span>
+        <input type="number" name="community_per_page" min="5" max="50" value="{{index .settings "community_per_page"}}">
+        <span class="field-hint">5–50，默认 15。</span>
+      </label>
+      <label class="field">
+        <span class="field-label">命中敏感词时</span>
+        <select name="sensitive_words_action">
+          <option value="mask" {{if eq (index .settings "sensitive_words_action") "mask"}}selected{{end}}>替换为 **</option>
+          <option value="block" {{if eq (index .settings "sensitive_words_action") "block"}}selected{{end}}>拒绝提交</option>
+        </select>
+
+        <span class="field-hint">词库管理在「社区 → 敏感词」，标签在「社区 → 社区标签」。</span>
+      </label>
+
+    </div>
+  </section>
+  <section class="card" id="appearance">
+    <h2 class="card-title">侧栏与导航</h2>
+    <p class="hint">左侧导航项本身在 <a href="/admin/menus">菜单</a> 页面管理，这里控制搜索框、分类列表和右侧小部件是否显示。</p>
+    <label class="switch">
+      <input type="checkbox" name="nav_search_enabled" value="1" {{if eq (index .settings "nav_search_enabled") "1"}}checked{{end}}>
+      <span class="switch-track"></span>
+      <span>左侧栏显示搜索框</span>
+    </label>
+    <label class="switch">
+      <input type="checkbox" name="nav_categories_enabled" value="1" {{if eq (index .settings "nav_categories_enabled") "1"}}checked{{end}}>
+      <span class="switch-track"></span>
+      <span>左侧栏显示分类列表</span>
+    </label>
+
+  </section>
+
+  <section class="card" id="widgets">
+    <h2 class="card-title">侧栏小部件</h2>
+    <p class="hint">右侧四张卡片都可以改标题、写自己的内容。正文支持 HTML（会被白名单清洗）；留空则显示内置数据或默认文案。</p>
+    {{range .widgets}}
+    <div class="widget-form" data-widget="{{.Key}}">
+      <div class="widget-form-head">
+        <strong>{{.Label}}</strong>
+        <label class="switch switch-sm">
+          <input type="checkbox" name="sidebar_{{.Key}}_enabled" value="1" {{if .Enabled}}checked{{end}}>
+          <span class="switch-track"></span>
+          <span>显示</span>
+        </label>
+      </div>
+      <div class="field-grid">
+        <label class="field">
+          <span>标题</span>
+          <input type="text" name="sidebar_{{.Key}}_title" value="{{.Title}}" placeholder="留空使用「{{.Label}}」">
+        </label>
+        <label class="field">
+          <span>自定义正文（可选）</span>
+          <textarea name="sidebar_{{.Key}}_content" rows="4" placeholder="例如：一句介绍，或一段 HTML">{{.Content}}</textarea>
+          <small class="field-hint">{{.Hint}}</small>
+        </label>
+      </div>
+    </div>
+    {{end}}
+  </section>
+
+  <section class="card" id="sidebar-layout">
+    <h2 class="card-title">侧栏方案</h2>
+    <p class="hint">每类页面可以单独选择右侧显示哪些模块，用 ↑↓ 调整先后顺序（越靠上越靠前）。社区页面使用社区版侧栏，不受此处影响。</p>
+    {{range .sidebarLayouts}}
+    {{$t := .Type}}
+    <div class="layout-block">
+      <div class="layout-head"><strong>{{.Label}}</strong><span>{{.Hint}}</span></div>
+      {{range .Modules}}
+      <div class="layout-row">
+        <input type="hidden" name="sb_{{$t}}_{{.Key}}" value="0">
+        <label class="switch switch-sm">
+          <input type="checkbox" name="sb_{{$t}}_{{.Key}}" value="1" {{if .Enabled}}checked{{end}}>
+          <span class="switch-track"></span>
+          <span>{{.Label}}</span>
+        </label>
+        <div class="order-actions">
+          <input type="hidden" name="sb_{{$t}}_{{.Key}}_n" value="{{.Order}}">
+          <button type="button" class="icon-btn" data-move="up" title="上移" aria-label="上移">↑</button>
+          <button type="button" class="icon-btn" data-move="down" title="下移" aria-label="下移">↓</button>
+        </div>
+      </div>
+      {{end}}
+    </div>
+    {{end}}
+    <p class="hint">「站点公告」需要先在上方「站点公告」卡片里填写标题、正文或链接才会显示。</p>
+  </section>
+
+  <section class="card">
+    <h2 class="card-title">评论</h2>
+    <label class="switch">
+      <input type="checkbox" name="comments_enabled" value="1" {{if eq (index .settings "comments_enabled") "1"}}checked{{end}}>
+      <span class="switch-track"></span>
+      <span>允许访客评论</span>
+    </label>
+    <label class="switch">
+      <input type="checkbox" name="comment_moderation" value="1" {{if eq (index .settings "comment_moderation") "1"}}checked{{end}}>
+      <span class="switch-track"></span>
+      <span>新评论需要审核后显示</span>
+    </label>
+  </section>
+
+  <section class="card">
+    <h2 class="card-title">文件存储</h2>
+    <p class="hint">上传的图片与附件写入所选存储；切换驱动只影响之后上传的文件，旧文件仍留在原存储。</p>
+    {{$driver := index .settings "storage_driver"}}
+    {{$secret := index .settings "storage_secret_key"}}
+    <label class="field">
+      <span>存储驱动</span>
+      <select name="storage_driver" id="storageDriver">
+        {{range .storageDrivers}}
+          <option value="{{.Value}}" {{if or (eq .Value $driver) (and (eq $driver "") (eq .Value "local"))}}selected{{end}}>{{.Label}}</option>
+        {{end}}
+      </select>
+    </label>
+
+    <div class="storage-fields" data-driver="s3 oss qiniu">
+      <div class="field-grid">
+        <label class="field">
+          <span>Endpoint</span>
+          <input type="text" name="storage_endpoint" value="{{index .settings "storage_endpoint"}}" placeholder="&lt;account&gt;.r2.cloudflarestorage.com">
+          <small class="hint">R2 填账号的 S3 端点；COS 填 cos.ap-guangzhou.myqcloud.com；MinIO 填主机:端口。</small>
+        </label>
+        <label class="field">
+          <span>Region</span>
+          <input type="text" name="storage_region" value="{{index .settings "storage_region"}}" placeholder="auto">
+          <small class="hint">R2 用 auto，COS/AWS 填实际地域。</small>
+        </label>
+      </div>
+      <label class="field">
+        <span>Bucket / 空间名</span>
+        <input type="text" name="storage_bucket" value="{{index .settings "storage_bucket"}}" placeholder="my-bucket">
+      </label>
+      <div class="field-grid">
+        <label class="field">
+          <span>AccessKey</span>
+          <input type="text" name="storage_access_key" value="{{index .settings "storage_access_key"}}" autocomplete="off">
+        </label>
+        <label class="field">
+          <span>SecretKey</span>
+          <input type="password" name="storage_secret_key" value="" autocomplete="new-password"
+                 placeholder="{{if $secret}}已保存，留空保持不变{{else}}填写 SecretKey{{end}}">
+        </label>
+      </div>
+      <label class="field">
+        <span>公开访问域名（可选）</span>
+        <input type="text" name="storage_public_base" value="{{index .settings "storage_public_base"}}" placeholder="https://cdn.example.com">
+        <small class="hint">留空时按默认规则拼 URL；七牛云必填（绑定的加速域名）。</small>
+      </label>
+      <label class="switch">
+        <input type="checkbox" name="storage_path_style" value="1" {{if eq (index .settings "storage_path_style") "1"}}checked{{end}}>
+        <span class="switch-track"></span>
+        <span>使用 Path-Style 地址（MinIO 等自建服务通常需要）</span>
+      </label>
+    </div>
+
+    <div class="form-actions">
+      <button type="submit" class="btn" formaction="/admin/settings/storage-test" formmethod="post">保存并测试连接</button>
+    </div>
+    <small class="hint">测试会先保存当前表单，再写入并删除一个探针文件；失败信息会显示在页面顶部。</small>
+  </section>
+
+  <section class="card">
+    <h2 class="card-title">邮件通知</h2>
+    <p class="hint">配置 SMTP 后，成员在「通知设置」里可以开启邮件提醒；这里的总开关关闭时不会发信。</p>
+    {{$mailOn := index .settings "notify_email_enabled"}}
+    {{$mailPass := index .settings "smtp_pass"}}
+    <div class="field-grid">
+      <label class="field">
+        <span>SMTP 服务器</span>
+        <input type="text" name="smtp_host" value="{{index .settings "smtp_host"}}" placeholder="smtp.example.com">
+      </label>
+      <label class="field">
+        <span>端口</span>
+        <input type="number" name="smtp_port" value="{{if index .settings "smtp_port"}}{{index .settings "smtp_port"}}{{else}}587{{end}}" min="1" max="65535">
+        <small class="hint">587/25 走 STARTTLS，465 走隐式 TLS。</small>
+      </label>
+    </div>
+    <div class="field-grid">
+      <label class="field">
+        <span>SMTP 用户名</span>
+        <input type="text" name="smtp_user" value="{{index .settings "smtp_user"}}" autocomplete="off">
+      </label>
+      <label class="field">
+        <span>SMTP 密码</span>
+        <input type="password" name="smtp_pass" value="" autocomplete="new-password"
+               placeholder="{{if $mailPass}}已保存，留空保持不变{{else}}填写密码（SMTP 免密可留空）{{end}}">
+      </label>
+    </div>
+    <label class="field">
+      <span>发件人地址</span>
+      <input type="text" name="smtp_from" value="{{index .settings "smtp_from"}}" placeholder="noreply@example.com">
+      <small class="hint">多数服务要求发件人与 SMTP 用户名一致。</small>
+    </label>
+    <label class="switch">
+      <input type="checkbox" name="notify_email_enabled" value="1" {{if eq $mailOn "1"}}checked{{end}}>
+      <span class="switch-track"></span>
+      <span>启用邮件通知</span>
+    </label>
+    <div class="form-actions">
+      <button type="submit" class="btn" formaction="/admin/settings/mail-test" formmethod="post">保存并发送测试邮件</button>
+    </div>
+    <small class="hint">测试邮件会发到上面的「管理员邮箱」，发送前会先保存当前表单。</small>
+  </section>
+  <div class="form-actions">
+    <button type="submit" class="btn btn-primary">保存设置</button>
+  </div>
+</form>
+{{end}}

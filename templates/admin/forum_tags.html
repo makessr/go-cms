@@ -1,0 +1,97 @@
+﻿{{define "content"}}
+<div class="page-head">
+  <div>
+    <h1>社区标签</h1>
+    <p class="muted">共 {{len .tags}} 个标签。删除标签只会解除与问题的关联，不会删除问题。</p>
+  </div>
+</div>
+
+<div class="split">
+  <section class="card card-flush">
+    {{if .tags}}
+    <table class="table">
+      <thead>
+        <tr>
+          <th class="col-main">标签</th>
+          <th>别名</th>
+          <th class="num">问题数</th>
+          <th class="col-actions">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .tags}}
+        <tr>
+          <td class="col-main">
+            <strong>#{{.Name}}</strong>
+            {{with .Description}}<div class="row-sub">{{.}}</div>{{end}}
+          </td>
+          <td><code class="code">{{.Slug}}</code></td>
+          <td class="num">{{.Count}}</td>
+          <td class="col-actions">
+            <div class="row-actions">
+              <a class="btn btn-sm btn-ghost" href="/admin/forum/tags?edit={{.ID}}">编辑</a>
+              <form method="post" action="/admin/forum/tags/delete/{{.ID}}" data-confirm="删除标签“{{.Name}}”？问题本身不受影响。">
+                {{$.csrf}}
+                <button class="btn btn-sm btn-danger" type="submit">删除</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <div class="empty-state">
+      <p>还没有标签。前台提问时填写标签会自动创建。</p>
+      <a class="btn btn-ghost" href="/community/ask" target="_blank" rel="noopener">去前台提问</a>
+    </div>
+    {{end}}
+  </section>
+
+  <aside class="card">
+    {{with .editing}}
+    <h2 class="card-title">编辑标签</h2>
+    <form method="post" action="/admin/forum/tags/save" class="form-stack">
+      {{$.csrf}}
+      <input type="hidden" name="id" value="{{.ID}}">
+      <label class="field">
+        <span class="field-label">名称</span>
+        <input type="text" name="name" value="{{.Name}}" required maxlength="30">
+      </label>
+      <label class="field">
+        <span class="field-label">别名（可选）</span>
+        <input type="text" name="slug" value="{{.Slug}}" placeholder="留空则按名称生成">
+      </label>
+      <label class="field">
+        <span class="field-label">描述（可选）</span>
+        <textarea name="description" rows="3" maxlength="120">{{.Description}}</textarea>
+      </label>
+      <div class="form-actions">
+        <button class="btn btn-primary" type="submit">保存修改</button>
+        <a class="btn btn-ghost" href="/admin/forum/tags">取消</a>
+      </div>
+    </form>
+    {{else}}
+    <h2 class="card-title">新建标签</h2>
+    <form method="post" action="/admin/forum/tags/save" class="form-stack">
+      {{$.csrf}}
+      <label class="field">
+        <span class="field-label">名称</span>
+        <input type="text" name="name" required maxlength="30" placeholder="例如 Go">
+      </label>
+      <label class="field">
+        <span class="field-label">别名（可选）</span>
+        <input type="text" name="slug" placeholder="例如 go">
+      </label>
+      <label class="field">
+        <span class="field-label">描述（可选）</span>
+        <textarea name="description" rows="3" maxlength="120"></textarea>
+      </label>
+      <div class="form-actions">
+        <button class="btn btn-primary" type="submit">创建标签</button>
+      </div>
+    </form>
+    {{end}}
+  </aside>
+</div>
+{{end}}
