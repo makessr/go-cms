@@ -106,6 +106,7 @@ static/                     admin.css / admin.js / front.css / front.js
 themes/                     可切换主题包（<名称>/theme.json + static/theme.css + 可选 templates/）
 scripts/                    构建脚本：build.ps1（Windows）/ build.sh（Linux、macOS）
 docs/DEPLOY.md              部署手册：反向代理、systemd、数据库、备份、安全清单
+docs/CREDENTIALS.md         支付/对象存储/AI 审核等需外部凭据能力的准备与验收清单
 docs/screenshots/           前台真实渲染截图
 assets/ip2region_v4.xdb     离线 IP 归属地库（11 MB）
 data/                       运行时生成：cms.db、uploads/、config.json
