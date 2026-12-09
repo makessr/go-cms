@@ -1,0 +1,21 @@
+services:
+  gocms:
+    image: ghcr.io/makessr/go-cms:latest
+    container_name: gocms
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      TZ: Asia/Shanghai
+      # 首次启动直接建库并写入管理员；不设这些时打开首页会进入 /install 安装向导。
+      CMS_DB_DRIVER: sqlite
+      CMS_DB_DSN: /app/data/cms.db
+      CMS_ADMIN_USER: ${CMS_ADMIN_USER:-admin}
+      CMS_ADMIN_PASS: ${CMS_ADMIN_PASS:-admin123}
+      CMS_ADMIN_EMAIL: ${CMS_ADMIN_EMAIL:-admin@example.com}
+      CMS_BASE_URL: ${CMS_BASE_URL:-}
+    volumes:
+      - gocms-data:/app/data
+
+volumes:
+  gocms-data:

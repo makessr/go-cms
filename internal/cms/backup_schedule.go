@@ -53,7 +53,7 @@ const backupStatusName = "status.json"
 // backupBeforeUpgrade 在 migrate 之前、发现 app_version 与当前二进制不同时，
 // 先把旧库完整备份一份。备份失败只记日志，不阻止站点启动。
 func (a *App) backupBeforeUpgrade() {
-	if Version == "dev" || strings.TrimSpace(a.cfg.BackupDir) == "" || a.db == nil {
+	if Version == "dev" || strings.TrimSpace(a.cfg.BackupDir) == "" || a.db == nil || !a.db.Migrator().HasTable(&Setting{}) {
 		return
 	}
 	var s Setting

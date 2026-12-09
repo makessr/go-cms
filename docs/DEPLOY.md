@@ -2,6 +2,39 @@
 
 面向「把 GoCMS 放到一台服务器上长期跑」的场景。开发调试看 [README](../README.md)，这里只讲部署。
 
+## 0. 最快上线
+
+三种方式任选一种。数据（数据库、上传文件、`config.json`、备份）都在 `CMS_DATA_DIR`，Docker 容器里是 `/app/data`，**备份只需要备份这个目录**。
+
+### Docker
+
+```bash
+docker run -d --name gocms -p 8080:8080 -v gocms-data:/app/data ghcr.io/makessr/go-cms:latest
+```
+
+打开 <http://localhost:8080> 走安装向导（默认管理员 `admin` / `admin123`，登录后立刻改密码）。
+
+### docker compose
+
+仓库根目录的 `docker-compose.yml` 已配好镜像、端口映射与 `gocms-data` 数据卷，在仓库根目录执行：
+
+```bash
+docker compose up -d
+```
+
+它通过环境变量直接建 SQLite 库并写入默认管理员（管理员账号可用根目录的 `.env.example` 复制成 `.env` 覆盖），所以打开 <http://localhost:8080> 就是已安装的站点；想走安装向导，把 compose 里的 `CMS_DB_DRIVER` / `CMS_DB_DSN` 两行删掉再启动。
+
+### 二进制包
+
+从 [GitHub Releases](https://github.com/makessr/go-cms/releases) 下载对应平台的包，用同目录的 `SHA256SUMS` 核对校验和后解压，在产物根目录执行：
+
+```bash
+./gocms        # Linux / macOS
+.\gocms.exe    # Windows
+```
+
+浏览器打开 <http://localhost:8080> 完成安装向导。生产环境务必把 `CMS_ADDR` 绑到 `127.0.0.1:8080` 并在前面配 Nginx（见第 6 节），同时把 `CMS_BASE_URL` 设为站点对外地址，保证 RSS 与支付回调里的链接正确。
+
 ## 1. 产物与目录
 
 `scripts/build.ps1`（Windows）或 `scripts/build.sh`（Linux/macOS）会生成：
@@ -239,7 +272,7 @@ server {
 - [ ] 开启「敏感词过滤」与评论审核；社区开放注册时先设好审核策略
 - [ ] 开启在线支付前，先在小额订单上走一遍真实回调（网关后台能看到通知记录），确认站点地址公网可达
 
-## 10. 本轮实测记录（2026-12-08 / 12-09）
+## 10. 实测记录（2026-12-08 / 12-09）
 
 | 项目 | 结论 |
 | --- | --- |

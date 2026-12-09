@@ -1,0 +1,13 @@
+.git
+.github
+data
+dist
+dist-*
+.tmp
+.memsearch
+*.exe
+*.db
+*.db-wal
+*.db-shm
+.env
+docs/screenshots
