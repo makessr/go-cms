@@ -965,8 +965,24 @@ func (a *App) adminOrderStatus(c *gin.Context) {
 		a.SetFlash(c, "error", "更新失败："+err.Error())
 	} else {
 		a.SetFlash(c, "success", "订单状态已改为「"+orderStatusName(next)+"」")
+		var fresh Order
+		if err := a.db.First(&fresh, o.ID).Error; err == nil {
+			a.notifyOrderStatus(&fresh)
+		}
 	}
 	c.Redirect(http.StatusFound, "/admin/orders/"+strconv.FormatUint(uint64(o.ID), 10))
+}
+
+// notifyOrderStatus 订单状态变更后提醒下单用户；游客订单没有账号，跳过。
+func (a *App) notifyOrderStatus(o *Order) {
+	if o == nil || o.UserID == 0 || o.Status == "" {
+		return
+	}
+	body := "订单金额：" + formatMoney(o.Total)
+	if o.Status == OrderRefunded && o.RefundAmount > 0 {
+		body += "，退款：" + formatMoney(o.RefundAmount)
+	}
+	a.notify(o.UserID, 0, "order", "订单 "+o.OrderNo+" 状态更新："+orderStatusName(o.Status), body, o.URL())
 }
 
 // parseRefundAmount 把后台填的「元」转成「分」。留空表示全额退款。

@@ -584,6 +584,7 @@ func (a *App) adminReportAction(c *gin.Context) {
 		return
 	}
 	now := time.Now()
+	before := rep.Status
 	switch action {
 	case "resolved", "ignored":
 		rep.Status = action
@@ -594,6 +595,9 @@ func (a *App) adminReportAction(c *gin.Context) {
 		if err := a.db.Save(&rep).Error; err != nil {
 			a.SetFlash(c, "error", "操作失败")
 		} else {
+			if before != action {
+				a.notifyReportResult(&rep, action)
+			}
 			a.SetFlash(c, "success", "举报已标记为"+map[string]string{"resolved": "已处理", "ignored": "已忽略"}[action])
 		}
 	case "delete":
@@ -606,6 +610,23 @@ func (a *App) adminReportAction(c *gin.Context) {
 		a.SetFlash(c, "error", "未知操作")
 	}
 	c.Redirect(http.StatusFound, backURL(c, "/admin/forum/reports?status=open"))
+}
+
+// notifyReportResult 通知举报人处理结果；举报成立时再提醒被举报内容的作者。
+func (a *App) notifyReportResult(rep *Report, action string) {
+	label := map[string]string{"resolved": "已处理", "ignored": "已忽略"}[action]
+	if label == "" {
+		return
+	}
+	target, ok := a.moderationTarget(rep.TargetType, rep.TargetID)
+	link := "/community"
+	if ok && target.Link != "" {
+		link = target.Link
+	}
+	a.notify(rep.ReporterID, 0, "report", "你的举报"+label, "举报原因："+rep.Reason+"，处理结果："+label, link)
+	if action == "resolved" && ok && target.AuthorID != 0 && target.AuthorID != rep.ReporterID {
+		a.notify(target.AuthorID, 0, "review", "你的"+target.Label+"因举报被处理", "举报原因："+rep.Reason, link)
+	}
 }
 
 var _ = gorm.ErrRecordNotFound

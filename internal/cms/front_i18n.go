@@ -25,6 +25,7 @@ var frontEN = map[string]string{
 	"不会公开":       "Never shown",
 	"采纳":         "Accept",
 	"采纳这个回答":     "Accept this answer",
+	"审核":         "Review",
 	"参与社区":       "Join the community",
 	"参与讨论":       "Join the discussion",
 	"查看回答":       "View answers",

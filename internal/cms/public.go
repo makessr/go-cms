@@ -382,6 +382,15 @@ func (a *App) publicComment(c *gin.Context) {
 		a.SetFlash(c, "success", "评论已提交，等待审核后显示。")
 	} else {
 		a.SetFlash(c, "success", "评论已发布。")
+		link := p.URL() + "#comments"
+		var actorID uint
+		if commentUser != nil {
+			actorID = commentUser.ID
+		}
+		a.notify(p.AuthorID, actorID, "comment", "「"+p.Title+"」有新的评论", content, link)
+		if commentUser != nil {
+			a.notifyMentions(commentUser, content, p.Title, link)
+		}
 	}
 	c.Redirect(http.StatusFound, redirectTo)
 }

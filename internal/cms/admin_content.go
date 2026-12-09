@@ -321,10 +321,12 @@ func (a *App) adminCommentAction(c *gin.Context) {
 		return
 	}
 
+	before := cm.Status
 	switch action {
 	case "approve":
 		cm.Status = StatusApproved
 		a.db.Save(&cm)
+		a.notifyCommentModeration(&cm, before)
 		a.SetFlash(c, "success", "评论已批准")
 	case "pending":
 		cm.Status = StatusPending
@@ -333,10 +335,12 @@ func (a *App) adminCommentAction(c *gin.Context) {
 	case "spam":
 		cm.Status = StatusSpam
 		a.db.Save(&cm)
+		a.notifyCommentModeration(&cm, before)
 		a.SetFlash(c, "success", "评论已标记为垃圾")
 	case "trash":
 		cm.Status = StatusTrash
 		a.db.Save(&cm)
+		a.notifyCommentModeration(&cm, before)
 		a.SetFlash(c, "success", "评论已移入回收站")
 	case "delete":
 		if err := a.db.Delete(&Comment{}, cm.ID).Error; err != nil {
@@ -348,6 +352,34 @@ func (a *App) adminCommentAction(c *gin.Context) {
 		a.SetFlash(c, "error", "未知操作")
 	}
 	c.Redirect(http.StatusFound, backURL(c, "/admin/comments"))
+}
+
+// notifyCommentModeration 把审核结果通知给评论作者，并在评论被批准时补发文章作者提醒。
+// 评论作者可能是游客（没有账号），这种情况直接跳过。
+func (a *App) notifyCommentModeration(cm *Comment, before string) {
+	if cm.UserID == nil || *cm.UserID == 0 || cm.Status == before {
+		return
+	}
+	var p Post
+	link := ""
+	if err := a.db.First(&p, cm.PostID).Error; err == nil {
+		link = p.URL() + "#comments"
+	}
+	subject := ""
+	switch cm.Status {
+	case StatusApproved:
+		subject = "你的评论已通过审核"
+	case StatusSpam:
+		subject = "你的评论被标记为垃圾内容"
+	case StatusTrash:
+		subject = "你的评论已移入回收站"
+	default:
+		return
+	}
+	a.notify(*cm.UserID, 0, "review", subject, cm.Content, link)
+	if cm.Status == StatusApproved && before == StatusPending {
+		a.notify(p.AuthorID, *cm.UserID, "comment", "「"+p.Title+"」有新的评论", cm.Content, link)
+	}
 }
 
 func (a *App) adminCategories(c *gin.Context) { a.adminTerms(c, "category") }

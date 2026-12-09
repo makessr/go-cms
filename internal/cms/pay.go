@@ -553,6 +553,15 @@ func (a *App) completePay(provider, orderNo, tradeNo, channel, amountYuan string
 		// 并发下已被另一条通知处理，视为重复。
 		return false, nil
 	}
+	// 通知下单用户：订单已到账。
+	o.Status = OrderPaid
+	o.PaidAt = &now
+	o.Provider = provider
+	o.TradeNo = truncateRunes(tradeNo, 128)
+	if channel != "" {
+		o.PayChannel = truncateRunes(channel, 20)
+	}
+	a.notifyOrderStatus(o)
 	return true, nil
 }
 

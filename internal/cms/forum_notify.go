@@ -35,6 +35,9 @@ func (p notificationPrefs) allows(kind string) bool {
 		return p.Accept
 	case "message":
 		return p.Message
+	case "review":
+		// 评论审核结果跟随「评论」开关，不单独占用一个偏好项。
+		return p.Comment
 	}
 	return true
 }

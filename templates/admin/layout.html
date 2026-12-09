@@ -158,6 +158,9 @@
           </select>
         </form>
         <a class="topbar-link" href="/" target="_blank" rel="noopener">{{.t.frontend}}</a>
+        <a class="topbar-link" href="/notifications" title="{{.t.navNotifications}}">
+          {{.t.navNotifications}}{{if .notifUnread}} <span class="badge badge-pending">{{.notifUnread}}</span>{{end}}
+        </a>
         <a class="topbar-user" href="/admin/profile" title="{{.user.Name}}">
           <span class="avatar">{{.user.Initial}}</span>
           <span class="topbar-name">{{.user.Name}}</span>

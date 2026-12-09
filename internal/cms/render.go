@@ -329,9 +329,15 @@ func (a *App) assetVersion() string {
 
 // adminData 返回后台模板的基础数据。
 func (a *App) adminData(c *gin.Context) gin.H {
+	me := a.CurrentUser(c)
+	var notifUnread int64
+	if me != nil {
+		a.db.Model(&Notification{}).Where("user_id = ? AND read = ?", me.ID, false).Count(&notifUnread)
+	}
 	return gin.H{
 		"site":          a.SiteSettings(),
-		"user":          a.CurrentUser(c),
+		"user":          me,
+		"notifUnread":   notifUnread,
 		"csrf":          a.csrf(c),
 		"flash":         a.flash(c),
 		"year":          time.Now().Year(),
