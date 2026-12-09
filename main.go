@@ -15,6 +15,12 @@ import (
 	"gocms/internal/cms"
 )
 
+// exitNotInstalled 在数据库尚未配置时给出可操作的提示，而不是空指针崩溃。
+func exitNotInstalled() {
+	fmt.Fprintln(os.Stderr, "数据库尚未配置：没有找到 config.json，也没有设置 CMS_DB_DRIVER。请先启动 gocms 完成安装，或通过环境变量指定数据库。")
+	os.Exit(1)
+}
+
 func main() {
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
@@ -27,14 +33,32 @@ func main() {
 			if err != nil {
 				log.Fatalf("迁移失败: %v", err)
 			}
+			if !app.Installed() {
+				exitNotInstalled()
+			}
 			list, err := app.AppliedMigrations()
 			if err != nil {
 				log.Fatalf("读取迁移记录失败: %v", err)
 			}
 			fmt.Printf("schema_version=%d\n", cms.SchemaVersion)
+			fmt.Printf("search_index=%s\n", app.SearchIndexName())
 			for _, m := range list {
 				fmt.Printf("  %d %s %s\n", m.Version, m.Name, m.AppliedAt.Format(time.RFC3339))
 			}
+			return
+		case "reindex":
+			cfg := cms.LoadConfig()
+			app, err := cms.New(cfg)
+			if err != nil {
+				log.Fatalf("重建搜索索引失败: %v", err)
+			}
+			if !app.Installed() {
+				exitNotInstalled()
+			}
+			if err := app.RebuildSearchIndex(); err != nil {
+				log.Fatalf("重建搜索索引失败: %v", err)
+			}
+			fmt.Printf("搜索索引已重建（%s）\n", app.SearchIndexName())
 			return
 		}
 	}

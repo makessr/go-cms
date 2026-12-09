@@ -225,13 +225,19 @@ func (a *App) publicSearch(c *gin.Context) {
 		q = truncateRunes(q, 64)
 	}
 	like := "%" + escapeLike(q) + "%"
+	where := "type = ? AND status = ? AND (title LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\')"
+	args := []any{TypePost, StatusPublish, like, like}
+	if cond, phrase, ok := a.ftsMatchCondition(postFTS, q); ok {
+		where = "type = ? AND status = ? AND " + cond
+		args = []any{TypePost, StatusPublish, phrase}
+	}
 	a.renderArchive(c, archiveQuery{
 		title:   "搜索：" + q,
 		query:   q,
 		active:  "search",
 		noindex: true,
-		where:   "type = ? AND status = ? AND (title LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\')",
-		args:    []any{TypePost, StatusPublish, like, like},
+		where:   where,
+		args:    args,
 		baseURL: "/search?q=" + strings.ReplaceAll(q, " ", "+"),
 	})
 }

@@ -223,7 +223,8 @@ server {
   - 未配置 `CMS_BACKUP_PASSPHRASE` 时行为与旧版本一致，仍生成明文 zip；后台会显示“未配置口令”提示。确定要加密时，建议先手动加密备份一次并演练恢复，再清掉历史明文包。
 - 失败告警：设置 `CMS_ALERT_WEBHOOK` 后，定时备份、后台「立即备份」或下载备份失败会向该地址 `POST` JSON `{"event":"backup_failed","error":"...","time":"RFC3339"}`，超时 5 秒；webhook 不可达或返回非 2xx 只记日志，不影响备份主流程，也不会改变备份成功/失败结果。告警地址只从环境变量读取，不会显示在后台页面。
 - 升级：停服务 → 备份（或依赖启动时自动的 `pre-upgrade-*.zip`）→ 保留旧目录 → 解压新版本 → `./gocms migrate` 预检 → 启动。启动时自动做数据库迁移，旧表只加不删；`settings.schema_version` 高于当前程序时**旧版本会拒绝启动**，回滚必须同时恢复升级前备份。确认没问题再删旧备份。
-- 迁移台账：`schema_migrations` 表记录每个已应用步骤（版本/名称/时间），`./gocms migrate` 执行未应用的迁移、打印 `schema_version` 与台账后退出，不监听端口。老库第一次升级时会把 `settings.schema_version` 之前的步骤登记为已应用，不重跑历史数据迁移。
+- 迁移台账：`schema_migrations` 表记录每个已应用步骤（版本/名称/时间），`./gocms migrate` 执行未应用的迁移、打印 `schema_version`、`search_index` 与台账后退出，不监听端口。老库第一次升级时会把 `settings.schema_version` 之前的步骤登记为已应用，不重跑历史数据迁移。
+- 搜索索引：SQLite 上迁移 5（`search-fts`）会建 FTS5 `post_fts` / `question_fts`（external-content + trigram，3 字以上走索引，短词回退 `LIKE`），`./gocms migrate` 输出 `search_index=fts5(trigram)` 即生效；升级后搜索结果异常、或手工重建过 `posts` / `questions` 表时，跑一次 `./gocms reindex` 重建（MySQL / PostgreSQL 不支持 FTS5，会提示无需重建）。
 - 升级演练（推荐在临时目录，不碰生产）：解压一个 `pre-upgrade-*.zip` 到临时目录并**删掉其中的 `config.json`**（它会指回原库），设 `CMS_DATA_DIR=<临时目录>` 后跑 `./gocms migrate`；再用同一数据目录起临时端口，登录抽查文章/订单/附件。降级保护由 `TestMigrateRejectsNewerSchema` 覆盖。
 - 发布包带 `VERSION` 与 `SHA256SUMS`；`./gocms version` 输出的版本应与目录里的 `VERSION` 一致，不一致说明拿错了包或构建没注入版本。
 
@@ -253,6 +254,7 @@ server {
 | 在线支付 | 用本地假网关（Python 实现 `submit.php` 与 `/payment/do.html`）加独立临时实例跑 26 条端到端断言，全部通过：易支付跳转与签名、虎皮椒 JSON 下单与二维码页、两类回调改状态、重复通知幂等、坏签名被拒、后台参数保存与密钥留空不覆盖；**虎皮椒支付宝已用真实商户号联调**：真实下单返回 `url`/`url_qrcode`、本站二维码页 200、按真实密钥签名的异步通知把订单改为已付款；真实网关的 `openid` 在数字与字符串间变化，已修兼容（`TestHupijiaoResponseToleratesOpenidTypes`）；微信 appid 的密钥被网关判 40029，待商户后台重新核对 |
 | 版本与升级备份 | `VERSION` 1.0.0 注入 `gocms version` 与启动日志；`backup_schedule_test.go` 覆盖备份落盘/status 重载/保留 2 份裁剪/升级前备份命名不重复；`TestMigrateRejectsNewerSchema` 验证 `schema_version` 更高时拒绝迁移 |
 | 显式迁移与升级演练 | `schema_migrations` 台账覆盖新库登记、重复迁移幂等、老库按 `schema_version` 补登记（`migrations_test.go`）；用 1.0.0 的 `pre-upgrade` 包在临时目录实测 `gocms migrate`：1.0.0 库升级到 `schema_version=4`、台账 1–4，登录后 `/admin/*`、`/cart` 全部 200；把 `schema_version` 改成 99 后 `gocms migrate` 以退出码 1 拒绝并提示「请升级程序」；备份里的 `config.json` 已验证不含 DSN |
+| 搜索 FTS5 | `search_index_test.go` 覆盖触发器随增删改同步、触发器丢失后启动自动重建、`gocms reindex` 全量重建、短词 / 带空白 / 非 SQLite 回退 `LIKE` 的判定；真实数据副本（210 篇文章）上对 45 个词逐一比较 FTS 与 `LIKE` 命中数，全部一致；在副本上起实例，`/search?q=深色模式`（4 字）返回「共 1 篇内容」、`/search?q=评论`（2 字）返回「共 3 篇内容」、不存在的词返回 0；1.2.1 库实测 `gocms migrate` 应用迁移 5 并打印 `search_index=fts5(trigram)`，`gocms reindex` 输出「搜索索引已重建（fts5(trigram)）」；全新空目录下 `gocms migrate` 提示「数据库尚未配置」并退出码 1（不再空指针崩溃） |
 | 订单导出与对账 | `admin_reports_test.go` 覆盖 CSV 表头/买家邮箱/BOM 文件名、举报状态 `all` 归一化、举报 CSV、schema 拒绝；后台 `/admin/reports` 与 `/admin/orders/export` 在 8123 冒烟实例上 200 |
 | 邮件模板与日志 | 测试覆盖 `{items}` 模板替换与 `mail_logs` 落库；后台 `/admin/mail-logs` 空态与统计正常；模板在设置页可编辑，保留天数 1–365 |
 | SEO | sitemap 尊重 `seo_sitemap_enabled`/`no_index`/分类标签开关并带稳定 ETag（`If-None-Match` 304 实测，注意 curl 经 PowerShell 会吞引号，改用 `Invoke-WebRequest` 验证）；robots 可关后台路径；搜索查询转义 `% _ \` 并加 noindex |

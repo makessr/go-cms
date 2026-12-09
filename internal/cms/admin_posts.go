@@ -33,8 +33,12 @@ func (a *App) adminPostsList(c *gin.Context) {
 			q = q.Where("status = ?", status)
 		}
 		if search != "" {
-			like := "%" + search + "%"
-			q = q.Where("title LIKE ? OR content LIKE ?", like, like)
+			if cond, phrase, ok := a.ftsMatchCondition(postFTS, search); ok {
+				q = q.Where(cond, phrase)
+			} else {
+				like := "%" + escapeLike(search) + "%"
+				q = q.Where("(title LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\')", like, like)
+			}
 		}
 		return q
 	}

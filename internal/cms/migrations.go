@@ -34,6 +34,10 @@ var schemaSteps = []schemaStep{
 		// 旧订单没有商品明细时按原商品快照回填一行，幂等，可重复执行。
 		return a.backfillOrderItems()
 	}},
+	{Version: 5, Name: "search-fts", Up: func(a *App, _ *gorm.DB) error {
+		// SQLite 上建 FTS5 索引与同步触发器，其它数据库空转（搜索继续用 LIKE）。
+		return a.ensureSearchIndex()
+	}},
 }
 
 // applySchemaMigrations 在 AutoMigrate 之后补齐未执行的迁移记录。

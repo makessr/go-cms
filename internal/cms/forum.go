@@ -220,8 +220,12 @@ func (a *App) forumQuestionList(f questionFilter) ([]Question, int64) {
 			if len(q) > 64 {
 				q = truncateRunes(q, 64)
 			}
-			like := "%" + escapeLike(q) + "%"
-			db = db.Where("title LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\'", like, like)
+			if cond, phrase, ok := a.ftsMatchCondition(questionFTS, q); ok {
+				db = db.Where(cond, phrase)
+			} else {
+				like := "%" + escapeLike(q) + "%"
+				db = db.Where("(title LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\')", like, like)
+			}
 		}
 		if f.TagSlug != "" {
 			db = db.Where("id IN (?)",

@@ -171,6 +171,11 @@ func (a *App) migrate() error {
 	if err := a.applySchemaMigrations(); err != nil {
 		return err
 	}
+	// 搜索索引每次启动都校验一遍：AutoMigrate 重建表可能带走触发器，
+	// 这里补齐并重建索引；其它数据库上是空操作。
+	if err := a.ensureSearchIndex(); err != nil {
+		return err
+	}
 	if a.db.Migrator().HasTable(&Setting{}) {
 		if err := a.saveSettings(map[string]string{"schema_version": strconv.Itoa(SchemaVersion)}); err != nil {
 			return err
