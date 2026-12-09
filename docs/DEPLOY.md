@@ -250,7 +250,7 @@ server {
 | PostgreSQL 16 | 起容器 `postgres:16-alpine`（5433）真实联调：`TestDatabaseDialect` 通过；`TestLogicalBackupRoundTrip` 通过（备份 → 改数据 → 恢复 → 校验 → 恢复后继续写入），`TRUNCATE ... CASCADE` 与 `setval` 序列修正生效 |
 | SMTP | 本机起最小 SMTP 收件端实测：后台「保存并发送测试邮件」能真实投递，抓到的邮件是 `multipart/alternative`，纯文本与 HTML 两段 base64 正常，中文主题正确编码；本轮补上了缺失的 `Date` 与 `Message-ID` 头；SMTP 端口不通时错误会原样显示在后台提示里 |
 | 构建脚本 | `scripts/build.ps1` 与 `scripts/build.sh` 产出 windows/amd64、linux/amd64、linux/arm64 三个目录与压缩包，产物自带模板/静态资源/主题/assets |
-| 在线支付 | 用本地假网关（Python 实现 `submit.php` 与 `/payment/do.html`）加独立临时实例跑 26 条端到端断言，全部通过：易支付跳转与签名、虎皮椒 JSON 下单与二维码页、两类回调改状态、重复通知幂等、坏签名被拒、后台参数保存与密钥留空不覆盖；真实商户号未接入，**上线前需要用真实网关小额验证一次** |
+| 在线支付 | 用本地假网关（Python 实现 `submit.php` 与 `/payment/do.html`）加独立临时实例跑 26 条端到端断言，全部通过：易支付跳转与签名、虎皮椒 JSON 下单与二维码页、两类回调改状态、重复通知幂等、坏签名被拒、后台参数保存与密钥留空不覆盖；**虎皮椒支付宝已用真实商户号联调**：真实下单返回 `url`/`url_qrcode`、本站二维码页 200、按真实密钥签名的异步通知把订单改为已付款；真实网关的 `openid` 在数字与字符串间变化，已修兼容（`TestHupijiaoResponseToleratesOpenidTypes`）；微信 appid 的密钥被网关判 40029，待商户后台重新核对 |
 | 版本与升级备份 | `VERSION` 1.0.0 注入 `gocms version` 与启动日志；`backup_schedule_test.go` 覆盖备份落盘/status 重载/保留 2 份裁剪/升级前备份命名不重复；`TestMigrateRejectsNewerSchema` 验证 `schema_version` 更高时拒绝迁移 |
 | 显式迁移与升级演练 | `schema_migrations` 台账覆盖新库登记、重复迁移幂等、老库按 `schema_version` 补登记（`migrations_test.go`）；用 1.0.0 的 `pre-upgrade` 包在临时目录实测 `gocms migrate`：1.0.0 库升级到 `schema_version=4`、台账 1–4，登录后 `/admin/*`、`/cart` 全部 200；把 `schema_version` 改成 99 后 `gocms migrate` 以退出码 1 拒绝并提示「请升级程序」；备份里的 `config.json` 已验证不含 DSN |
 | 订单导出与对账 | `admin_reports_test.go` 覆盖 CSV 表头/买家邮箱/BOM 文件名、举报状态 `all` 归一化、举报 CSV、schema 拒绝；后台 `/admin/reports` 与 `/admin/orders/export` 在 8123 冒烟实例上 200 |

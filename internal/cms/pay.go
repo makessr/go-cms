@@ -285,8 +285,8 @@ func (a *App) startEpayPay(c *gin.Context, cfg payConfig, o *Order) error {
 // hupijiaoResponse 是虎皮椒下单接口的返回结构。不同网关版本会把字段放在
 // 顶层或 data 里，这里两种都兼容。
 type hupijiaoResponse struct {
-	Oderid    string `json:"oderid"`
-	Openid    string `json:"openid"`
+	Oderid    any    `json:"oderid"`
+	Openid    any    `json:"openid"`
 	URL       string `json:"url"`
 	URLQrcode string `json:"url_qrcode"`
 	Errcode   any    `json:"errcode"`

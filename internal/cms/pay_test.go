@@ -1,6 +1,7 @@
 package cms
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -256,5 +257,22 @@ func TestCompletePayKeepsPaidAtTimezone(t *testing.T) {
 	}
 	if got.PaidAt == nil || time.Since(*got.PaidAt) > 2*time.Minute {
 		t.Fatalf("到账时间不对: %v", got.PaidAt)
+	}
+}
+
+// 虎皮椒真实网关的 openid 有时是数字、有时是字符串，两种都要能解析。
+func TestHupijiaoResponseToleratesOpenidTypes(t *testing.T) {
+	cases := []string{
+		`{"openid":20311222305,"url":"https://x/pay","url_qrcode":"https://x/qr","errcode":0,"errmsg":"success!"}`,
+		`{"openid":"20311222296","url":"https://x/pay","url_qrcode":"https://x/qr","errcode":"0","errmsg":"success!"}`,
+	}
+	for _, raw := range cases {
+		var out hupijiaoResponse
+		if err := json.Unmarshal([]byte(raw), &out); err != nil {
+			t.Fatalf("解析失败（%s）: %v", raw, err)
+		}
+		if out.URL == "" || out.URLQrcode == "" {
+			t.Fatalf("缺少支付地址: %+v", out)
+		}
 	}
 }
