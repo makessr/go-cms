@@ -38,6 +38,7 @@ var schemaSteps = []schemaStep{
 		// SQLite 上建 FTS5 索引与同步触发器，其它数据库空转（搜索继续用 LIKE）。
 		return a.ensureSearchIndex()
 	}},
+	{Version: 6, Name: "auth-2fa-audit"},
 }
 
 // applySchemaMigrations 在 AutoMigrate 之后补齐未执行的迁移记录。

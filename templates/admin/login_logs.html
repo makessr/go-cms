@@ -1,0 +1,46 @@
+{{define "content"}}
+<div class="page-head page-head-row">
+  <div>
+    <h1>登录审计</h1>
+    <p class="muted">记录密码与两步验证两个阶段的登录尝试，共 {{.pagination.Total}} 条。</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn {{if eq .result ""}}active{{end}}" href="/admin/login-logs">全部</a>
+    <a class="btn {{if eq .result "success"}}active{{end}}" href="/admin/login-logs?result=success">成功</a>
+    <a class="btn {{if eq .result "fail"}}active{{end}}" href="/admin/login-logs?result=fail">失败</a>
+  </div>
+</div>
+
+<section class="card card-flush">
+  {{if .logs}}
+  <table class="table">
+    <thead>
+      <tr>
+        <th style="width:150px">时间</th>
+        <th style="width:160px">账号</th>
+        <th style="width:130px">来源 IP</th>
+        <th style="width:100px">阶段</th>
+        <th style="width:90px">结果</th>
+        <th class="col-main">原因 / 客户端</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .logs}}
+      <tr>
+        <td class="muted small">{{humanTime .CreatedAt}}</td>
+        <td>{{if .Username}}{{.Username}}{{else}}<span class="muted">未知</span>{{end}}</td>
+        <td class="muted small">{{.IP}}</td>
+        <td>{{if eq .Method "2fa"}}验证码{{else}}密码{{end}}</td>
+        <td>{{if .Success}}<span class="badge badge-done">成功</span>{{else}}<span class="badge badge-canceled">失败</span>{{end}}</td>
+        <td class="muted small">{{if eq .Reason "ok"}}登录成功{{else if eq .Reason "password"}}密码错误或账号不存在{{else if eq .Reason "totp"}}验证码错误{{else if eq .Reason "session"}}创建会话失败{{else}}{{.Reason}}{{end}} · {{.UserAgent}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <div class="empty-state"><p>还没有登录记录。</p></div>
+  {{end}}
+</section>
+
+{{template "pagination" .}}
+{{end}}

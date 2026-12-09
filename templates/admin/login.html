@@ -1,8 +1,8 @@
-﻿{{define "content"}}
+{{define "content"}}
 <div class="login-card">
   <div class="login-head">
     <span class="brand-mark brand-mark-lg">C</span>
-    <h1>{{.t.loginTitle}}</h1>
+    <h1>{{if .twofa}}{{.t.loginTwofaTitle}}{{else}}{{.t.loginTitle}}{{end}}</h1>
     <p class="muted">{{.site.Title}}</p>
   </div>
 
@@ -10,6 +10,20 @@
 
   {{with .error}}<div class="alert alert-error">{{.}}</div>{{end}}
 
+  {{if .twofa}}
+  <form method="post" action="/admin/login" class="form">
+    {{.csrf}}
+    <input type="hidden" name="pending" value="{{.pending}}">
+    <input type="hidden" name="next" value="{{.next}}">
+    <p class="muted">{{.t.loginTwofaHint}}</p>
+    <label class="field">
+      <span>{{.t.loginTwofaCode}}</span>
+      <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus>
+    </label>
+    <button type="submit" class="btn btn-primary btn-block">{{.t.loginTwofaSubmit}}</button>
+    <p class="login-foot"><a href="/admin/login">{{.t.loginTwofaBack}}</a></p>
+  </form>
+  {{else}}
   <form method="post" action="/admin/login" class="form">
     {{.csrf}}
     <input type="hidden" name="next" value="{{.next}}">
@@ -27,6 +41,7 @@
     </label>
     <button type="submit" class="btn btn-primary btn-block">{{.t.loginSubmit}}</button>
   </form>
+  {{end}}
 
   <p class="login-foot">还没有账号？请联系站点管理员开通。</p>
 </div>

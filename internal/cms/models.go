@@ -34,16 +34,32 @@ const (
 
 // User 后台用户。
 type User struct {
-	ID           uint      `gorm:"primaryKey" json:"id"`
-	Username     string    `gorm:"size:60;uniqueIndex;not null" json:"username"`
-	Email        string    `gorm:"size:190;uniqueIndex;not null" json:"email"`
-	PasswordHash string    `gorm:"size:255" json:"-"`
-	DisplayName  string    `gorm:"size:100" json:"display_name"`
-	Role         string    `gorm:"size:20;index;default:author" json:"role"`
-	Avatar       string    `gorm:"size:300" json:"avatar"`
-	Bio          string    `gorm:"type:text" json:"bio"`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	ID           uint   `gorm:"primaryKey" json:"id"`
+	Username     string `gorm:"size:60;uniqueIndex;not null" json:"username"`
+	Email        string `gorm:"size:190;uniqueIndex;not null" json:"email"`
+	PasswordHash string `gorm:"size:255" json:"-"`
+	DisplayName  string `gorm:"size:100" json:"display_name"`
+	Role         string `gorm:"size:20;index;default:author" json:"role"`
+	Avatar       string `gorm:"size:300" json:"avatar"`
+	Bio          string `gorm:"type:text" json:"bio"`
+	// TwoFactorSecret 是 TOTP 密钥，只在开启流程里暂存；开启后长期保存。
+	TwoFactorSecret  string    `gorm:"size:64" json:"-"`
+	TwoFactorEnabled bool      `gorm:"default:false" json:"-"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
+}
+
+// LoginLog 记录一次登录尝试（密码阶段或两步验证阶段），用于安全审计。
+type LoginLog struct {
+	ID        uint      `gorm:"primaryKey" json:"id"`
+	UserID    uint      `gorm:"index" json:"user_id"`
+	Username  string    `gorm:"size:190;index" json:"username"`
+	IP        string    `gorm:"size:64" json:"ip"`
+	UserAgent string    `gorm:"size:255" json:"user_agent"`
+	Method    string    `gorm:"size:20" json:"method"`
+	Success   bool      `gorm:"index" json:"success"`
+	Reason    string    `gorm:"size:100" json:"reason"`
+	CreatedAt time.Time `gorm:"index" json:"created_at"`
 }
 
 // Name 返回展示名，为空时退回用户名。

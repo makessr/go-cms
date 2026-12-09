@@ -1,6 +1,26 @@
-﻿{{define "content"}}
+{{define "content"}}
 <div class="auth-wrap">
   <div class="auth-card">
+    {{if .twofa}}
+    <p class="eyebrow">{{T $.lang `两步验证`}}</p>
+    <h1 class="auth-title">{{T $.lang `两步验证`}}</h1>
+    <p class="auth-sub">{{T $.lang `请输入验证器 App 中的 6 位验证码。`}}</p>
+
+    {{if .error}}<div class="flash is-error" role="alert"><span>{{.error}}</span></div>{{end}}
+
+    <form method="post" action="/login" class="stack">
+      {{.csrf}}
+      <input type="hidden" name="pending" value="{{.pending}}">
+      <label class="field">
+        <span class="field-label">{{T $.lang `验证码`}}</span>
+        <input class="input" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus>
+      </label>
+      <div class="form-actions">
+        <button class="btn is-primary" type="submit">{{T $.lang `验证并登录`}}</button>
+        <a class="btn is-ghost" href="/login">{{T $.lang `返回重新登录`}}</a>
+      </div>
+    </form>
+    {{else}}
     <p class="eyebrow">{{T $.lang `成员登录`}}</p>
     <h1 class="auth-title">{{T $.lang `登录`}}</h1>
     <p class="auth-sub">{{T $.lang `登录后可以提问、回答和评论。`}}</p>
@@ -25,6 +45,7 @@
     </form>
 
     <p class="auth-note">{{T $.lang `管理员也在这里登录，登录后从右上角进入管理后台。`}}</p>
+    {{end}}
   </div>
 </div>
 {{end}}

@@ -584,6 +584,10 @@ func (a *App) frontLoginPage(c *gin.Context) {
 }
 
 func (a *App) frontLoginPost(c *gin.Context) {
+	if pending := strings.TrimSpace(c.PostForm("pending")); pending != "" {
+		a.frontTwoFactor(c, pending)
+		return
+	}
 	next := c.PostForm("next")
 	if !isLocalPath(next) || strings.HasPrefix(next, "/admin") {
 		next = "/community"
@@ -603,6 +607,11 @@ func (a *App) frontLoginPost(c *gin.Context) {
 	var u User
 	err := a.db.Where("username = ? OR email = ?", login, login).First(&u).Error
 	if err != nil || !checkPassword(u.PasswordHash, password) {
+		uid := uint(0)
+		if err == nil {
+			uid = u.ID
+		}
+		a.recordLogin(c, uid, login, "password", false, "password")
 		a.limiter.fail(ip)
 		a.publicRender(c, http.StatusUnauthorized, "front/auth_login", gin.H{
 			"title":  "登录",
@@ -614,7 +623,24 @@ func (a *App) frontLoginPost(c *gin.Context) {
 		return
 	}
 	a.limiter.reset(ip)
+	if u.TwoFactorEnabled {
+		a.publicRender(c, http.StatusOK, "front/auth_login", gin.H{
+			"title":   "两步验证",
+			"active":  "community",
+			"next":    next,
+			"twofa":   true,
+			"pending": a.signPendingLogin(u.ID, true, next),
+			"login":   login,
+		})
+		return
+	}
+	a.finishFrontLogin(c, &u, next, "password")
+}
+
+// finishFrontLogin 建会话、合并游客购物车、写审计日志并跳转。
+func (a *App) finishFrontLogin(c *gin.Context, u *User, next, method string) {
 	if err := a.startSession(c, u.ID, true); err != nil {
+		a.recordLogin(c, u.ID, u.Username, method, false, "session")
 		a.publicRender(c, http.StatusInternalServerError, "front/auth_login", gin.H{
 			"title":  "登录",
 			"active": "community",
@@ -624,8 +650,55 @@ func (a *App) frontLoginPost(c *gin.Context) {
 		return
 	}
 	a.mergeGuestCart(c, u.ID)
+	a.recordLogin(c, u.ID, u.Username, method, true, "ok")
 	a.SetFlash(c, "success", "欢迎回来，"+u.Name())
 	c.Redirect(http.StatusFound, next)
+}
+
+// frontTwoFactor 校验前台登录的两步验证码。
+func (a *App) frontTwoFactor(c *gin.Context, token string) {
+	uid, _, next, _, err := a.parsePendingLogin(token)
+	if !isLocalPath(next) || strings.HasPrefix(next, "/admin") {
+		next = "/community"
+	}
+	fail := func(status int, msg string) {
+		a.publicRender(c, status, "front/auth_login", gin.H{
+			"title":   "两步验证",
+			"active":  "community",
+			"next":    next,
+			"error":   msg,
+			"twofa":   true,
+			"pending": token,
+		})
+	}
+	if err != nil {
+		fail(http.StatusBadRequest, err.Error())
+		return
+	}
+	ip := c.ClientIP()
+	if a.limiter.blocked(ip) {
+		fail(http.StatusTooManyRequests, "登录尝试过于频繁，请稍后再试")
+		return
+	}
+	var u User
+	if err := a.db.First(&u, uid).Error; err != nil {
+		fail(http.StatusBadRequest, "账号不存在，请重新登录")
+		return
+	}
+	if !u.TwoFactorEnabled {
+		a.limiter.reset(ip)
+		a.finishFrontLogin(c, &u, next, "password")
+		return
+	}
+	code := strings.TrimSpace(c.PostForm("code"))
+	if !verifyTOTP(u.TwoFactorSecret, code, time.Now()) {
+		a.limiter.fail(ip)
+		a.recordLogin(c, u.ID, u.Username, "2fa", false, "totp")
+		fail(http.StatusUnauthorized, "验证码不正确，请重试")
+		return
+	}
+	a.limiter.reset(ip)
+	a.finishFrontLogin(c, &u, next, "2fa")
 }
 
 func (a *App) frontLogout(c *gin.Context) {

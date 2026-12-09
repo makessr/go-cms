@@ -9,4 +9,4 @@ var (
 
 // SchemaVersion 是数据库结构的版本号。模型有破坏性变更时手动 +1，
 // 旧程序读到更高的版本号会拒绝启动，避免降级写坏数据。
-const SchemaVersion = 5
+const SchemaVersion = 6

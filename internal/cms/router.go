@@ -205,6 +205,7 @@ func (a *App) buildRouter() *gin.Engine {
 			auth.GET("/users/edit/:id", a.RequireRole(RoleAdmin), a.adminUserEdit)
 			auth.POST("/users/save", a.RequireRole(RoleAdmin), a.adminUserSave)
 			auth.POST("/users/delete/:id", a.RequireRole(RoleAdmin), a.adminUserDelete)
+			auth.GET("/login-logs", a.RequireRole(RoleAdmin), a.adminLoginLogs)
 
 			auth.GET("/settings", a.RequireRole(RoleAdmin), a.adminSettingsGet)
 			auth.POST("/settings", a.RequireRole(RoleAdmin), a.adminSettingsSave)
@@ -223,6 +224,9 @@ func (a *App) buildRouter() *gin.Engine {
 			auth.GET("/profile", a.adminProfileGet)
 			auth.POST("/profile", a.adminProfileSave)
 			auth.POST("/profile/password", a.adminPasswordSave)
+			auth.POST("/profile/2fa/setup", a.adminProfile2FASetup)
+			auth.POST("/profile/2fa/enable", a.adminProfile2FAEnable)
+			auth.POST("/profile/2fa/disable", a.adminProfile2FADisable)
 
 			// 商城管理
 			auth.GET("/shop", a.adminProducts)

@@ -68,6 +68,11 @@
 - 升级：启动时若版本变化先自动备份，`schema_migrations` 台账 + `gocms migrate` 预检，schema 降级保护
 - 观测：内置请求数、状态码分布、P95 延迟与最近 5xx 明细（`/admin/metrics`、`/healthz`），每个请求带 `X-Request-ID`
 
+### 账号安全
+
+- 两步验证：TOTP（Google Authenticator、1Password 等），后台与前台登录都可开启；验证码校验通过后才建立会话，临时登录令牌 5 分钟过期
+- 登录审计：密码与验证码两个阶段都记录账号、IP、客户端与结果，后台「登录审计」可按成功 / 失败筛选、分页查看
+
 ### 部署
 
 - 单二进制、无 CGO、无前端构建，同时产出 Windows amd64、Linux amd64 / arm64
@@ -83,7 +88,7 @@
 docker run -d --name gocms -p 8080:8080 -v gocms-data:/app/data ghcr.io/makessr/go-cms:latest
 ```
 
-打开 <http://localhost:8080>，首次访问会进入安装向导（选择数据库、填写管理员账号，可顺带生成示例文章）。默认管理员是 `admin` / `admin123`，登录后请立刻在「个人资料」里改密码；后台地址是 <http://localhost:8080/admin>。
+打开 <http://localhost:8080>，首次访问会进入安装向导（选择数据库、填写管理员账号，可顺带生成示例文章）。默认管理员是 `admin` / `admin123`，登录后请立刻在「个人资料」里改密码并开启两步验证；后台地址是 <http://localhost:8080/admin>。
 
 数据（数据库、上传文件、`config.json`）都在卷 `gocms-data` 里，升级镜像不会丢数据。
 
