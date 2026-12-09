@@ -21,6 +21,21 @@ func main() {
 		case "version", "-version", "--version":
 			fmt.Printf("GoCMS %s\nbuilt: %s\n", cms.Version, cms.BuildTime)
 			return
+		case "migrate":
+			cfg := cms.LoadConfig()
+			app, err := cms.New(cfg)
+			if err != nil {
+				log.Fatalf("迁移失败: %v", err)
+			}
+			list, err := app.AppliedMigrations()
+			if err != nil {
+				log.Fatalf("读取迁移记录失败: %v", err)
+			}
+			fmt.Printf("schema_version=%d\n", cms.SchemaVersion)
+			for _, m := range list {
+				fmt.Printf("  %d %s %s\n", m.Version, m.Name, m.AppliedAt.Format(time.RFC3339))
+			}
+			return
 		}
 	}
 	cfg := cms.LoadConfig()

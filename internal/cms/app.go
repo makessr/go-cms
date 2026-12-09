@@ -163,12 +163,13 @@ func (a *App) migrate() error {
 		&Announcement{},
 		&Product{}, &Order{}, &OrderItem{}, &CartItem{}, &Coupon{},
 		&MailLog{},
+		&SchemaMigration{},
 	); err != nil {
 		return fmt.Errorf("数据库迁移失败: %w", err)
 	}
-	// 旧订单没有商品明细时按原商品快照回填一行，幂等，可重复执行。
-	if err := a.backfillOrderItems(); err != nil {
-		return fmt.Errorf("回填订单商品明细失败: %w", err)
+	// 显式迁移台账：记录哪些版本已应用，并执行尚未执行的数据迁移。
+	if err := a.applySchemaMigrations(); err != nil {
+		return err
 	}
 	if a.db.Migrator().HasTable(&Setting{}) {
 		if err := a.saveSettings(map[string]string{"schema_version": strconv.Itoa(SchemaVersion)}); err != nil {

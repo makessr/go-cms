@@ -495,7 +495,9 @@ data/                       运行时生成：cms.db、uploads/、config.json
 - 版本号唯一来源是仓库根 `VERSION`；`scripts/build.ps1` / `build.sh` 通过 `-X gocms/internal/cms.Version=... -X gocms/internal/cms.BuildTime=...` 注入，`gocms version` 打印版本/构建时间/平台，启动日志也会打印
 - 发布目录里带 `VERSION` 与 `SHA256SUMS`，升级前先核对校验和
 - `internal/cms/version.go` 的 `SchemaVersion` 是数据库结构版本：`migrate()` 发现库里的 `settings.schema_version` 高于当前程序会拒绝启动，避免旧二进制跑在新库上写坏数据；版本升上去后要回滚，必须同时恢复升级前备份
-- 升级步骤：停服务 → 备份（或让启动自动备份）→ 保留旧目录 → 解压新版本 → 启动；回滚 = 停服务 → 切回旧目录 → 用 `pre-upgrade` 包恢复数据
+- 迁移台账在 `schema_migrations` 表（版本 / 名称 / 应用时间），`gocms migrate` 会执行未应用的迁移、打印台账后退出，适合在停服窗口先跑一遍再启动；老库第一次升级会把已有的 `schema_version` 之前的步骤登记为已应用，不会重跑历史数据迁移
+- 升级步骤：停服务 → 备份（或让启动自动备份）→ 保留旧目录 → 解压新版本 → `gocms migrate` 预检 → 启动 → 抽查；回滚 = 停服务 → 切回旧目录 → 用 `pre-upgrade` 包恢复数据
+- 升级演练（不碰生产）：把 `pre-upgrade-*.zip` 解到临时目录（**删掉包里的 `config.json`**，否则它会指回原库），`CMS_DATA_DIR=<临时目录> gocms migrate` 看台账，再用同一目录起一个临时端口登录抽查；降级保护可用测试 `TestMigrateRejectsNewerSchema` 验证
 
 ## 静态资源与缓存
 

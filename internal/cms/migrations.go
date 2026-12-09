@@ -1,0 +1,102 @@
+package cms
+
+import (
+	"fmt"
+	"time"
+
+	"gorm.io/gorm"
+)
+
+// SchemaMigration 记录每个已应用的结构/数据迁移，给升级与回滚排查用。
+// 表本身由 AutoMigrate 建；版本号与 settings.schema_version 保持一致。
+type SchemaMigration struct {
+	Version   int       `gorm:"primaryKey;autoIncrement:false"`
+	Name      string    `gorm:"size:80;not null"`
+	AppliedAt time.Time `gorm:"not null"`
+}
+
+func (SchemaMigration) TableName() string { return "schema_migrations" }
+
+// schemaStep 是一次显式迁移。结构变更仍由 AutoMigrate 完成，
+// Up 只放必须按顺序执行的数据迁移；结构版本与 settings.schema_version 对齐。
+type schemaStep struct {
+	Version int
+	Name    string
+	Up      func(a *App, db *gorm.DB) error
+}
+
+// schemaSteps 必须按 Version 升序，且新增版本时同时提升 version.go 的 SchemaVersion。
+var schemaSteps = []schemaStep{
+	{Version: 1, Name: "initial"},
+	{Version: 2, Name: "community-moderation"},
+	{Version: 3, Name: "shop-shipping-coupons"},
+	{Version: 4, Name: "order-items-cart", Up: func(a *App, _ *gorm.DB) error {
+		// 旧订单没有商品明细时按原商品快照回填一行，幂等，可重复执行。
+		return a.backfillOrderItems()
+	}},
+}
+
+// applySchemaMigrations 在 AutoMigrate 之后补齐未执行的迁移记录。
+// 老库第一次升级到带 ledger 的版本时，会把已有 schema_version 之前的步骤登记为已应用，
+// 避免重复跑历史数据迁移。
+func (a *App) applySchemaMigrations() error {
+	var applied []SchemaMigration
+	if err := a.db.Order("version").Find(&applied).Error; err != nil {
+		return fmt.Errorf("读取迁移记录失败: %w", err)
+	}
+
+	have := make(map[int]bool, len(applied))
+	maxApplied := 0
+	for _, m := range applied {
+		have[m.Version] = true
+		if m.Version > maxApplied {
+			maxApplied = m.Version
+		}
+	}
+
+	// 没有 ledger 的旧库：按 settings.schema_version 补登记，不重跑历史 Up。
+	if len(applied) == 0 {
+		legacy := 0
+		var row Setting
+		if a.db.Migrator().HasTable(&Setting{}) {
+			if err := a.db.Where(&Setting{Key: "schema_version"}).First(&row).Error; err == nil {
+				legacy = atoiDefault(row.Value, 0)
+			}
+		}
+		for _, step := range schemaSteps {
+			if step.Version > legacy {
+				continue
+			}
+			rec := SchemaMigration{Version: step.Version, Name: step.Name, AppliedAt: time.Now()}
+			if err := a.db.Create(&rec).Error; err != nil {
+				return fmt.Errorf("登记历史迁移 %d 失败: %w", step.Version, err)
+			}
+			have[step.Version] = true
+			maxApplied = step.Version
+		}
+	}
+
+	for _, step := range schemaSteps {
+		if have[step.Version] || step.Version <= maxApplied {
+			continue
+		}
+		if step.Up != nil {
+			if err := step.Up(a, a.db); err != nil {
+				return fmt.Errorf("迁移 %d（%s）失败: %w", step.Version, step.Name, err)
+			}
+		}
+		rec := SchemaMigration{Version: step.Version, Name: step.Name, AppliedAt: time.Now()}
+		if err := a.db.Create(&rec).Error; err != nil {
+			return fmt.Errorf("记录迁移 %d 失败: %w", step.Version, err)
+		}
+		maxApplied = step.Version
+	}
+	return nil
+}
+
+// AppliedMigrations 返回已应用的迁移，供 `gocms migrate` 与排查使用。
+func (a *App) AppliedMigrations() ([]SchemaMigration, error) {
+	var list []SchemaMigration
+	err := a.db.Order("version").Find(&list).Error
+	return list, err
+}

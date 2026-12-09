@@ -229,11 +229,19 @@ func (a *App) buildBackupZipPlain(dest string) (backupManifest, error) {
 		return manifest, fmt.Errorf("写入数据库快照失败: %w", err)
 	}
 
-	configPath := filepath.Join(a.cfg.DataDir, backupConfigName)
-	if _, err := os.Stat(configPath); err == nil {
-		if err := addFile(backupConfigName, configPath); err != nil {
-			return manifest, fmt.Errorf("写入配置文件失败: %w", err)
-		}
+	// 备份里只保留驱动名：数据库密码/主机路径不能进备份包，恢复也不依赖它。
+	cfgRaw, err := json.MarshalIndent(runtimeConfig{Driver: a.cfg.Driver}, "", "  ")
+	if err != nil {
+		return manifest, err
+	}
+	cfgHeader := &zip.FileHeader{Name: backupConfigName, Method: zip.Deflate}
+	cfgHeader.Modified = time.Now()
+	cfgWriter, err := zw.CreateHeader(cfgHeader)
+	if err != nil {
+		return manifest, err
+	}
+	if _, err := cfgWriter.Write(cfgRaw); err != nil {
+		return manifest, err
 	}
 
 	uploadsRoot := a.cfg.UploadDir
