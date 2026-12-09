@@ -24,12 +24,22 @@ type Config struct {
 	SeedDemo  int    // >0 时补齐对应数量的 Markdown 教程示例文章
 	BaseURL   string // 可选，用于生成绝对地址
 
-	// 自动备份：本地目录 + 可选的异地目录（挂载的网络盘、同步盘都行）。
+	// 自动备份：本地目录 + 可选的异地目录（挂载的网络盘、同步盘都行）
+	// + 可选的 S3 协议对象存储。
 	BackupDir       string
 	BackupRemoteDir string
-	BackupInterval  time.Duration // 0 表示关闭定时备份
-	BackupKeep      int
-	BackupVerify    bool // 备份完成后自动校验压缩包
+	// 备份上传私有对象存储（S3 协议：R2 / COS / MinIO / AWS）。
+	// Endpoint、Bucket、AccessKey、SecretKey 全齐才启用；Prefix 默认 backups。
+	BackupS3Endpoint  string
+	BackupS3Bucket    string
+	BackupS3Region    string
+	BackupS3AccessKey string
+	BackupS3SecretKey string
+	BackupS3Prefix    string
+	BackupS3PathStyle bool
+	BackupInterval    time.Duration // 0 表示关闭定时备份
+	BackupKeep        int
+	BackupVerify      bool // 备份完成后自动校验压缩包
 	// 非空时新备份用 AES-256-GCM 加密成 .enc；原样作为口令，不做 trim。
 	BackupPassphrase string
 	// 非空时备份失败会向该地址 POST JSON 告警。
@@ -65,6 +75,13 @@ func LoadConfig() Config {
 	cfg.BackupVerify = os.Getenv("CMS_BACKUP_VERIFY") != "0" && os.Getenv("CMS_BACKUP_VERIFY") != "false"
 	cfg.BackupPassphrase = os.Getenv("CMS_BACKUP_PASSPHRASE")
 	cfg.AlertWebhook = strings.TrimSpace(os.Getenv("CMS_ALERT_WEBHOOK"))
+	cfg.BackupS3Endpoint = strings.TrimSpace(os.Getenv("CMS_BACKUP_S3_ENDPOINT"))
+	cfg.BackupS3Bucket = strings.TrimSpace(os.Getenv("CMS_BACKUP_S3_BUCKET"))
+	cfg.BackupS3Region = envOr("CMS_BACKUP_S3_REGION", "auto")
+	cfg.BackupS3AccessKey = strings.TrimSpace(os.Getenv("CMS_BACKUP_S3_ACCESS_KEY"))
+	cfg.BackupS3SecretKey = strings.TrimSpace(os.Getenv("CMS_BACKUP_S3_SECRET_KEY"))
+	cfg.BackupS3Prefix = strings.Trim(strings.TrimSpace(envOr("CMS_BACKUP_S3_PREFIX", "backups")), "/")
+	cfg.BackupS3PathStyle = os.Getenv("CMS_BACKUP_S3_PATH_STYLE") == "1" || strings.EqualFold(os.Getenv("CMS_BACKUP_S3_PATH_STYLE"), "true")
 	if v := os.Getenv("CMS_BACKUP_INTERVAL"); v != "" {
 		if d, err := time.ParseDuration(v); err == nil && d >= 0 {
 			cfg.BackupInterval = d

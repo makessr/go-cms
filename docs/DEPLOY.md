@@ -217,6 +217,7 @@ server {
 - MySQL / PostgreSQL 的 `dump.sql` 在同一个只读一致性快照里生成，只含数据；恢复前目标库要先由同版本 GoCMS 建好表结构（启动一次即可）；恢复在单连接事务里执行，失败回滚。仍建议保留 `mysqldump --single-transaction` / `pg_dump -Fc` 的定时任务作为第二份备份。
 - 备份包含用户密码哈希与设置里的密钥，请按敏感文件保管；上传到对象存储时不要公开读。
 - 自动备份：设置 `CMS_BACKUP_DIR`（默认 `data/backups`）、`CMS_BACKUP_INTERVAL`（默认 `24h`，`0` 关闭）、`CMS_BACKUP_KEEP`（默认 7）、可选的 `CMS_BACKUP_REMOTE_DIR`（第二块盘 / UNC）；状态在 `status.json`，后台「备份」页能看到上次成功/失败与下次计划。系统计划任务也可以直接调后台的「立即备份」接口，但需要管理员会话，独立定时推荐用环境变量。
+- 备份上传对象存储（S3 协议）：设置 `CMS_BACKUP_S3_ENDPOINT`、`CMS_BACKUP_S3_BUCKET`、`CMS_BACKUP_S3_REGION`（默认 `auto`）、`CMS_BACKUP_S3_ACCESS_KEY`、`CMS_BACKUP_S3_SECRET_KEY`、`CMS_BACKUP_S3_PREFIX`（默认 `backups`）；四个必填项缺一个就按“配置不完整”报错并告警，不会静默跳过。MinIO 另加 `CMS_BACKUP_S3_PATH_STYLE=1`。桶必须私有；上传成功后才裁剪本地旧备份，失败保留本地包并走 `CMS_ALERT_WEBHOOK`，桶内旧对象不自动删除（建议配生命周期规则）。上传超时 15 分钟，备份包整包不进内存。
 - 加密备份：设置 `CMS_BACKUP_PASSPHRASE` 后，新备份会在原 zip 生成后加密为同名 `.enc` 并删除明文 zip（格式 `GCMSENC1` + 12 字节 nonce + AES-256-GCM 密文，密钥 `SHA-256(口令)`，64 KiB 分块流式读写，内存占用与备份大小无关）。备份列表标“已加密”，上传或备份目录里的 `.enc` 会先解密到临时文件再按原 zip 校验；后台下载得到的也是 `.enc`。恢复、校验、下载都需要同一个 `CMS_BACKUP_PASSPHRASE`，口令错误或文件损坏会明确提示“口令错误或文件已损坏”。
   - **口令丢失 = 备份不可恢复。** 口令只从环境变量读取，不写入数据库、备份包或日志；请与备份分开保管（密码管理器 + 离线副本）。换口令不会重新加密旧备份，旧包仍需旧口令打开。
   - 未配置 `CMS_BACKUP_PASSPHRASE` 时行为与旧版本一致，仍生成明文 zip；后台会显示“未配置口令”提示。确定要加密时，建议先手动加密备份一次并演练恢复，再清掉历史明文包。

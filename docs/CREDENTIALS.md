@@ -36,16 +36,15 @@
 
 验证：上传一张图片 → 用返回的公开 URL 直接访问 → 删除后 URL 失效。
 
-### 备份异地存储（未实现）
+### 备份异地存储（已实现）
 
-当前只有 `CMS_BACKUP_REMOTE_DIR`（本机另一块盘/挂载点）。S3/R2 备份上传还没写，原因是需要私有桶与写凭据，且要避免把整包读进内存。
+`CMS_BACKUP_REMOTE_DIR` 仍可用于第二块盘 / 挂载点；S3 协议对象存储上传由 `internal/cms/backup_remote.go` 实现，凭据只从环境变量读取，不写数据库、日志或后台页面。
 
-接口约定（实现时遵守）：
-
-- 新环境变量：`CMS_BACKUP_S3_ENDPOINT`、`CMS_BACKUP_S3_BUCKET`、`CMS_BACKUP_S3_REGION`、`CMS_BACKUP_S3_ACCESS_KEY`、`CMS_BACKUP_S3_SECRET_KEY`、`CMS_BACKUP_S3_PREFIX`。
-- 桶必须私有，不要复用媒体库的公开桶。
-- 用流式上传（`io.Reader` + 分片），不要把 zip 整个读进内存；上传成功后才允许裁剪本地旧备份。
-- 失败进入现有 `CMS_ALERT_WEBHOOK` 告警，不改变本地备份结果。
+- 环境变量：`CMS_BACKUP_S3_ENDPOINT`、`CMS_BACKUP_S3_BUCKET`、`CMS_BACKUP_S3_REGION`（默认 `auto`）、`CMS_BACKUP_S3_ACCESS_KEY`、`CMS_BACKUP_S3_SECRET_KEY`、`CMS_BACKUP_S3_PREFIX`（默认 `backups`）、`CMS_BACKUP_S3_PATH_STYLE`（MinIO 设 `1`）。
+- 桶必须私有，不要复用媒体库的公开桶；凭据建议只授该前缀的写权限。
+- 流式上传：第一遍读文件算 SHA256 供 SigV4 签名，第二遍用 `io.SectionReader` 交给 HTTP 客户端，备份包不进内存；15 分钟超时。
+- 上传成功后才允许裁剪本地旧备份；失败时本地包保留、清空“上次成功”并按 `CMS_ALERT_WEBHOOK` 告警，不改变本地备份结果。桶内旧对象不自动删除，保留策略交给桶的生命周期规则。
+- 验证（本机 MinIO 即可，不必上云）：`CMS_BACKUP_S3_ENDPOINT=http://127.0.0.1:9000 CMS_BACKUP_S3_BUCKET=backup CMS_BACKUP_S3_PATH_STYLE=1` 配好凭据 → 后台点「立即备份」→ 页面显示对象存储目标与最近一次异地成功 → 桶里出现 `backups/gocms-*.zip`（加密时为 `.enc`）→ 把 MinIO 停掉再备份，确认本地包还在、页面报错且收到告警。
 
 ## 3. AI 审核 / 内容分级（未实现）
 

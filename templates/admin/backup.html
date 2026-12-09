@@ -24,7 +24,7 @@
 <section class="card">
   <h2 class="card-title">自动备份</h2>
   {{if .schedule.Enabled}}
-  <p class="muted">定时备份 {{.interval}} 一份，保留最近 {{.schedule.Keep}} 份{{if .schedule.RemoteDir}}，并复制到异地目录{{end}}。第一次在服务启动一个周期后执行。</p>
+  <p class="muted">定时备份 {{.interval}} 一份，保留最近 {{.schedule.Keep}} 份{{if .schedule.RemoteDir}}，并复制到异地目录{{end}}{{if .schedule.S3Target}}，并上传到对象存储{{end}}。第一次在服务启动一个周期后执行。</p>
   {{else}}
   <p class="muted">未启用定时备份。设置 <code>CMS_BACKUP_INTERVAL</code>（例如 <code>24h</code>）后重启即可启用；<code>CMS_BACKUP_INTERVAL=0</code> 关闭。</p>
   {{end}}
@@ -32,6 +32,7 @@
     <tbody>
       <tr><th>备份目录</th><td><code>{{.schedule.Dir}}</code></td></tr>
       {{if .schedule.RemoteDir}}<tr><th>异地目录</th><td><code>{{.schedule.RemoteDir}}</code></td></tr>{{end}}
+      {{if .schedule.S3Target}}<tr><th>对象存储</th><td><code>{{.schedule.S3Target}}</code><span class="muted small">（私有桶，备份包上传成功后才裁剪本地旧备份）</span>{{if .schedule.RemoteOK}} <span class="badge badge-ok">最近一次异地成功</span>{{end}}</td></tr>{{end}}
       <tr><th>备份加密</th><td>{{if .encryptionEnabled}}已启用（AES-256-GCM，新备份为 <code>.enc</code>，恢复需要同一口令）{{else}}<span class="text-danger">未配置口令</span>（<code>CMS_BACKUP_PASSPHRASE</code>），备份以明文 zip 保存{{end}}</td></tr>
       <tr><th>上次运行</th><td>{{if .schedule.LastRun}}{{datetime .schedule.LastRun}}{{else}}从未{{end}}</td></tr>
       <tr><th>上次成功</th><td>{{if .schedule.LastSuccess}}{{datetime .schedule.LastSuccess}}{{else}}从未{{end}}</td></tr>

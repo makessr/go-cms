@@ -27,6 +27,7 @@ type backupStatus struct {
 	Enabled      bool      `json:"enabled"`
 	Dir          string    `json:"dir"`
 	RemoteDir    string    `json:"remote_dir"`
+	S3Target     string    `json:"s3_target"`
 	Keep         int       `json:"keep"`
 	LastRun      time.Time `json:"last_run"`
 	LastSuccess  time.Time `json:"last_success"`
@@ -107,6 +108,7 @@ func (a *App) startBackupScheduler() {
 	a.backupState.Enabled = true
 	a.backupState.Dir = a.cfg.BackupDir
 	a.backupState.RemoteDir = a.cfg.BackupRemoteDir
+	a.backupState.S3Target = backupS3Label(a.cfg)
 	a.backupState.Keep = a.cfg.BackupKeep
 	a.backupState.IntervalSecs = int64(a.cfg.BackupInterval / time.Second)
 	a.backupOnce.Do(func() { go a.backupLoop() })
@@ -221,6 +223,26 @@ func (a *App) runBackup(prefix string, now time.Time) (backupStatus, error) {
 	a.backupState.LastSuccess = time.Now()
 
 	remoteOK := false
+	target, terr := a.backupS3Target()
+	if terr != nil {
+		a.recordBackupError(now, fmt.Errorf("本地备份已生成，对象存储配置有误: %w", terr))
+		a.backupState.LastSuccess = time.Time{}
+		return a.backupStatusView(), errors.New(a.backupState.LastError)
+	}
+	if target != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), backupS3UploadTimeout)
+		err := uploadBackupToS3(ctx, target, final, name)
+		cancel()
+		if err != nil {
+			// 本地备份保留；上传失败不裁剪旧备份，避免异地断档后本地也断档。
+			a.recordBackupError(now, fmt.Errorf("本地备份已生成，上传对象存储失败: %w", err))
+			a.backupState.LastSuccess = time.Time{}
+			return a.backupStatusView(), errors.New(a.backupState.LastError)
+		}
+		remoteOK = true
+		a.backupState.S3Target = target.describe()
+		log.Printf("备份已上传对象存储: %s/%s", target.describe(), name)
+	}
 	if remote := strings.TrimSpace(a.cfg.BackupRemoteDir); remote != "" {
 		if err := copyBackupFile(final, remote, name); err != nil {
 			a.recordBackupError(now, fmt.Errorf("本地备份已生成，复制到异地目录失败: %w", err))
@@ -307,6 +329,7 @@ func (a *App) backupStatusView() backupStatus {
 	s.Enabled = a.cfg.BackupInterval > 0 && strings.TrimSpace(a.cfg.BackupDir) != ""
 	s.Dir = a.cfg.BackupDir
 	s.RemoteDir = a.cfg.BackupRemoteDir
+	s.S3Target = backupS3Label(a.cfg)
 	s.Keep = a.cfg.BackupKeep
 	s.IntervalSecs = int64(a.cfg.BackupInterval / time.Second)
 	if s.Enabled {
