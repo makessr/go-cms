@@ -624,6 +624,10 @@ func (a *App) profileData(c *gin.Context) gin.H {
 		"active": "profile",
 	}
 	if user := a.CurrentUser(c); user != nil {
+		if user.RecoveryEmail != "" {
+			data["recoveryEmail"] = user.RecoveryEmail
+			data["recoveryVerified"] = user.RecoveryEmailVerified
+		}
 		if user.TwoFactorEnabled {
 			data["twofaEnabled"] = true
 			data["recoveryRemaining"] = a.recoveryCodesRemaining(user.ID)

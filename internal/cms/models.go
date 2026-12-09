@@ -43,10 +43,17 @@ type User struct {
 	Avatar       string `gorm:"size:300" json:"avatar"`
 	Bio          string `gorm:"type:text" json:"bio"`
 	// TwoFactorSecret 是 TOTP 密钥，只在开启流程里暂存；开启后长期保存。
-	TwoFactorSecret  string    `gorm:"size:64" json:"-"`
-	TwoFactorEnabled bool      `gorm:"default:false" json:"-"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
+	TwoFactorSecret  string `gorm:"size:64" json:"-"`
+	TwoFactorEnabled bool   `gorm:"default:false" json:"-"`
+	// RecoveryEmail 是备用邮箱，验证后用于验证器丢失时接收登录验证码。
+	RecoveryEmail         string    `gorm:"size:190" json:"-"`
+	RecoveryEmailVerified bool      `gorm:"default:false" json:"-"`
+	VerifyCodeHash        string    `gorm:"size:64" json:"-"`
+	VerifyCodeExpiresAt   time.Time `json:"-"`
+	LoginCodeHash         string    `gorm:"size:64" json:"-"`
+	LoginCodeExpiresAt    time.Time `json:"-"`
+	CreatedAt             time.Time `json:"created_at"`
+	UpdatedAt             time.Time `json:"updated_at"`
 }
 
 // LoginLog 记录一次登录尝试（密码阶段或两步验证阶段），用于安全审计。

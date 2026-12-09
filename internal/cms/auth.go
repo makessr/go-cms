@@ -298,6 +298,7 @@ func (a *App) finishAdminLogin(c *gin.Context, user *User, remember bool, next, 
 		})
 		return
 	}
+	a.maybeAlertNewLogin(c, user)
 	a.recordLogin(c, user.ID, user.Username, method, true, "ok")
 	c.Redirect(http.StatusFound, next)
 }
@@ -337,6 +338,20 @@ func (a *App) adminTwoFactor(c *gin.Context, token string) {
 		a.finishAdminLogin(c, &user, remember, next, "password")
 		return
 	}
+	// 用户信息已加载，从这里开始的失败页面带上备用邮箱入口。
+	failUser := func(status int, msg string) {
+		data := gin.H{
+			"title":   "两步验证",
+			"next":    next,
+			"error":   msg,
+			"twofa":   true,
+			"pending": token,
+		}
+		if user.RecoveryEmailVerified && strings.TrimSpace(user.RecoveryEmail) != "" {
+			data["recoveryEmail"] = maskEmail(user.RecoveryEmail)
+		}
+		a.adminRender(c, status, "admin/login", data)
+	}
 	code := strings.TrimSpace(c.PostForm("code"))
 	if !verifyTOTP(user.TwoFactorSecret, code, time.Now()) {
 		// 动态码不匹配时再按一次性恢复码校验；恢复码消费成功即登录成功。
@@ -345,13 +360,21 @@ func (a *App) adminTwoFactor(c *gin.Context, token string) {
 			a.finishAdminLogin(c, &user, remember, next, "recovery")
 			return
 		}
+		// 最后尝试备用邮箱登录验证码（两步验证页点「发送验证码」后收到的 6 位码）。
+		if used := a.consumeLoginEmailCode(&user, code); used {
+			a.limiter.reset(key)
+			a.finishAdminLogin(c, &user, remember, next, "email-recovery")
+			return
+		}
 		reason := "totp"
 		if len(normalizeRecoveryCode(code)) == 8 {
 			reason = "recovery"
+		} else if user.LoginCodeHash != "" && len(code) == 6 {
+			reason = "email-code"
 		}
 		a.limiter.fail(key)
 		a.recordLogin(c, user.ID, user.Username, "2fa", false, reason)
-		fail(http.StatusUnauthorized, "验证码或恢复码不正确，请重试。")
+		failUser(http.StatusUnauthorized, "验证码或恢复码不正确，请重试。")
 		return
 	}
 	a.limiter.reset(key)

@@ -40,6 +40,7 @@ var schemaSteps = []schemaStep{
 	}},
 	{Version: 6, Name: "auth-2fa-audit"},
 	{Version: 7, Name: "auth-recovery-codes"},
+	{Version: 8, Name: "auth-recovery-email"},
 }
 
 // applySchemaMigrations 在 AutoMigrate 之后补齐未执行的迁移记录。

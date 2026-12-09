@@ -650,6 +650,7 @@ func (a *App) finishFrontLogin(c *gin.Context, u *User, next, method string) {
 		return
 	}
 	a.mergeGuestCart(c, u.ID)
+	a.maybeAlertNewLogin(c, u)
 	a.recordLogin(c, u.ID, u.Username, method, true, "ok")
 	a.SetFlash(c, "success", "欢迎回来，"+u.Name())
 	c.Redirect(http.StatusFound, next)
@@ -690,6 +691,20 @@ func (a *App) frontTwoFactor(c *gin.Context, token string) {
 		a.finishFrontLogin(c, &u, next, "password")
 		return
 	}
+	failUser := func(status int, msg string) {
+		data := gin.H{
+			"title":   "两步验证",
+			"active":  "community",
+			"next":    next,
+			"error":   msg,
+			"twofa":   true,
+			"pending": token,
+		}
+		if u.RecoveryEmailVerified && strings.TrimSpace(u.RecoveryEmail) != "" {
+			data["recoveryEmail"] = maskEmail(u.RecoveryEmail)
+		}
+		a.publicRender(c, status, "front/auth_login", data)
+	}
 	code := strings.TrimSpace(c.PostForm("code"))
 	if !verifyTOTP(u.TwoFactorSecret, code, time.Now()) {
 		if used, _ := a.consumeRecoveryCode(u.ID, code); used {
@@ -697,13 +712,20 @@ func (a *App) frontTwoFactor(c *gin.Context, token string) {
 			a.finishFrontLogin(c, &u, next, "recovery")
 			return
 		}
+		if used := a.consumeLoginEmailCode(&u, code); used {
+			a.limiter.reset(ip)
+			a.finishFrontLogin(c, &u, next, "email-recovery")
+			return
+		}
 		reason := "totp"
 		if len(normalizeRecoveryCode(code)) == 8 {
 			reason = "recovery"
+		} else if u.LoginCodeHash != "" && len(code) == 6 {
+			reason = "email-code"
 		}
 		a.limiter.fail(ip)
 		a.recordLogin(c, u.ID, u.Username, "2fa", false, reason)
-		fail(http.StatusUnauthorized, "验证码或恢复码不正确，请重试")
+		failUser(http.StatusUnauthorized, "验证码或恢复码不正确，请重试")
 		return
 	}
 	a.limiter.reset(ip)

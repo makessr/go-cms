@@ -20,6 +20,15 @@
         <a class="btn is-ghost" href="/login">{{T $.lang `返回重新登录`}}</a>
       </div>
     </form>
+
+    {{if .recoveryEmail}}
+    <form method="post" action="/login/email-code" class="stack">
+      {{.csrf}}
+      <input type="hidden" name="pending" value="{{.pending}}">
+      {{if .emailSent}}<p class="auth-sub">{{T $.lang `验证码已发送到备用邮箱，请查收后在下方输入。`}}</p>{{end}}
+      <button class="btn is-ghost" type="submit">{{T $.lang `验证器丢失？用备用邮箱接收验证码`}}</button>
+    </form>
+    {{end}}
     {{else}}
     <p class="eyebrow">{{T $.lang `成员登录`}}</p>
     <h1 class="auth-title">{{T $.lang `登录`}}</h1>

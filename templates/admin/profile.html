@@ -149,6 +149,52 @@
       </form>
       {{end}}
     </section>
+
+    <section class="card">
+      <h2 class="card-title">备用邮箱</h2>
+      {{if .recoveryEmail}}
+      <p class="muted">备用邮箱：{{.recoveryEmail}}{{if .recoveryVerified}}（已验证）{{else}}（待验证）{{end}}</p>
+      {{if not .recoveryVerified}}
+      <form method="post" action="/admin/profile/recovery-email/verify" class="form">
+        {{.csrf}}
+        <label class="field">
+          <span>验证码</span>
+          <input type="text" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required>
+        </label>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">验证备用邮箱</button>
+        </div>
+      </form>
+      {{end}}
+      <p class="muted">验证器丢失时，可以在登录页把登录验证码发送到这个邮箱。</p>
+      <form method="post" action="/admin/profile/recovery-email/remove" class="form">
+        {{.csrf}}
+        <label class="field">
+          <span>当前密码</span>
+          <input type="password" name="password" autocomplete="current-password" required>
+        </label>
+        <div class="form-actions">
+          <button type="submit" class="btn">清除备用邮箱</button>
+        </div>
+      </form>
+      {{else}}
+      <p class="muted">设置备用邮箱后，验证器丢失时可以用邮箱接收登录验证码。修改邮箱需重新验证。</p>
+      <form method="post" action="/admin/profile/recovery-email/send" class="form">
+        {{.csrf}}
+        <label class="field">
+          <span>备用邮箱</span>
+          <input type="email" name="recovery_email" placeholder="backup@example.com" required>
+        </label>
+        <label class="field">
+          <span>当前密码</span>
+          <input type="password" name="password" autocomplete="current-password" required>
+        </label>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">发送验证码</button>
+        </div>
+      </form>
+      {{end}}
+    </section>
   </div>
 
   <aside>

@@ -23,6 +23,17 @@
     <button type="submit" class="btn btn-primary btn-block">{{.t.loginTwofaSubmit}}</button>
     <p class="login-foot"><a href="/admin/login">{{.t.loginTwofaBack}}</a></p>
   </form>
+
+  {{if .recoveryEmail}}
+  <form method="post" action="/admin/login/email-code" class="form">
+    {{.csrf}}
+    <input type="hidden" name="pending" value="{{.pending}}">
+    <input type="hidden" name="next" value="{{.next}}">
+    <p class="muted">{{.t.loginRecoveryHint}} <strong>{{.recoveryEmail}}</strong></p>
+    <button type="submit" class="btn btn-ghost btn-block">{{.t.loginRecoverySend}}</button>
+    {{if .emailSent}}<p class="muted">{{.t.loginRecoverySent}}</p>{{end}}
+  </form>
+  {{end}}
   {{else}}
   <form method="post" action="/admin/login" class="form">
     {{.csrf}}

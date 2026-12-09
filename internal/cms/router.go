@@ -82,6 +82,7 @@ func (a *App) buildRouter() *gin.Engine {
 	// 前台账号
 	r.GET("/login", a.frontLoginPage)
 	r.POST("/login", a.frontLoginPost)
+	r.POST("/login/email-code", a.frontLoginEmailCode)
 	r.GET("/register", a.registerPage)
 	r.POST("/register", a.registerPost)
 	r.POST("/logout", a.frontLogout)
@@ -124,6 +125,7 @@ func (a *App) buildRouter() *gin.Engine {
 		admin.POST("/lang", a.adminLang)
 		admin.GET("/login", a.loginPage)
 		admin.POST("/login", a.loginPost)
+		admin.POST("/login/email-code", a.adminLoginEmailCode)
 		admin.POST("/logout", a.logout)
 
 		auth := admin.Group("")
@@ -224,6 +226,9 @@ func (a *App) buildRouter() *gin.Engine {
 			auth.GET("/profile", a.adminProfileGet)
 			auth.POST("/profile", a.adminProfileSave)
 			auth.POST("/profile/password", a.adminPasswordSave)
+			auth.POST("/profile/recovery-email/send", a.adminProfileRecoveryEmailSend)
+			auth.POST("/profile/recovery-email/verify", a.adminProfileRecoveryEmailVerify)
+			auth.POST("/profile/recovery-email/remove", a.adminProfileRecoveryEmailRemove)
 			auth.POST("/profile/2fa/setup", a.adminProfile2FASetup)
 			auth.POST("/profile/2fa/enable", a.adminProfile2FAEnable)
 			auth.POST("/profile/2fa/disable", a.adminProfile2FADisable)
