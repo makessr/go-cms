@@ -692,9 +692,18 @@ func (a *App) frontTwoFactor(c *gin.Context, token string) {
 	}
 	code := strings.TrimSpace(c.PostForm("code"))
 	if !verifyTOTP(u.TwoFactorSecret, code, time.Now()) {
+		if used, _ := a.consumeRecoveryCode(u.ID, code); used {
+			a.limiter.reset(ip)
+			a.finishFrontLogin(c, &u, next, "recovery")
+			return
+		}
+		reason := "totp"
+		if len(normalizeRecoveryCode(code)) == 8 {
+			reason = "recovery"
+		}
 		a.limiter.fail(ip)
-		a.recordLogin(c, u.ID, u.Username, "2fa", false, "totp")
-		fail(http.StatusUnauthorized, "验证码不正确，请重试")
+		a.recordLogin(c, u.ID, u.Username, "2fa", false, reason)
+		fail(http.StatusUnauthorized, "验证码或恢复码不正确，请重试")
 		return
 	}
 	a.limiter.reset(ip)

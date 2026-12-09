@@ -96,6 +96,23 @@
           <button type="submit" class="btn">关闭两步验证</button>
         </div>
       </form>
+      <p class="muted">恢复码：还剩 {{.recoveryRemaining}} 个。验证器丢失时可用恢复码代替动态码登录，每个只能用一次。</p>
+      {{if .recoveryCodes}}
+      <div class="alert alert-success">恢复码只显示这一次，请立即保存到安全位置。</div>
+      <ul class="recovery-codes">
+        {{range .recoveryCodes}}<li><code>{{.}}</code></li>{{end}}
+      </ul>
+      {{end}}
+      <form method="post" action="/admin/profile/2fa/recovery" class="form">
+        {{.csrf}}
+        <label class="field">
+          <span>重新生成恢复码（需输入当前密码，旧码立即失效）</span>
+          <input type="password" name="password" autocomplete="current-password" required>
+        </label>
+        <div class="form-actions">
+          <button type="submit" class="btn">生成恢复码</button>
+        </div>
+      </form>
       {{else if .twofaPending}}
       <p class="muted">用验证器 App（Google Authenticator、1Password 等）添加下面的密钥，然后输入 6 位验证码开启。</p>
       <label class="field">

@@ -165,6 +165,7 @@ func (a *App) migrate() error {
 		&MailLog{},
 		&SchemaMigration{},
 		&LoginLog{},
+		&TwoFactorRecoveryCode{},
 	); err != nil {
 		return fmt.Errorf("数据库迁移失败: %w", err)
 	}

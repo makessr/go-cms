@@ -325,7 +325,15 @@ data/                       运行时生成：cms.db、uploads/、config.json
 - 登录流程：密码通过但账号开启了两步验证时，不建会话，改为在同页出示验证码表单；pending 令牌 5 分钟有效（含 remember 与 next），签名密钥取站点 `app_secret`（首次自动生成）
 - 登录审计：每次密码校验、两步验证校验都写 `login_logs`（账号 / IP / UA / 阶段 / 结果 / 原因）；后台「用户 → 登录审计」可按成功 / 失败筛选、分页
 - 迁移 6 `auth-2fa-audit`：`users` 加 `two_factor_secret` / `two_factor_enabled`，新建 `login_logs`；`SchemaVersion=6`
-- 限制：没有恢复码 / 备用邮箱，验证器丢失只能由管理员在数据库清空 `two_factor_enabled`；审计记录保留策略未做
+- 限制：没有备用邮箱与异地登录告警；审计记录保留策略未做
+
+## 两步验证恢复码
+
+- 个人资料「两步验证」区域可生成 10 个一次性恢复码，需输入当前密码；明文只在生成页展示一次，`two_factor_recovery_codes` 表只存 SHA-256 哈希
+- 登录第二步的输入框同时接受 6 位动态码与恢复码（自动折叠大小写、空格与 `-`）；恢复码用条件更新标记已用，同一个码并发重放只会成功一次
+- 审计：恢复码登录记为 `method=recovery` 成功；码无效或已用记为 `method=2fa` / `reason=recovery` 失败
+- 关闭两步验证时清空该账号全部恢复码；重新生成会立即作废旧码
+- 迁移 7 `auth-recovery-codes`：新建 `two_factor_recovery_codes`；`SchemaVersion=7`
 
 ## 多语言
 
@@ -516,6 +524,7 @@ data/                       运行时生成：cms.db、uploads/、config.json
 - 迁移台账在 `schema_migrations` 表（版本 / 名称 / 应用时间），`gocms migrate` 会执行未应用的迁移、打印台账后退出，适合在停服窗口先跑一遍再启动；老库第一次升级会把已有的 `schema_version` 之前的步骤登记为已应用，不会重跑历史数据迁移
 - 搜索索引：SQLite 上用 FTS5（`post_fts` / `question_fts`，external-content + trigram），3 个字以上的词走索引，1–2 字或含空白仍回退 `LIKE`；由迁移 5（`search-fts`）创建，INSERT/UPDATE/DELETE 触发器随内容同步；`gocms migrate` 输出里的 `search_index=fts5(trigram)` 表示索引模式，索引损坏或手工改过表结构时用 `gocms reindex` 重建，MySQL / PostgreSQL 没有 FTS5，继续用 `LIKE`
 - 两步验证：迁移 6（`auth-2fa-audit`）为 `users` 增加 `two_factor_secret` / `two_factor_enabled`，并新建 `login_logs` 审计表；`SchemaVersion=6`，`gocms migrate` 台账应显示到 6
+- 恢复码：迁移 7（`auth-recovery-codes`）新建 `two_factor_recovery_codes`（只存哈希，`used_at` 标记已用）；`SchemaVersion=7`，`gocms migrate` 台账应显示到 7
 - 升级步骤：停服务 → 备份（或让启动自动备份）→ 保留旧目录 → 解压新版本 → `gocms migrate` 预检 → 启动 → 抽查；回滚 = 停服务 → 切回旧目录 → 用 `pre-upgrade` 包恢复数据
 - 升级演练（不碰生产）：把 `pre-upgrade-*.zip` 解到临时目录（**删掉包里的 `config.json`**，否则它会指回原库），`CMS_DATA_DIR=<临时目录> gocms migrate` 看台账，再用同一目录起一个临时端口登录抽查；降级保护可用测试 `TestMigrateRejectsNewerSchema` 验证
 
@@ -641,6 +650,6 @@ PostgreSQL：本机 Docker Hub 直连拉取镜像失败（`registry-1.docker.io 
 8. 商城：按地区 / 重量计费的运费模板与发票、库存与优惠券占用在多实例下的分布式锁、退款对账（购物车 / 多商品订单、订单 CSV、对账报表与部分退款已完成；退款流水已有，按业务决定保持人工到商户后台退款，不接渠道退款 API）
 9. 性能：gzip/brotli 压缩、上传图片多尺寸缩略图已支持；搜索在 SQLite 上已换 FTS5（trigram，3 字以上走索引），MySQL / PostgreSQL 仍是 `LIKE`，外部搜索引擎（Meilisearch 之类）未接
 10. 数据库结构迁移：改列类型、拆表这类 SQLite 做不到的变更仍需手写迁移脚本（`schema_migrations` 台账与 `gocms migrate` 已支持）
-11. 账号安全：两步验证恢复码 / 备用邮箱、异地登录告警（TOTP 与登录审计已完成，见上）
+11. 账号安全：恢复码已完成（迁移 7）；剩余备用邮箱、异地登录告警
 
-> 已完成：安装向导与 SQLite / MySQL / PostgreSQL 支持、200 篇 Markdown 教程示例、主题系统（`themes/` 目录 + 外观设置）、富文本编辑器、媒体库批量删除与替换、菜单二级子菜单与拖拽排序、菜单与侧栏开关、侧栏小部件自定义标题/内容、批量操作/版本历史/自动保存、固定链接与 SEO 字段、后台与前台中/英界面、缓存层、后台 UI 视觉升级、编辑器上传与媒体库选择、对象存储、社区通知/@ 提醒/关注/举报/私信、敏感词正则与白名单、通知偏好与邮件通知、敏感词命中记录、私信黑名单与搜索、相对时间与剩余文案翻译、按页面类型配置侧栏模块、多条站点公告、侧栏顺序 ↑↓ 调整、SQLite 备份下载与恢复、静态资源内容指纹与 ETag/304、通知邮件合并与 HTML 版本 + 退订链接、敏感词命中聚合与 CSV 导出、前台外观对齐参考站（固定左栏 + 单列大条目 + 悬浮工具条）、用户头像上传与站长/编辑/作者/普通用户/游客身份徽章、成员资料页 `/u/:username`、示例内容整理（200 篇教程转草稿、保留的 10 篇配封面图、横幅与公告改指向现存文章、截图更新）、MySQL 8.4 真实联调与方言修正（保留字、按天统计、备份分支）、跨数据库集成测试、反向代理下的 Secure Cookie、SMTP 真实投递实测、跨平台构建脚本与 `DEPLOY.md` 部署手册、商城（商品 / 下单 / 库存扣减与回补 / 后台订单处理）、在线支付（易支付通用网关 + 虎皮椒，验签 / 金额校验 / 幂等回调 / 二维码轮询）、首页信息流滚动到底自动加载（保留按钮与分页兜底）、前台页面尺寸与标题字号一致性修正、订单单向状态机与退款（退款说明、二次确认、可选的库存回补、退款流水）、MySQL / PostgreSQL 逻辑备份与在线恢复、商城运费与优惠券（满额免运费、金额/百分比券、次数与有效期校验、条件更新防超发、取消退券 / 退款不退券）、PostgreSQL 16 容器真实联调、按天统计的本地时区修正、版本号注入与 `gocms version`、schema 版本降级保护、升级前自动备份、每日定时备份与保留/校验/异地目录、后台订单 CSV 与按天对账报表、举报 CSV 导出与「全部」筛选修复、可编辑邮件模板与发信记录、SEO 设置页（sitemap 开关/分类标签/RSS 条数/robots/JSON-LD）与 sitemap ETag、搜索 `LIKE` 转义与 noindex、SQLite FTS5 中文搜索索引（trigram，迁移 5 `search-fts` + `gocms reindex`，3 字以上走索引、短词回退 LIKE）、TOTP 两步验证与登录审计（迁移 6 `auth-2fa-audit`，后台与前台双阶段登录 + `login_logs` 审计页）。
+> 已完成：安装向导与 SQLite / MySQL / PostgreSQL 支持、200 篇 Markdown 教程示例、主题系统（`themes/` 目录 + 外观设置）、富文本编辑器、媒体库批量删除与替换、菜单二级子菜单与拖拽排序、菜单与侧栏开关、侧栏小部件自定义标题/内容、批量操作/版本历史/自动保存、固定链接与 SEO 字段、后台与前台中/英界面、缓存层、后台 UI 视觉升级、编辑器上传与媒体库选择、对象存储、社区通知/@ 提醒/关注/举报/私信、敏感词正则与白名单、通知偏好与邮件通知、敏感词命中记录、私信黑名单与搜索、相对时间与剩余文案翻译、按页面类型配置侧栏模块、多条站点公告、侧栏顺序 ↑↓ 调整、SQLite 备份下载与恢复、静态资源内容指纹与 ETag/304、通知邮件合并与 HTML 版本 + 退订链接、敏感词命中聚合与 CSV 导出、前台外观对齐参考站（固定左栏 + 单列大条目 + 悬浮工具条）、用户头像上传与站长/编辑/作者/普通用户/游客身份徽章、成员资料页 `/u/:username`、示例内容整理（200 篇教程转草稿、保留的 10 篇配封面图、横幅与公告改指向现存文章、截图更新）、MySQL 8.4 真实联调与方言修正（保留字、按天统计、备份分支）、跨数据库集成测试、反向代理下的 Secure Cookie、SMTP 真实投递实测、跨平台构建脚本与 `DEPLOY.md` 部署手册、商城（商品 / 下单 / 库存扣减与回补 / 后台订单处理）、在线支付（易支付通用网关 + 虎皮椒，验签 / 金额校验 / 幂等回调 / 二维码轮询）、首页信息流滚动到底自动加载（保留按钮与分页兜底）、前台页面尺寸与标题字号一致性修正、订单单向状态机与退款（退款说明、二次确认、可选的库存回补、退款流水）、MySQL / PostgreSQL 逻辑备份与在线恢复、商城运费与优惠券（满额免运费、金额/百分比券、次数与有效期校验、条件更新防超发、取消退券 / 退款不退券）、PostgreSQL 16 容器真实联调、按天统计的本地时区修正、版本号注入与 `gocms version`、schema 版本降级保护、升级前自动备份、每日定时备份与保留/校验/异地目录、后台订单 CSV 与按天对账报表、举报 CSV 导出与「全部」筛选修复、可编辑邮件模板与发信记录、SEO 设置页（sitemap 开关/分类标签/RSS 条数/robots/JSON-LD）与 sitemap ETag、搜索 `LIKE` 转义与 noindex、SQLite FTS5 中文搜索索引（trigram，迁移 5 `search-fts` + `gocms reindex`，3 字以上走索引、短词回退 LIKE）、TOTP 两步验证与登录审计（迁移 6 `auth-2fa-audit`，后台与前台双阶段登录 + `login_logs` 审计页）、两步验证恢复码（迁移 7 `auth-recovery-codes`，10 个一次性码、SHA-256 哈希、单次使用、登录可替代动态码）。

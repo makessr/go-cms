@@ -339,9 +339,19 @@ func (a *App) adminTwoFactor(c *gin.Context, token string) {
 	}
 	code := strings.TrimSpace(c.PostForm("code"))
 	if !verifyTOTP(user.TwoFactorSecret, code, time.Now()) {
+		// 动态码不匹配时再按一次性恢复码校验；恢复码消费成功即登录成功。
+		if used, _ := a.consumeRecoveryCode(user.ID, code); used {
+			a.limiter.reset(key)
+			a.finishAdminLogin(c, &user, remember, next, "recovery")
+			return
+		}
+		reason := "totp"
+		if len(normalizeRecoveryCode(code)) == 8 {
+			reason = "recovery"
+		}
 		a.limiter.fail(key)
-		a.recordLogin(c, user.ID, user.Username, "2fa", false, "totp")
-		fail(http.StatusUnauthorized, "验证码不正确，请重试。")
+		a.recordLogin(c, user.ID, user.Username, "2fa", false, reason)
+		fail(http.StatusUnauthorized, "验证码或恢复码不正确，请重试。")
 		return
 	}
 	a.limiter.reset(key)

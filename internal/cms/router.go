@@ -227,6 +227,7 @@ func (a *App) buildRouter() *gin.Engine {
 			auth.POST("/profile/2fa/setup", a.adminProfile2FASetup)
 			auth.POST("/profile/2fa/enable", a.adminProfile2FAEnable)
 			auth.POST("/profile/2fa/disable", a.adminProfile2FADisable)
+			auth.POST("/profile/2fa/recovery", a.adminProfileRecoveryGenerate)
 
 			// 商城管理
 			auth.GET("/shop", a.adminProducts)

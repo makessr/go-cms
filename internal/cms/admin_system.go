@@ -617,7 +617,8 @@ func boolString(v string) string {
 	return "0"
 }
 
-func (a *App) adminProfileGet(c *gin.Context) {
+// profileData 组装个人资料页数据，GET 与生成恢复码后的直接渲染共用。
+func (a *App) profileData(c *gin.Context) gin.H {
 	data := gin.H{
 		"title":  "个人资料",
 		"active": "profile",
@@ -625,13 +626,18 @@ func (a *App) adminProfileGet(c *gin.Context) {
 	if user := a.CurrentUser(c); user != nil {
 		if user.TwoFactorEnabled {
 			data["twofaEnabled"] = true
+			data["recoveryRemaining"] = a.recoveryCodesRemaining(user.ID)
 		} else if user.TwoFactorSecret != "" {
 			data["twofaPending"] = true
 			data["twofaSecret"] = user.TwoFactorSecret
 			data["twofaURI"] = totpProvisioningURI(user.TwoFactorSecret, user.Username)
 		}
 	}
-	a.adminRender(c, http.StatusOK, "admin/profile", data)
+	return data
+}
+
+func (a *App) adminProfileGet(c *gin.Context) {
+	a.adminRender(c, http.StatusOK, "admin/profile", a.profileData(c))
 }
 
 // adminProfile2FASetup 生成新的 TOTP 密钥并暂存，等待用户用验证器确认。
@@ -737,8 +743,49 @@ func (a *App) adminProfile2FADisable(c *gin.Context) {
 		c.Redirect(http.StatusFound, "/admin/profile")
 		return
 	}
+	_ = a.clearRecoveryCodes(fresh.ID)
 	a.SetFlash(c, "success", "两步验证已关闭。")
 	c.Redirect(http.StatusFound, "/admin/profile")
+}
+
+// adminProfileRecoveryGenerate 校验当前密码后生成一批一次性恢复码，
+// 明文只在本页展示一次，库里只存哈希。
+func (a *App) adminProfileRecoveryGenerate(c *gin.Context) {
+	user := a.CurrentUser(c)
+	if user == nil {
+		c.AbortWithStatus(http.StatusUnauthorized)
+		return
+	}
+	var fresh User
+	if err := a.db.First(&fresh, user.ID).Error; err != nil {
+		a.SetFlash(c, "error", "账号不存在。")
+		c.Redirect(http.StatusFound, "/admin/profile")
+		return
+	}
+	if !fresh.TwoFactorEnabled {
+		a.SetFlash(c, "error", "请先开启两步验证。")
+		c.Redirect(http.StatusFound, "/admin/profile")
+		return
+	}
+	if !checkPassword(fresh.PasswordHash, c.PostForm("password")) {
+		a.SetFlash(c, "error", "密码不正确。")
+		c.Redirect(http.StatusFound, "/admin/profile")
+		return
+	}
+	codes, err := a.replaceRecoveryCodes(fresh.ID)
+	if err != nil {
+		a.SetFlash(c, "error", "生成恢复码失败："+err.Error())
+		c.Redirect(http.StatusFound, "/admin/profile")
+		return
+	}
+	display := make([]string, 0, len(codes))
+	for _, code := range codes {
+		display = append(display, formatRecoveryCode(code))
+	}
+	data := a.profileData(c)
+	data["recoveryCodes"] = display
+	data["recoveryRemaining"] = int64(len(display))
+	a.adminRender(c, http.StatusOK, "admin/profile", data)
 }
 
 // adminLoginLogs 展示登录审计记录，可按结果筛选。

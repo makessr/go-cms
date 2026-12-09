@@ -62,6 +62,16 @@ type LoginLog struct {
 	CreatedAt time.Time `gorm:"index" json:"created_at"`
 }
 
+// TwoFactorRecoveryCode 是一次性恢复码，只保存哈希；
+// 验证器丢失时可在登录的第二阶段用它代替动态码。
+type TwoFactorRecoveryCode struct {
+	ID        uint       `gorm:"primaryKey"`
+	UserID    uint       `gorm:"index;not null"`
+	CodeHash  string     `gorm:"size:64;index;not null"`
+	UsedAt    *time.Time `gorm:"index"`
+	CreatedAt time.Time
+}
+
 // Name 返回展示名，为空时退回用户名。
 func (u User) Name() string {
 	if strings.TrimSpace(u.DisplayName) != "" {

@@ -18,7 +18,7 @@
     <p class="muted">{{.t.loginTwofaHint}}</p>
     <label class="field">
       <span>{{.t.loginTwofaCode}}</span>
-      <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus>
+      <input type="text" name="code" autocomplete="one-time-code" maxlength="20" required autofocus>
     </label>
     <button type="submit" class="btn btn-primary btn-block">{{.t.loginTwofaSubmit}}</button>
     <p class="login-foot"><a href="/admin/login">{{.t.loginTwofaBack}}</a></p>
