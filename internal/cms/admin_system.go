@@ -634,7 +634,11 @@ func (a *App) profileData(c *gin.Context) gin.H {
 		} else if user.TwoFactorSecret != "" {
 			data["twofaPending"] = true
 			data["twofaSecret"] = user.TwoFactorSecret
-			data["twofaURI"] = totpProvisioningURI(user.TwoFactorSecret, user.Username)
+			uri := totpProvisioningURI(user.TwoFactorSecret, user.Username)
+			data["twofaURI"] = uri
+			if svg, err := qrCodeSVG(uri); err == nil {
+				data["twofaQR"] = svg
+			}
 		}
 	}
 	return data

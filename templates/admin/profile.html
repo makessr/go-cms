@@ -114,9 +114,12 @@
         </div>
       </form>
       {{else if .twofaPending}}
-      <p class="muted">用验证器 App（Google Authenticator、1Password 等）添加下面的密钥，然后输入 6 位验证码开启。</p>
+      <p class="muted">用验证器 App（Google Authenticator、1Password 等）扫描下面的二维码，然后输入 6 位验证码开启。</p>
+      {{if .twofaQR}}
+      <div class="twofa-qr">{{.twofaQR}}</div>
+      {{end}}
       <label class="field">
-        <span>密钥</span>
+        <span>密钥（无法扫码时手动输入）</span>
         <input type="text" value="{{.twofaSecret}}" readonly onclick="this.select()">
       </label>
       <label class="field">

@@ -1357,6 +1357,15 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
 .settings-pane { display: none; }
 .settings-pane.is-active { display: block; }
 .settings-pane > .card + .card { margin-top: 18px; }
+.twofa-qr {
+  display: inline-block;
+  margin: 4px 0 14px;
+  padding: 8px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+}
+.twofa-qr svg { display: block; width: 176px; height: 176px; }
 @media (max-width: 720px) {
   .settings-tabs { position: static; }
   .settings-tab { flex: 1 1 auto; padding: 8px 10px; font-size: 12.5px; }
