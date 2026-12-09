@@ -1,10 +1,14 @@
 # syntax=docker/dockerfile:1
 
 # ---- 构建阶段：纯 Go 编译，CGO 关闭（SQLite 用 glebarez/sqlite，无需 C 依赖） ----
-FROM golang:1.27-alpine AS build
+# 固定在构建机架构上编译，再用 GOOS/GOARCH 交叉编译到目标架构：
+# 多架构构建不需要为 arm64 启 QEMU 跑整个 Go 编译器，构建时间大幅缩短。
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 
 ARG VERSION=dev
 ARG BUILD_TIME=
+ARG TARGETOS
+ARG TARGETARCH
 
 WORKDIR /src
 ENV CGO_ENABLED=0
@@ -13,7 +17,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
-RUN go build -trimpath \
+RUN GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} go build -trimpath \
         -ldflags "-s -w -X gocms/internal/cms.Version=${VERSION} -X gocms/internal/cms.BuildTime=${BUILD_TIME}" \
         -o /out/gocms .
 
