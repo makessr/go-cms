@@ -149,6 +149,8 @@ func (a *App) buildRouter() *gin.Engine {
 			auth.POST("/media/delete/:id", a.adminMediaDelete)
 			auth.POST("/media/batch-delete", a.adminMediaBatchDelete)
 			auth.POST("/media/replace/:id", a.adminMediaReplace)
+			auth.POST("/media/edit/:id", a.adminMediaEdit)
+			auth.POST("/media/migrate", a.adminMediaMigrate)
 			auth.POST("/upload", a.adminUploadAPI)
 
 			auth.GET("/comments", a.adminCommentsList)

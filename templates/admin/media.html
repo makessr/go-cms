@@ -21,8 +21,18 @@
 </form>
 
 <section class="card">
-  <p class="hint">支持 jpg / png / gif / webp / pdf，单个文件不超过 10MB。上传后可在文章编辑页粘贴地址；「替换」会保留原地址（换成别的类型时地址会更新）。</p>
+  <p class="hint">支持 jpg / png / gif / webp / pdf，单个文件不超过 10MB。上传后可在文章编辑页粘贴地址；「替换」会保留原地址（换成别的类型时地址会更新）；图片可以「编辑」旋转或缩放，直接覆盖原文件。</p>
 </section>
+
+{{if .pendingMigrate}}
+<section class="card">
+  <p class="hint">有 {{.pendingMigrate}} 个文件存放在其他存储上。迁移会逐个复制到「{{.storageName}}」并更新记录；图片会重新生成缩略图。本地旧文件迁移成功后自动删除，远程旧对象需要手动清理。</p>
+  <form method="post" action="/admin/media/migrate" data-confirm="确定把 {{.pendingMigrate}} 个文件迁移到当前存储吗？">
+    {{.csrf}}
+    <button type="submit" class="btn">迁移到当前存储</button>
+  </form>
+</section>
+{{end}}
 
 {{if .media}}
 <div class="media-toolbar">
@@ -54,6 +64,22 @@
             <input type="file" name="file" class="sr-only" onchange="this.form.submit()">
           </label>
         </form>
+        {{if .IsImage}}
+        <details class="media-edit">
+          <summary class="link-btn">编辑</summary>
+          <form method="post" action="/admin/media/edit/{{.ID}}" class="inline-form media-edit-form">
+            {{$.csrf}}
+            <select name="rotate" aria-label="旋转">
+              <option value="0">不旋转</option>
+              <option value="90">顺时针 90°</option>
+              <option value="180">旋转 180°</option>
+              <option value="270">顺时针 270°</option>
+            </select>
+            <input type="number" name="width" min="0" max="5000" placeholder="宽度 px" aria-label="缩放宽度">
+            <button type="submit" class="btn btn-sm">应用</button>
+          </form>
+        </details>
+        {{end}}
         <form method="post" action="/admin/media/delete/{{.ID}}" class="inline-form" data-confirm="确定删除这个文件吗？">
           {{$.csrf}}
           <button type="submit" class="link-btn danger">删除</button>

@@ -24,24 +24,30 @@ func (a *App) adminMediaList(c *gin.Context) {
 	if driver == "" {
 		driver = "local"
 	}
+	var pending int64
+	a.db.Model(&Media{}).
+		Where("storage IS NULL OR storage = '' OR storage <> ?", driver).
+		Count(&pending)
+	driverLabel := driver
 	if driver == "s3" {
-		driver = "S3 协议"
+		driverLabel = "S3 协议"
 	} else if driver == "oss" {
-		driver = "阿里云 OSS"
+		driverLabel = "阿里云 OSS"
 	} else if driver == "qiniu" {
-		driver = "七牛云"
+		driverLabel = "七牛云"
 	} else {
-		driver = "本地磁盘"
+		driverLabel = "本地磁盘"
 	}
 
 	a.adminRender(c, http.StatusOK, "admin/media", gin.H{
-		"title":       "媒体库",
-		"active":      "media",
-		"media":       items,
-		"pagination":  pager,
-		"total":       total,
-		"totalSize":   totalSize,
-		"storageName": driver,
+		"title":          "媒体库",
+		"active":         "media",
+		"media":          items,
+		"pagination":     pager,
+		"total":          total,
+		"totalSize":      totalSize,
+		"storageName":    driverLabel,
+		"pendingMigrate": pending,
 	})
 }
 

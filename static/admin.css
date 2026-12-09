@@ -666,6 +666,13 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
 .media-name { font-size: 12.5px; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .media-meta { margin-top: 2px; }
 .media-actions { display: flex; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+.media-edit { display: inline-block; }
+.media-edit > summary { list-style: none; cursor: pointer; }
+.media-edit > summary::-webkit-details-marker { display: none; }
+.media-edit-form { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
+.media-edit-form select,
+.media-edit-form input[type="number"] { width: auto; height: 30px; padding: 0 8px; font-size: 12.5px; }
+.media-edit-form input[type="number"] { width: 86px; }
 .upload-label { cursor: pointer; }
 .upload-label input { display: none; }
 
