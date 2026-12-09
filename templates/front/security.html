@@ -1,0 +1,174 @@
+{{define "content"}}
+<header class="page-head page-head-row">
+  <div>
+    <p class="eyebrow">{{T $.lang `账号安全`}}</p>
+    <h1 class="page-title">{{T $.lang `安全设置`}}</h1>
+    <p class="page-desc">{{T $.lang `管理备用邮箱与两步验证，并查看最近的登录记录。`}}</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn btn-ghost" href="/notifications">{{T $.lang `我的通知`}}</a>
+    <a class="btn btn-ghost" href="/settings/notifications">{{T $.lang `通知设置`}}</a>
+  </div>
+</header>
+
+<section class="panel is-padded" id="recovery-email">
+  <h2 class="panel-title">{{T $.lang `备用邮箱`}}</h2>
+  {{if .recoveryEmail}}
+  <p class="field-hint">
+    {{T $.lang `当前备用邮箱`}}：<strong>{{.recoveryEmail}}</strong>
+    {{if .recoveryVerified}}
+      <span class="tag">{{T $.lang `已验证`}}</span>
+    {{else}}
+      <span class="tag">{{T $.lang `待验证`}}</span>
+    {{end}}
+  </p>
+  {{else}}
+  <p class="field-hint">{{T $.lang `还没有备用邮箱。验证器丢失时，可以用它接收登录验证码。`}}</p>
+  {{end}}
+
+  <form method="post" action="/settings/security/recovery-email/send" class="stack">
+    {{.csrf}}
+    <label class="field">
+      <span class="field-label">{{T $.lang `备用邮箱地址`}}</span>
+      <input class="input" type="email" name="recovery_email" value="{{.recoveryEmail}}" placeholder="backup@example.com" required>
+    </label>
+    <label class="field">
+      <span class="field-label">{{T $.lang `当前密码`}}</span>
+      <input class="input" type="password" name="password" autocomplete="current-password" required>
+    </label>
+    <div class="form-actions">
+      <button class="btn is-primary" type="submit">{{T $.lang `发送验证码`}}</button>
+    </div>
+  </form>
+
+  {{if and .recoveryEmail (not .recoveryVerified)}}
+  <form method="post" action="/settings/security/recovery-email/verify" class="stack">
+    {{.csrf}}
+    <label class="field">
+      <span class="field-label">{{T $.lang `邮箱验证码`}}</span>
+      <input class="input" type="text" name="code" inputmode="numeric" maxlength="6" required>
+    </label>
+    <div class="form-actions">
+      <button class="btn is-primary" type="submit">{{T $.lang `确认验证码`}}</button>
+    </div>
+  </form>
+  {{end}}
+
+  {{if .recoveryEmail}}
+  <form method="post" action="/settings/security/recovery-email/remove" class="stack">
+    {{.csrf}}
+    <label class="field">
+      <span class="field-label">{{T $.lang `当前密码（确认清除备用邮箱）`}}</span>
+      <input class="input" type="password" name="password" autocomplete="current-password" required>
+    </label>
+    <div class="form-actions">
+      <button class="btn is-ghost" type="submit">{{T $.lang `清除备用邮箱`}}</button>
+    </div>
+  </form>
+  {{end}}
+</section>
+
+<section class="panel is-padded" id="twofa">
+  <h2 class="panel-title">{{T $.lang `两步验证`}}</h2>
+  {{if .twofaEnabled}}
+  <p class="field-hint">
+    {{T $.lang `两步验证已开启，登录时需要输入验证器中的 6 位验证码。`}}
+    {{T $.lang `剩余恢复码`}}：<strong>{{.recoveryRemaining}}</strong>
+  </p>
+
+  {{if .recoveryCodes}}
+  <div class="flash is-success" role="status">
+    <span>{{T $.lang `新的恢复码只显示这一次，请立即保存：`}}</span>
+    <ul class="recovery-codes">
+      {{range .recoveryCodes}}<li><code>{{.}}</code></li>{{end}}
+    </ul>
+  </div>
+  {{end}}
+
+  <form method="post" action="/settings/security/2fa/recovery" class="stack">
+    {{.csrf}}
+    <label class="field">
+      <span class="field-label">{{T $.lang `当前密码（生成新的恢复码）`}}</span>
+      <input class="input" type="password" name="password" autocomplete="current-password" required>
+    </label>
+    <div class="form-actions">
+      <button class="btn is-primary" type="submit">{{T $.lang `生成恢复码`}}</button>
+    </div>
+  </form>
+
+  <form method="post" action="/settings/security/2fa/disable" class="stack">
+    {{.csrf}}
+    <label class="field">
+      <span class="field-label">{{T $.lang `当前密码`}}</span>
+      <input class="input" type="password" name="password" autocomplete="current-password" required>
+    </label>
+    <label class="field">
+      <span class="field-label">{{T $.lang `验证器 6 位验证码`}}</span>
+      <input class="input" type="text" name="code" inputmode="numeric" maxlength="6" required>
+    </label>
+    <div class="form-actions">
+      <button class="btn is-ghost" type="submit">{{T $.lang `关闭两步验证`}}</button>
+    </div>
+  </form>
+  {{else}}
+    {{if .twofaPending}}
+    <p class="field-hint">{{T $.lang `用验证器 App 扫描二维码，或手动添加下面的密钥，然后输入 6 位验证码完成开启。`}}</p>
+    {{if .twofaQR}}<div class="twofa-qr">{{.twofaQR}}</div>{{end}}
+    <p class="field-hint">{{T $.lang `密钥`}}：<code>{{.twofaSecret}}</code></p>
+    <p class="field-hint">{{T $.lang `无法扫码时可用链接`}}：<code class="break">{{.twofaURI}}</code></p>
+    <form method="post" action="/settings/security/2fa/enable" class="stack">
+      {{.csrf}}
+      <label class="field">
+        <span class="field-label">{{T $.lang `验证器 6 位验证码`}}</span>
+        <input class="input" type="text" name="code" inputmode="numeric" maxlength="6" required>
+      </label>
+      <div class="form-actions">
+        <button class="btn is-primary" type="submit">{{T $.lang `开启两步验证`}}</button>
+      </div>
+    </form>
+    <form method="post" action="/settings/security/2fa/setup" class="stack">
+      {{.csrf}}
+      <div class="form-actions">
+        <button class="btn is-ghost" type="submit">{{T $.lang `重新生成密钥`}}</button>
+      </div>
+    </form>
+    {{else}}
+    <p class="field-hint">{{T $.lang `两步验证尚未开启。开启后每次登录都需要输入验证器中的 6 位验证码。`}}</p>
+    <form method="post" action="/settings/security/2fa/setup" class="stack">
+      {{.csrf}}
+      <div class="form-actions">
+        <button class="btn is-primary" type="submit">{{T $.lang `生成密钥并开启`}}</button>
+      </div>
+    </form>
+    {{end}}
+  {{end}}
+</section>
+
+<section class="panel is-padded" id="login-records">
+  <h2 class="panel-title">{{T $.lang `最近登录`}}</h2>
+  {{if .recentLogins}}
+  <table class="table">
+    <thead>
+      <tr>
+        <th>{{T $.lang `时间`}}</th>
+        <th>{{T $.lang `方式`}}</th>
+        <th>{{T $.lang `IP`}}</th>
+        <th>{{T $.lang `结果`}}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .recentLogins}}
+      <tr>
+        <td>{{.At}}</td>
+        <td>{{T $.lang .Method}}</td>
+        <td>{{.IP}}</td>
+        <td>{{if .OK}}{{T $.lang `成功`}}{{else}}{{T $.lang `失败`}}{{if .Reason}}（{{T $.lang .Reason}}）{{end}}{{end}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="field-hint">{{T $.lang `还没有登录记录。`}}</p>
+  {{end}}
+</section>
+{{end}}

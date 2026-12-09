@@ -2078,3 +2078,15 @@ html[data-theme="dark"] .prose pre { background: #0b1017; }
 .pay-qr-hint { font-size: 13px; color: var(--muted); text-align: center; margin: 0; }
 .pay-qr-status { font-size: 14px; font-weight: 600; color: var(--primary); margin: 0; }
 .order-facts dd.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+
+/* 安全设置页：面板分组、二维码与恢复码列表 */
+.panel-title { margin: 0 0 12px; font-size: 16px; font-weight: 750; letter-spacing: -.01em; }
+.panel.is-padded + .panel.is-padded { margin-top: 18px; }
+.panel .stack { margin-top: 14px; }
+.panel .stack + .stack { margin-top: 18px; padding-top: 18px; border-top: 1px dashed var(--line); }
+.panel .field-hint { margin: 0 0 8px; }
+.twofa-qr { display: inline-block; margin: 4px 0 14px; padding: 8px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+.twofa-qr svg { display: block; width: 176px; height: 176px; }
+.recovery-codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
+.recovery-codes code { font-size: 12.5px; letter-spacing: .08em; }
+.break { word-break: break-all; }

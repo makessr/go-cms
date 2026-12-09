@@ -6,7 +6,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -655,26 +654,8 @@ func (a *App) adminProfile2FASetup(c *gin.Context) {
 		c.AbortWithStatus(http.StatusUnauthorized)
 		return
 	}
-	if user.TwoFactorEnabled {
-		a.SetFlash(c, "error", "两步验证已开启，如需重新绑定请先关闭。")
-		c.Redirect(http.StatusFound, "/admin/profile")
-		return
-	}
-	secret, err := newTOTPSecret()
-	if err != nil {
-		a.SetFlash(c, "error", "生成密钥失败，请重试。")
-		c.Redirect(http.StatusFound, "/admin/profile")
-		return
-	}
-	if err := a.db.Model(&User{}).Where("id = ?", user.ID).Updates(map[string]any{
-		"two_factor_secret":  secret,
-		"two_factor_enabled": false,
-	}).Error; err != nil {
-		a.SetFlash(c, "error", "保存密钥失败："+err.Error())
-		c.Redirect(http.StatusFound, "/admin/profile")
-		return
-	}
-	a.SetFlash(c, "success", "密钥已生成，请用验证器 App 添加后输入 6 位验证码完成开启。")
+	ok, msg := a.start2FASetup(user)
+	a.flashResult(c, ok, msg)
 	c.Redirect(http.StatusFound, "/admin/profile")
 }
 
@@ -685,33 +666,8 @@ func (a *App) adminProfile2FAEnable(c *gin.Context) {
 		c.AbortWithStatus(http.StatusUnauthorized)
 		return
 	}
-	var fresh User
-	if err := a.db.First(&fresh, user.ID).Error; err != nil {
-		a.SetFlash(c, "error", "账号不存在。")
-		c.Redirect(http.StatusFound, "/admin/profile")
-		return
-	}
-	if fresh.TwoFactorEnabled {
-		a.SetFlash(c, "success", "两步验证已开启。")
-		c.Redirect(http.StatusFound, "/admin/profile")
-		return
-	}
-	if fresh.TwoFactorSecret == "" {
-		a.SetFlash(c, "error", "请先生成密钥。")
-		c.Redirect(http.StatusFound, "/admin/profile")
-		return
-	}
-	if !verifyTOTP(fresh.TwoFactorSecret, c.PostForm("code"), time.Now()) {
-		a.SetFlash(c, "error", "验证码不正确，请确认验证器时间后重试。")
-		c.Redirect(http.StatusFound, "/admin/profile")
-		return
-	}
-	if err := a.db.Model(&User{}).Where("id = ?", fresh.ID).Update("two_factor_enabled", true).Error; err != nil {
-		a.SetFlash(c, "error", "开启失败："+err.Error())
-		c.Redirect(http.StatusFound, "/admin/profile")
-		return
-	}
-	a.SetFlash(c, "success", "两步验证已开启，下次登录需要输入验证码。")
+	ok, msg := a.enable2FAWithCode(user, c.PostForm("code"))
+	a.flashResult(c, ok, msg)
 	c.Redirect(http.StatusFound, "/admin/profile")
 }
 
@@ -722,37 +678,8 @@ func (a *App) adminProfile2FADisable(c *gin.Context) {
 		c.AbortWithStatus(http.StatusUnauthorized)
 		return
 	}
-	var fresh User
-	if err := a.db.First(&fresh, user.ID).Error; err != nil {
-		a.SetFlash(c, "error", "账号不存在。")
-		c.Redirect(http.StatusFound, "/admin/profile")
-		return
-	}
-	if !fresh.TwoFactorEnabled {
-		a.SetFlash(c, "success", "两步验证当前未开启。")
-		c.Redirect(http.StatusFound, "/admin/profile")
-		return
-	}
-	if !checkPassword(fresh.PasswordHash, c.PostForm("password")) {
-		a.SetFlash(c, "error", "密码不正确。")
-		c.Redirect(http.StatusFound, "/admin/profile")
-		return
-	}
-	if !verifyTOTP(fresh.TwoFactorSecret, c.PostForm("code"), time.Now()) {
-		a.SetFlash(c, "error", "验证码不正确。")
-		c.Redirect(http.StatusFound, "/admin/profile")
-		return
-	}
-	if err := a.db.Model(&User{}).Where("id = ?", fresh.ID).Updates(map[string]any{
-		"two_factor_enabled": false,
-		"two_factor_secret":  "",
-	}).Error; err != nil {
-		a.SetFlash(c, "error", "关闭失败："+err.Error())
-		c.Redirect(http.StatusFound, "/admin/profile")
-		return
-	}
-	_ = a.clearRecoveryCodes(fresh.ID)
-	a.SetFlash(c, "success", "两步验证已关闭。")
+	ok, msg := a.disable2FAWithPassword(user, c.PostForm("password"), c.PostForm("code"))
+	a.flashResult(c, ok, msg)
 	c.Redirect(http.StatusFound, "/admin/profile")
 }
 
@@ -764,35 +691,15 @@ func (a *App) adminProfileRecoveryGenerate(c *gin.Context) {
 		c.AbortWithStatus(http.StatusUnauthorized)
 		return
 	}
-	var fresh User
-	if err := a.db.First(&fresh, user.ID).Error; err != nil {
-		a.SetFlash(c, "error", "账号不存在。")
+	codes, ok, msg := a.generateRecoveryCodes(user, c.PostForm("password"))
+	if !ok {
+		a.flashResult(c, false, msg)
 		c.Redirect(http.StatusFound, "/admin/profile")
 		return
-	}
-	if !fresh.TwoFactorEnabled {
-		a.SetFlash(c, "error", "请先开启两步验证。")
-		c.Redirect(http.StatusFound, "/admin/profile")
-		return
-	}
-	if !checkPassword(fresh.PasswordHash, c.PostForm("password")) {
-		a.SetFlash(c, "error", "密码不正确。")
-		c.Redirect(http.StatusFound, "/admin/profile")
-		return
-	}
-	codes, err := a.replaceRecoveryCodes(fresh.ID)
-	if err != nil {
-		a.SetFlash(c, "error", "生成恢复码失败："+err.Error())
-		c.Redirect(http.StatusFound, "/admin/profile")
-		return
-	}
-	display := make([]string, 0, len(codes))
-	for _, code := range codes {
-		display = append(display, formatRecoveryCode(code))
 	}
 	data := a.profileData(c)
-	data["recoveryCodes"] = display
-	data["recoveryRemaining"] = int64(len(display))
+	data["recoveryCodes"] = codes
+	data["recoveryRemaining"] = int64(len(codes))
 	a.adminRender(c, http.StatusOK, "admin/profile", data)
 }
 

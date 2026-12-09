@@ -76,50 +76,8 @@ func (a *App) adminProfileRecoveryEmailSend(c *gin.Context) {
 		c.AbortWithStatus(http.StatusUnauthorized)
 		return
 	}
-	var fresh User
-	if err := a.db.First(&fresh, user.ID).Error; err != nil {
-		a.SetFlash(c, "error", "账号不存在。")
-		c.Redirect(http.StatusFound, "/admin/profile")
-		return
-	}
-	if !checkPassword(fresh.PasswordHash, c.PostForm("password")) {
-		a.SetFlash(c, "error", "密码不正确。")
-		c.Redirect(http.StatusFound, "/admin/profile")
-		return
-	}
-	email := strings.TrimSpace(c.PostForm("recovery_email"))
-	if !emailPattern.MatchString(email) {
-		a.SetFlash(c, "error", "备用邮箱格式不正确。")
-		c.Redirect(http.StatusFound, "/admin/profile")
-		return
-	}
-	if strings.EqualFold(email, fresh.Email) {
-		a.SetFlash(c, "error", "备用邮箱不能与登录邮箱相同。")
-		c.Redirect(http.StatusFound, "/admin/profile")
-		return
-	}
-	code, err := newEmailCode()
-	if err != nil {
-		a.SetFlash(c, "error", "生成验证码失败，请重试。")
-		c.Redirect(http.StatusFound, "/admin/profile")
-		return
-	}
-	if err := a.sendSecurityCode(email, "GoCMS 备用邮箱验证码", code); err != nil {
-		a.SetFlash(c, "error", "验证码邮件发送失败，请确认站点已开启邮件通知并配置 SMTP。")
-		c.Redirect(http.StatusFound, "/admin/profile")
-		return
-	}
-	if err := a.db.Model(&User{}).Where("id = ?", fresh.ID).Updates(map[string]any{
-		"recovery_email":          email,
-		"recovery_email_verified": false,
-		"verify_code_hash":        hashEmailCode(code),
-		"verify_code_expires_at":  time.Now().Add(emailCodeTTL),
-	}).Error; err != nil {
-		a.SetFlash(c, "error", "保存备用邮箱失败："+err.Error())
-		c.Redirect(http.StatusFound, "/admin/profile")
-		return
-	}
-	a.SetFlash(c, "success", "验证码已发送到 "+email+"，请查收后在「备用邮箱」里填写验证码。")
+	ok, msg := a.sendRecoveryEmailCode(user, c.PostForm("password"), c.PostForm("recovery_email"))
+	a.flashResult(c, ok, msg)
 	c.Redirect(http.StatusFound, "/admin/profile")
 }
 
@@ -130,42 +88,8 @@ func (a *App) adminProfileRecoveryEmailVerify(c *gin.Context) {
 		c.AbortWithStatus(http.StatusUnauthorized)
 		return
 	}
-	var fresh User
-	if err := a.db.First(&fresh, user.ID).Error; err != nil {
-		a.SetFlash(c, "error", "账号不存在。")
-		c.Redirect(http.StatusFound, "/admin/profile")
-		return
-	}
-	if fresh.RecoveryEmail == "" {
-		a.SetFlash(c, "error", "请先填写备用邮箱并发送验证码。")
-		c.Redirect(http.StatusFound, "/admin/profile")
-		return
-	}
-	if fresh.RecoveryEmailVerified {
-		a.SetFlash(c, "success", "备用邮箱已验证。")
-		c.Redirect(http.StatusFound, "/admin/profile")
-		return
-	}
-	if fresh.VerifyCodeHash == "" || time.Now().After(fresh.VerifyCodeExpiresAt) {
-		a.SetFlash(c, "error", "验证码已过期，请重新发送。")
-		c.Redirect(http.StatusFound, "/admin/profile")
-		return
-	}
-	if hashEmailCode(c.PostForm("code")) != fresh.VerifyCodeHash {
-		a.SetFlash(c, "error", "验证码不正确，请重试。")
-		c.Redirect(http.StatusFound, "/admin/profile")
-		return
-	}
-	if err := a.db.Model(&User{}).Where("id = ?", fresh.ID).Updates(map[string]any{
-		"recovery_email_verified": true,
-		"verify_code_hash":        "",
-		"verify_code_expires_at":  time.Time{},
-	}).Error; err != nil {
-		a.SetFlash(c, "error", "保存验证状态失败："+err.Error())
-		c.Redirect(http.StatusFound, "/admin/profile")
-		return
-	}
-	a.SetFlash(c, "success", "备用邮箱已验证，验证器丢失时可用来接收登录验证码。")
+	ok, msg := a.verifyRecoveryEmailCode(user, c.PostForm("code"))
+	a.flashResult(c, ok, msg)
 	c.Redirect(http.StatusFound, "/admin/profile")
 }
 
@@ -176,28 +100,8 @@ func (a *App) adminProfileRecoveryEmailRemove(c *gin.Context) {
 		c.AbortWithStatus(http.StatusUnauthorized)
 		return
 	}
-	var fresh User
-	if err := a.db.First(&fresh, user.ID).Error; err != nil {
-		a.SetFlash(c, "error", "账号不存在。")
-		c.Redirect(http.StatusFound, "/admin/profile")
-		return
-	}
-	if !checkPassword(fresh.PasswordHash, c.PostForm("password")) {
-		a.SetFlash(c, "error", "密码不正确。")
-		c.Redirect(http.StatusFound, "/admin/profile")
-		return
-	}
-	if err := a.db.Model(&User{}).Where("id = ?", fresh.ID).Updates(map[string]any{
-		"recovery_email":          "",
-		"recovery_email_verified": false,
-		"verify_code_hash":        "",
-		"verify_code_expires_at":  time.Time{},
-	}).Error; err != nil {
-		a.SetFlash(c, "error", "清除备用邮箱失败："+err.Error())
-		c.Redirect(http.StatusFound, "/admin/profile")
-		return
-	}
-	a.SetFlash(c, "success", "备用邮箱已清除。")
+	ok, msg := a.clearRecoveryEmail(user, c.PostForm("password"))
+	a.flashResult(c, ok, msg)
 	c.Redirect(http.StatusFound, "/admin/profile")
 }
 

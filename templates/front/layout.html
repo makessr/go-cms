@@ -134,6 +134,7 @@
         <a class="rail-chip" href="/cart">{{T $.lang `购物车`}}</a>
         {{if .user}}
         <a class="rail-chip" href="/u/{{.user.Username}}">{{T $.lang `我的资料`}}</a>
+        <a class="rail-chip" href="/settings/security">{{T $.lang `安全设置`}}</a>
         <a class="rail-chip" href="/notifications">{{T $.lang `通知`}}{{if .notifUnread}}<em>{{.notifUnread}}</em>{{end}}</a>
         <a class="rail-chip" href="/messages">{{T $.lang `私信`}}{{if .msgUnread}}<em>{{.msgUnread}}</em>{{end}}</a>
         {{else}}

@@ -87,6 +87,16 @@ func (a *App) buildRouter() *gin.Engine {
 	r.POST("/register", a.registerPost)
 	r.POST("/logout", a.frontLogout)
 
+	// 前台安全设置：备用邮箱、两步验证与登录记录，与后台个人资料共用同一套动作。
+	r.GET("/settings/security", a.frontSecurityPage)
+	r.POST("/settings/security/recovery-email/send", a.frontRecoveryEmailSend)
+	r.POST("/settings/security/recovery-email/verify", a.frontRecoveryEmailVerify)
+	r.POST("/settings/security/recovery-email/remove", a.frontRecoveryEmailRemove)
+	r.POST("/settings/security/2fa/setup", a.front2FASetup)
+	r.POST("/settings/security/2fa/enable", a.front2FAEnable)
+	r.POST("/settings/security/2fa/disable", a.front2FADisable)
+	r.POST("/settings/security/2fa/recovery", a.front2FARecoveryGenerate)
+
 	// 邮件退订：链接里带签名令牌，不需要登录。
 	r.GET("/unsubscribe", a.unsubscribePage)
 	r.POST("/unsubscribe", a.unsubscribeSubmit)
