@@ -24,3 +24,10 @@ Thumbs.db
 # 临时文件与 agent 记忆库
 /.tmp/
 /.memsearch/
+
+# 本地 agent 工作资产（团队共享另建私有仓库，避免误提交到公开仓库）
+/Agent.md
+/AGENTS.md
+/Agents/
+/Automations/
+/Skills/
