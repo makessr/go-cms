@@ -15,6 +15,16 @@ import (
 	"gocms/internal/cms"
 )
 
+// printUsage 打印命令行用法。未知命令时不会启动 Web 服务。
+func printUsage() {
+	fmt.Fprintln(os.Stderr, `GoCMS 用法:
+  gocms             启动 Web 服务（默认）
+  gocms version     显示版本与构建时间
+  gocms migrate     应用数据库迁移并打印迁移台账
+  gocms reindex     重建搜索索引
+  gocms help        显示本帮助`)
+}
+
 // exitNotInstalled 在数据库尚未配置时给出可操作的提示，而不是空指针崩溃。
 func exitNotInstalled() {
 	fmt.Fprintln(os.Stderr, "数据库尚未配置：没有找到 config.json，也没有设置 CMS_DB_DRIVER。请先启动 gocms 完成安装，或通过环境变量指定数据库。")
@@ -26,6 +36,9 @@ func main() {
 		switch os.Args[1] {
 		case "version", "-version", "--version":
 			fmt.Printf("GoCMS %s\nbuilt: %s\n", cms.Version, cms.BuildTime)
+			return
+		case "help", "-h", "--help":
+			printUsage()
 			return
 		case "migrate":
 			cfg := cms.LoadConfig()
@@ -60,6 +73,10 @@ func main() {
 			}
 			fmt.Printf("搜索索引已重建（%s）\n", app.SearchIndexName())
 			return
+		default:
+			fmt.Fprintf(os.Stderr, "未知命令: %s\n\n", os.Args[1])
+			printUsage()
+			os.Exit(1)
 		}
 	}
 	cfg := cms.LoadConfig()
