@@ -67,8 +67,35 @@
     </section>
   </div>
 
+  {{if .refundRequested}}
+  <p class="order-alert">{{T $.lang `已提交退款申请，站长会尽快处理。`}}{{if $o.RefundRequestNote}} {{$o.RefundRequestNote}}{{end}}</p>
+  {{end}}
+
+  {{if .canRequestRefund}}
+  <section class="order-panel order-refund-request">
+    <h2 class="block-title">{{T $.lang `申请退款`}}</h2>
+    <p class="field-hint">{{T $.lang `退款由站长人工处理；提交后站长会在后台看到这条申请。`}}</p>
+    <form method="post" action="/orders/{{$o.OrderNo}}/refund-request" class="form">
+      {{.csrf}}
+      <label class="field">
+        <span class="field-label">{{T $.lang `退款原因（可选）`}}</span>
+        <textarea name="note" rows="2" placeholder="{{T $.lang `例如：不想要了 / 商品与描述不符`}}"></textarea>
+      </label>
+      <div class="form-actions">
+        <button class="btn" type="submit">{{T $.lang `提交退款申请`}}</button>
+      </div>
+    </form>
+  </section>
+  {{end}}
+
   <div class="order-actions">
     {{if .canPay}}<a class="btn is-primary" href="/pay/order/{{$o.OrderNo}}">{{T $.lang `去支付`}} {{money $o.Total}}</a>{{end}}
+    {{if .canCancel}}
+    <form method="post" action="/orders/{{$o.OrderNo}}/cancel" onsubmit="return confirm('确定取消这笔订单吗？库存和优惠券会退回。')">
+      {{.csrf}}
+      <button class="btn is-danger" type="submit">{{T $.lang `取消订单`}}</button>
+    </form>
+    {{end}}
     <a class="btn" href="/shop">{{T $.lang `继续逛`}}</a>
     <a class="btn" href="/orders">{{T $.lang `我的订单`}}</a>
     {{if .isStaff}}<a class="btn is-primary" href="/admin/orders">{{T $.lang `后台处理订单`}}</a>{{end}}

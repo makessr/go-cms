@@ -351,6 +351,14 @@ data/                       运行时生成：cms.db、uploads/、config.json
 - 登录记录展示方式标签（密码登录 / 两步验证 / 恢复码）与失败原因，不暴露 UA 等无关信息
 - 未新增数据库迁移，`SchemaVersion` 不变
 
+## 前台订单中心
+
+- `/orders` 增加状态筛选（全部 / 待处理 / 已付款 / 已发货 / 已完成 / 已取消 / 已退款，带各状态数量）与分页，每页 10 条
+- 未付款订单可由买家自助取消：取消后库存回补、优惠券次数退回，并给买家发一条站内通知；已付款及之后的状态只能走退款流程
+- 已付款 / 已发货 / 已完成订单可提交一次退款申请（可选原因，500 字上限），申请只做记录，实际退款仍由站长在后台人工确认
+- 后台订单详情显示「买家申请退款」时间与原因，处理状态流转的原有逻辑不变
+- 迁移 9 `shop-refund-request`：`orders` 增加 `refund_requested_at` / `refund_request_note`；`SchemaVersion=9`
+
 ## 多语言
 
 - 后台：顶栏语言下拉，覆盖导航、分组标题、登录页与主要按钮；文案表在 `internal/cms/i18n.go`
@@ -542,6 +550,7 @@ data/                       运行时生成：cms.db、uploads/、config.json
 - 两步验证：迁移 6（`auth-2fa-audit`）为 `users` 增加 `two_factor_secret` / `two_factor_enabled`，并新建 `login_logs` 审计表；`SchemaVersion=6`，`gocms migrate` 台账应显示到 6
 - 恢复码：迁移 7（`auth-recovery-codes`）新建 `two_factor_recovery_codes`（只存哈希，`used_at` 标记已用）；`SchemaVersion=7`，`gocms migrate` 台账应显示到 7
 - 备用邮箱与登录告警：迁移 8（`auth-recovery-email`）给 `users` 增加备用邮箱、验证状态、验证码哈希与登录验证码哈希 / 过期字段；`SchemaVersion=8`，台账应显示到 8；`gocms migrate` 输出里的 `schema_version=8` 即到位
+- 前台退款申请：迁移 9（`shop-refund-request`）给 `orders` 增加 `refund_requested_at` / `refund_request_note`；`SchemaVersion=9`，台账应显示到 9；`gocms migrate` 输出里的 `schema_version=9` 即到位
 - 升级步骤：停服务 → 备份（或让启动自动备份）→ 保留旧目录 → 解压新版本 → `gocms migrate` 预检 → 启动 → 抽查；回滚 = 停服务 → 切回旧目录 → 用 `pre-upgrade` 包恢复数据
 - 升级演练（不碰生产）：把 `pre-upgrade-*.zip` 解到临时目录（**删掉包里的 `config.json`**，否则它会指回原库），`CMS_DATA_DIR=<临时目录> gocms migrate` 看台账，再用同一目录起一个临时端口登录抽查；降级保护可用测试 `TestMigrateRejectsNewerSchema` 验证
 

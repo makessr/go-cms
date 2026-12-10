@@ -2,8 +2,15 @@
 <section class="page-head">
   <p class="eyebrow">{{T $.lang `商城`}}</p>
   <h1>{{T $.lang `我的订单`}}</h1>
-  <p class="page-sub">{{T $.lang `下单后在这里查看处理进度，付款由站长线下确认。`}}</p>
+  <p class="page-sub">{{T $.lang `下单后在这里查看处理进度；未付款的订单可以自行取消。`}}</p>
 </section>
+
+<nav class="filter-tabs">
+  <a class="filter-tab {{if eq .status ""}}is-active{{end}}" href="/orders">{{T $.lang `全部`}} <span class="count">{{.total}}</span></a>
+  {{range .statuses}}
+  <a class="filter-tab {{if eq $.status .}}is-active{{end}}" href="/orders?status={{.}}">{{orderStatus .}} <span class="count">{{index $.counts .}}</span></a>
+  {{end}}
+</nav>
 
 {{if .orders}}
 <div class="order-list">
@@ -27,10 +34,11 @@
   </article>
   {{end}}
 </div>
+{{template "pagination" .}}
 {{else}}
 <div class="empty">
   <h3>{{T $.lang `还没有订单`}}</h3>
-  <p>{{T $.lang `去商城看看有什么。`}}</p>
+  <p>{{if .status}}{{T $.lang `这个状态下暂时没有订单。`}}{{else}}{{T $.lang `去商城看看有什么。`}}{{end}}</p>
   <a class="btn is-primary" href="/shop">{{T $.lang `逛商城`}}</a>
 </div>
 {{end}}

@@ -114,6 +114,8 @@ func (a *App) buildRouter() *gin.Engine {
 	r.POST("/cart/checkout", a.cartCheckout)
 	r.GET("/orders", a.myOrders)
 	r.GET("/orders/:no", a.orderDetail)
+	r.POST("/orders/:no/cancel", a.orderCancel)
+	r.POST("/orders/:no/refund-request", a.orderRefundRequest)
 
 	// 在线支付：发起支付、异步通知、同步回跳与二维码轮询。
 	r.GET("/pay/order/:no", a.payStart)

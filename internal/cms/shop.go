@@ -146,6 +146,10 @@ type Order struct {
 	RefundedBy    string `gorm:"size:100"`
 	StockRestored bool   `gorm:"default:false"` // 库存是否已经回补，避免重复加库存
 
+	// 用户发起的退款申请（人工处理）：只记录申请，实际退款仍由后台确认。
+	RefundRequestedAt *time.Time
+	RefundRequestNote string `gorm:"type:text"`
+
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -485,14 +489,50 @@ func (a *App) myOrders(c *gin.Context) {
 		return
 	}
 
+	status := c.Query("status")
+	if status != "" && !validOrderStatus(status) {
+		status = ""
+	}
+	const perPage = 10
+
+	q := a.db.Model(&Order{}).Where("user_id = ?", u.ID)
+	if status != "" {
+		q = q.Where("status = ?", status)
+	}
+	var total int64
+	q.Count(&total)
+	pager := a.paginate(c, atoiDefault(c.Query("page"), 1), perPage, int(total))
+
+	listQ := a.db.Preload("Product").Preload("Items").Where("user_id = ?", u.ID)
+	if status != "" {
+		listQ = listQ.Where("status = ?", status)
+	}
 	var orders []Order
-	a.db.Preload("Product").Preload("Items").Where("user_id = ?", u.ID).
-		Order("created_at desc, id desc").Limit(100).Find(&orders)
+	listQ.Order("created_at desc, id desc").
+		Limit(perPage).Offset((pager.Page - 1) * perPage).Find(&orders)
+
+	// 每个状态的数量用于筛选条上的计数。
+	counts := map[string]int64{}
+	type row struct {
+		Status string
+		Cnt    int64
+	}
+	var rows []row
+	a.db.Model(&Order{}).Where("user_id = ?", u.ID).
+		Select("status, count(*) as cnt").Group("status").Scan(&rows)
+	for _, r := range rows {
+		counts[r.Status] = r.Cnt
+	}
 
 	a.publicRender(c, http.StatusOK, "front/orders", gin.H{
-		"title":  "我的订单",
-		"active": "shop",
-		"orders": orders,
+		"title":      "我的订单",
+		"active":     "shop",
+		"orders":     orders,
+		"total":      total,
+		"status":     status,
+		"statuses":   orderStatuses(),
+		"counts":     counts,
+		"pagination": pager,
 	})
 }
 
@@ -516,16 +556,87 @@ func (a *App) orderDetail(c *gin.Context) {
 	}
 
 	cfg := a.payConfig()
+	owner := o.UserID == u.ID
 	a.publicRender(c, http.StatusOK, "front/order", gin.H{
-		"title":      "订单 " + o.OrderNo,
-		"active":     "shop",
-		"order":      o,
-		"isStaff":    a.can(u, RoleAuthor),
-		"timeline":   orderTimeline(o),
-		"canPay":     o.Status == OrderPending && o.UserID == u.ID && cfg.ready() && o.Total > 0,
-		"payEnabled": cfg.Enabled,
-		"payName":    payProviderName(o.Provider),
+		"title":            "订单 " + o.OrderNo,
+		"active":           "shop",
+		"order":            o,
+		"isStaff":          a.can(u, RoleAuthor),
+		"timeline":         orderTimeline(o),
+		"canPay":           o.Status == OrderPending && owner && cfg.ready() && o.Total > 0,
+		"canCancel":        owner && o.Status == OrderPending,
+		"canRequestRefund": owner && o.RefundRequestedAt == nil && canOrderTransition(o.Status, OrderRefunded),
+		"refundRequested":  o.RefundRequestedAt != nil,
+		"payEnabled":       cfg.Enabled,
+		"payName":          payProviderName(o.Provider),
 	})
+}
+
+// orderCancel 允许买家取消尚未付款的订单：库存与优惠券按 transitionOrder 的规则退回。
+func (a *App) orderCancel(c *gin.Context) {
+	u := a.CurrentUser(c)
+	if u == nil {
+		c.Redirect(http.StatusFound, "/login?next=/orders")
+		return
+	}
+	var o Order
+	if err := a.db.Where("order_no = ?", strings.TrimSpace(c.Param("no"))).First(&o).Error; err != nil || o.UserID != u.ID {
+		a.publicNotFound(c)
+		return
+	}
+	if o.Status != OrderPending {
+		a.SetFlash(c, "error", "只有待付款的订单可以取消")
+		c.Redirect(http.StatusFound, o.URL())
+		return
+	}
+	if err := a.transitionOrder(&o, OrderCanceled, "", "", 0, u.Username, false); err != nil {
+		a.SetFlash(c, "error", "取消失败："+err.Error())
+	} else {
+		a.SetFlash(c, "success", "订单已取消，库存与优惠券已退回")
+		var fresh Order
+		if err := a.db.First(&fresh, o.ID).Error; err == nil {
+			a.notifyOrderStatus(&fresh)
+		}
+	}
+	c.Redirect(http.StatusFound, o.URL())
+}
+
+// orderRefundRequest 记录买家的退款申请；实际退款仍由后台人工确认后操作。
+func (a *App) orderRefundRequest(c *gin.Context) {
+	u := a.CurrentUser(c)
+	if u == nil {
+		c.Redirect(http.StatusFound, "/login?next=/orders")
+		return
+	}
+	var o Order
+	if err := a.db.Where("order_no = ?", strings.TrimSpace(c.Param("no"))).First(&o).Error; err != nil || o.UserID != u.ID {
+		a.publicNotFound(c)
+		return
+	}
+	if o.RefundRequestedAt != nil {
+		a.SetFlash(c, "info", "退款申请已提交过，站长会尽快处理")
+		c.Redirect(http.StatusFound, o.URL())
+		return
+	}
+	if !canOrderTransition(o.Status, OrderRefunded) {
+		a.SetFlash(c, "error", "当前状态不能申请退款")
+		c.Redirect(http.StatusFound, o.URL())
+		return
+	}
+
+	note := truncateRunes(strings.TrimSpace(c.PostForm("note")), 500)
+	now := time.Now()
+	res := a.db.Model(&Order{}).
+		Where("id = ? AND refund_requested_at IS NULL", o.ID).
+		Updates(map[string]any{"refund_requested_at": &now, "refund_request_note": note})
+	if res.Error != nil {
+		a.SetFlash(c, "error", "提交失败，请稍后再试")
+	} else if res.RowsAffected == 0 {
+		a.SetFlash(c, "info", "退款申请已提交过，站长会尽快处理")
+	} else {
+		a.SetFlash(c, "success", "退款申请已提交，站长会尽快处理")
+	}
+	c.Redirect(http.StatusFound, o.URL())
 }
 
 // orderStep 是订单进度里的一步。

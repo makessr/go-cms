@@ -58,6 +58,13 @@
       {{if .order.RefundedBy}}<dt>操作人</dt><dd>{{.order.RefundedBy}}</dd>{{end}}
       {{end}}
     </dl>
+    {{if .order.RefundRequestedAt}}
+    <div class="refund-request">
+      <strong>买家申请退款</strong>
+      <p class="muted">{{datetime .order.RefundRequestedAt}}{{if .order.RefundRequestNote}} · {{.order.RefundRequestNote}}{{end}}</p>
+      <p class="muted">核对后请在下方「处理订单」里选择「已退款」并填写退款说明。</p>
+    </div>
+    {{end}}
   </section>
 </div>
 

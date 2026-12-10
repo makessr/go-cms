@@ -1370,3 +1370,7 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
   .settings-tabs { position: static; }
   .settings-tab { flex: 1 1 auto; padding: 8px 10px; font-size: 12.5px; }
 }
+
+/* ---------- 订单退款申请 ---------- */
+.refund-request { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--primary) 8%, transparent); font-size: 13px; }
+.refund-request p { margin: 4px 0 0; }

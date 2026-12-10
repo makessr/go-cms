@@ -2090,3 +2090,15 @@ html[data-theme="dark"] .prose pre { background: #0b1017; }
 .recovery-codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
 .recovery-codes code { font-size: 12.5px; letter-spacing: .08em; }
 .break { word-break: break-all; }
+
+/* ---------- 订单筛选条 ---------- */
+.filter-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; border-bottom: 1px solid var(--line); }
+.filter-tab { display: inline-flex; align-items: center; gap: 6px; padding: 9px 12px 11px; font-size: 13px; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.filter-tab:hover { color: var(--text); }
+.filter-tab.is-active { color: var(--brand); border-bottom-color: var(--brand); font-weight: 600; }
+.filter-tab .count { padding: 0 7px; border-radius: 999px; background: color-mix(in srgb, var(--muted) 12%, transparent); font-size: 11.5px; }
+.filter-tab.is-active .count { background: var(--brand-soft); color: var(--brand); }
+.order-refund-request { margin-top: 16px; }
+.order-refund-request form { margin-top: 10px; }
+.refund-request { margin-top: 12px; padding: 10px 12px; border-radius: var(--r-md); background: color-mix(in srgb, var(--brand) 8%, transparent); font-size: 13px; }
+.refund-request p { margin: 4px 0 0; color: var(--muted); }
