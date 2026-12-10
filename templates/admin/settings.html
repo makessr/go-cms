@@ -605,6 +605,16 @@
         <input type="number" name="mail_log_retention_days" min="1" max="365" value="{{if index .settings "mail_log_retention_days"}}{{index .settings "mail_log_retention_days"}}{{else}}30{{end}}">
         <small class="hint">每次发信都会写一条记录（收件人、主题、成功/失败原因），超过天数的记录自动清理。</small>
       </label>
+      <div class="mail-tpl-actions" data-kind="digest">
+        <input type="text" class="mail-tpl-to" maxlength="200" placeholder="测试收件邮箱（留空发给管理员邮箱）">
+        <button type="button" class="btn btn-sm" data-mail-preview="digest">预览</button>
+        <button type="button" class="btn btn-sm" data-mail-test="digest">发送测试</button>
+      </div>
+      <div class="mail-tpl-actions" data-kind="test">
+        <input type="text" class="mail-tpl-to" maxlength="200" placeholder="测试收件邮箱（留空发给管理员邮箱）">
+        <button type="button" class="btn btn-sm" data-mail-preview="test">预览</button>
+        <button type="button" class="btn btn-sm" data-mail-test="test">发送测试</button>
+      </div>
     </details>
     <details class="mail-tpl">
       <summary>自定义安全邮件模板（验证码 / 登录提醒）</summary>
@@ -633,6 +643,16 @@
         <span>登录提醒 HTML（可选）</span>
         <textarea name="mail_tpl_login_html" rows="3">{{index .settings "mail_tpl_login_html"}}</textarea>
       </label>
+      <div class="mail-tpl-actions" data-kind="security">
+        <input type="text" class="mail-tpl-to" maxlength="200" placeholder="测试收件邮箱（留空发给管理员邮箱）">
+        <button type="button" class="btn btn-sm" data-mail-preview="security">预览验证码邮件</button>
+        <button type="button" class="btn btn-sm" data-mail-test="security">发送测试</button>
+      </div>
+      <div class="mail-tpl-actions" data-kind="login">
+        <input type="text" class="mail-tpl-to" maxlength="200" placeholder="测试收件邮箱（留空发给管理员邮箱）">
+        <button type="button" class="btn btn-sm" data-mail-preview="login">预览登录提醒</button>
+        <button type="button" class="btn btn-sm" data-mail-test="login">发送测试</button>
+      </div>
     </details>
     <div class="form-actions">
       <button type="submit" class="btn" formaction="/admin/settings/mail-test" formmethod="post">保存并发送测试邮件</button>

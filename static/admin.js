@@ -1158,6 +1158,130 @@
 
   if (!fromHash()) show(tabs[0].getAttribute("data-pane"));
   window.addEventListener("hashchange", fromHash);
+
+  /* ---------- 设置页：邮件模板预览与测试发送 ---------- */
+  (function () {
+    if (!document.querySelector("[data-mail-preview]")) return;
+
+    function fieldValue(kind, name) {
+      var el = document.querySelector('[name="mail_tpl_' + kind + '_' + name + '"]');
+      return el ? el.value : "";
+    }
+
+    function payload(kind) {
+      return {
+        kind: kind,
+        subject: fieldValue(kind, "subject"),
+        text: fieldValue(kind, "text"),
+        html: fieldValue(kind, "html")
+      };
+    }
+
+    function postJSON(url, body) {
+      return fetch(url, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken() },
+        body: JSON.stringify(body)
+      }).then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          if (!res.ok || data.ok === false) throw new Error(data.error || ("请求失败（" + res.status + "）"));
+          return data;
+        });
+      });
+    }
+
+    function closePreview() {
+      var box = document.querySelector(".mail-preview-backdrop");
+      if (box) box.remove();
+    }
+
+    function openPreview(data) {
+      closePreview();
+      var backdrop = document.createElement("div");
+      backdrop.className = "mail-preview-backdrop";
+      var panel = document.createElement("div");
+      panel.className = "mail-preview-panel";
+
+      var head = document.createElement("div");
+      head.className = "mail-preview-head";
+      var title = document.createElement("strong");
+      title.textContent = "邮件预览（示例数据）";
+      var close = document.createElement("button");
+      close.type = "button";
+      close.className = "mail-preview-close";
+      close.setAttribute("aria-label", "关闭预览");
+      close.textContent = "×";
+      close.addEventListener("click", closePreview);
+      head.appendChild(title);
+      head.appendChild(close);
+
+      var subject = document.createElement("p");
+      subject.className = "mail-preview-subject";
+      subject.textContent = "主题：" + data.subject;
+
+      panel.appendChild(head);
+      panel.appendChild(subject);
+
+      if (data.html) {
+        var frame = document.createElement("iframe");
+        frame.className = "mail-preview-html";
+        frame.setAttribute("sandbox", "");
+        frame.srcdoc = data.html;
+        panel.appendChild(frame);
+        var note = document.createElement("p");
+        note.className = "mail-preview-note";
+        note.textContent = "以上为 HTML 模板渲染结果；纯文本版本：" + data.text;
+        panel.appendChild(note);
+      } else {
+        var pre = document.createElement("pre");
+        pre.className = "mail-preview-text";
+        pre.textContent = data.text;
+        panel.appendChild(pre);
+        var hint = document.createElement("p");
+        hint.className = "mail-preview-note";
+        hint.textContent = "HTML 留空时按上面的纯文本发送。";
+        panel.appendChild(hint);
+      }
+
+      backdrop.appendChild(panel);
+      backdrop.addEventListener("click", function (event) {
+        if (event.target === backdrop) closePreview();
+      });
+      document.addEventListener("keydown", function onKey(event) {
+        if (event.key === "Escape") {
+          closePreview();
+          document.removeEventListener("keydown", onKey);
+        }
+      });
+      document.body.appendChild(backdrop);
+    }
+
+    document.addEventListener("click", function (event) {
+      var preview = event.target.closest("[data-mail-preview]");
+      if (preview) {
+        var kind = preview.getAttribute("data-mail-preview");
+        preview.disabled = true;
+        postJSON("/admin/settings/mail-preview", payload(kind))
+          .then(openPreview)
+          .catch(function (err) { toast(err.message, "error"); })
+          .then(function () { preview.disabled = false; });
+        return;
+      }
+      var send = event.target.closest("[data-mail-test]");
+      if (!send) return;
+      var testKind = send.getAttribute("data-mail-test");
+      var row = send.closest(".mail-tpl-actions");
+      var to = row ? row.querySelector(".mail-tpl-to") : null;
+      var body = payload(testKind);
+      body.to = to ? to.value.trim() : "";
+      send.disabled = true;
+      postJSON("/admin/settings/mail-test-tpl", body)
+        .then(function (data) { toast(data.message || "测试邮件已发送"); })
+        .catch(function (err) { toast(err.message, "error"); })
+        .then(function () { send.disabled = false; });
+    });
+  })();
 })();
 
 /* ---------- 设置页：隐藏页签里的必填项校验失败时自动切过去 ---------- */
