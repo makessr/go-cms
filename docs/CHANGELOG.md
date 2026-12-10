@@ -359,6 +359,12 @@ data/                       运行时生成：cms.db、uploads/、config.json
 - 后台订单详情显示「买家申请退款」时间与原因，处理状态流转的原有逻辑不变
 - 迁移 9 `shop-refund-request`：`orders` 增加 `refund_requested_at` / `refund_request_note`；`SchemaVersion=9`
 
+## 订单物流跟踪
+
+- 后台订单详情新增「物流信息」：填快递公司（常见快递可下拉选）与运单号后保存；已付款订单保存即标记「已发货」并通知买家，已发货 / 已完成订单可改单号（填错重录），首次发货时间保留
+- 前台订单详情新增物流卡片：快递公司、运单号、发货时间；未填写物流时不显示
+- 迁移 10 `shop-shipping-info`：`orders` 增加 `carrier` / `tracking_no` / `shipped_at`；`SchemaVersion=10`
+
 ## 多语言
 
 - 后台：顶栏语言下拉，覆盖导航、分组标题、登录页与主要按钮；文案表在 `internal/cms/i18n.go`
@@ -551,6 +557,7 @@ data/                       运行时生成：cms.db、uploads/、config.json
 - 恢复码：迁移 7（`auth-recovery-codes`）新建 `two_factor_recovery_codes`（只存哈希，`used_at` 标记已用）；`SchemaVersion=7`，`gocms migrate` 台账应显示到 7
 - 备用邮箱与登录告警：迁移 8（`auth-recovery-email`）给 `users` 增加备用邮箱、验证状态、验证码哈希与登录验证码哈希 / 过期字段；`SchemaVersion=8`，台账应显示到 8；`gocms migrate` 输出里的 `schema_version=8` 即到位
 - 前台退款申请：迁移 9（`shop-refund-request`）给 `orders` 增加 `refund_requested_at` / `refund_request_note`；`SchemaVersion=9`，台账应显示到 9；`gocms migrate` 输出里的 `schema_version=9` 即到位
+- 订单物流：迁移 10（`shop-shipping-info`）给 `orders` 增加 `carrier` / `tracking_no` / `shipped_at`；`SchemaVersion=10`，台账应显示到 10；`gocms migrate` 输出里的 `schema_version=10` 即到位
 - 升级步骤：停服务 → 备份（或让启动自动备份）→ 保留旧目录 → 解压新版本 → `gocms migrate` 预检 → 启动 → 抽查；回滚 = 停服务 → 切回旧目录 → 用 `pre-upgrade` 包恢复数据
 - 升级演练（不碰生产）：把 `pre-upgrade-*.zip` 解到临时目录（**删掉包里的 `config.json`**，否则它会指回原库），`CMS_DATA_DIR=<临时目录> gocms migrate` 看台账，再用同一目录起一个临时端口登录抽查；降级保护可用测试 `TestMigrateRejectsNewerSchema` 验证
 

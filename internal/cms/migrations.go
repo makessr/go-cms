@@ -42,6 +42,7 @@ var schemaSteps = []schemaStep{
 	{Version: 7, Name: "auth-recovery-codes"},
 	{Version: 8, Name: "auth-recovery-email"},
 	{Version: 9, Name: "shop-refund-request"},
+	{Version: 10, Name: "shop-shipping-info"},
 }
 
 // applySchemaMigrations 在 AutoMigrate 之后补齐未执行的迁移记录。

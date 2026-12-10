@@ -67,6 +67,18 @@
     </section>
   </div>
 
+  {{if $o.TrackingNo}}
+  <section class="order-panel order-shipping">
+    <h2 class="block-title">{{T $.lang `物流信息`}}</h2>
+    <dl class="order-facts">
+      <dt>{{T $.lang `快递公司`}}</dt><dd>{{$o.Carrier}}</dd>
+      <dt>{{T $.lang `运单号`}}</dt><dd class="mono">{{$o.TrackingNo}}</dd>
+      {{if $o.ShippedAt}}<dt>{{T $.lang `发货时间`}}</dt><dd>{{datetime $o.ShippedAt}}</dd>{{end}}
+    </dl>
+    <p class="field-hint">{{T $.lang `可凭运单号到快递公司官网或小程序查询物流进度。`}}</p>
+  </section>
+  {{end}}
+
   {{if .refundRequested}}
   <p class="order-alert">{{T $.lang `已提交退款申请，站长会尽快处理。`}}{{if $o.RefundRequestNote}} {{$o.RefundRequestNote}}{{end}}</p>
   {{end}}

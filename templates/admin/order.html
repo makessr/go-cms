@@ -50,6 +50,8 @@
       {{if .order.Provider}}<dt>支付网关</dt><dd>{{payProviderName .order.Provider}}{{if .order.PayChannel}} · {{.order.PayChannel}}{{end}}</dd>{{end}}
       {{if .order.TradeNo}}<dt>交易号</dt><dd class="mono">{{.order.TradeNo}}</dd>{{end}}
       {{if .order.PaidAt}}<dt>到账时间</dt><dd>{{datetime .order.PaidAt}}</dd>{{end}}
+      {{if .order.TrackingNo}}<dt>快递公司</dt><dd>{{.order.Carrier}}</dd><dt>运单号</dt><dd class="mono">{{.order.TrackingNo}}</dd>{{end}}
+      {{if .order.ShippedAt}}<dt>发货时间</dt><dd>{{datetime .order.ShippedAt}}</dd>{{end}}
       {{if .order.RefundedAt}}
       <dt>退款时间</dt><dd>{{datetime .order.RefundedAt}}</dd>
       <dt>退款金额</dt><dd>{{money .order.RefundAmount}}</dd>
@@ -67,6 +69,41 @@
     {{end}}
   </section>
 </div>
+
+{{if .canShip}}
+<section class="card">
+  <h2 class="block-title">物流信息</h2>
+  <p class="hint">{{if eq .order.Status "paid"}}填写快递公司与运单号后保存，订单会同时标记为「已发货」并通知买家。{{else}}已发货订单可以修改运单号（填错重录时用）。{{end}}</p>
+  <form method="post" action="/admin/orders/{{.order.ID}}/shipping" class="form">
+    {{.csrf}}
+    <div class="field-row">
+      <label class="field">
+        <span>快递公司</span>
+        <input type="text" name="carrier" value="{{.order.Carrier}}" list="carrier-options" maxlength="64" placeholder="例如：顺丰速运" required>
+        <small class="hint">可手填，也可从常见快递里选。</small>
+      </label>
+      <label class="field">
+        <span>运单号</span>
+        <input type="text" name="tracking_no" value="{{.order.TrackingNo}}" maxlength="64" placeholder="例如：SF1234567890" required>
+        <small class="hint">会显示在买家的订单详情里。</small>
+      </label>
+    </div>
+    <datalist id="carrier-options">
+      <option value="顺丰速运"></option>
+      <option value="中通快递"></option>
+      <option value="圆通速递"></option>
+      <option value="韵达快递"></option>
+      <option value="申通快递"></option>
+      <option value="京东物流"></option>
+      <option value="EMS"></option>
+      <option value="中国邮政"></option>
+    </datalist>
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">{{if eq .order.Status "paid"}}保存物流并发货{{else}}保存物流信息{{end}}</button>
+    </div>
+  </form>
+</section>
+{{end}}
 
 <section class="card">
   <h2 class="block-title">处理订单</h2>

@@ -3,6 +3,7 @@ package cms
 import (
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -134,5 +135,60 @@ func TestFrontRefundRequest(t *testing.T) {
 	a.db.First(&fresh, pending.ID)
 	if fresh.RefundRequestedAt != nil {
 		t.Fatal("待付款订单不应记录退款申请")
+	}
+}
+
+// TestAdminShippingInfoAndShipOrder 覆盖后台登记物流：已付款订单保存物流即发货，
+// 已发货订单可改单号且不覆盖首次发货时间，前台详情展示物流信息。
+func TestAdminShippingInfoAndShipOrder(t *testing.T) {
+	a := newTestApp(t)
+	setupAdminRouter(t, a)
+	u, token := newNotifyUser(t, a, RoleMember)
+	_, o := createFrontOrder(t, a, u.ID, OrderPaid, 5, 1)
+
+	// 待付款订单不能登记物流。
+	_, pending := createFrontOrder(t, a, u.ID, OrderPending, 5, 1)
+	adminPost(t, a, "/admin/orders/"+strconv.FormatUint(uint64(pending.ID), 10)+"/shipping", url.Values{
+		"carrier": {"顺丰速运"}, "tracking_no": {"SF000"},
+	})
+	var p Order
+	a.db.First(&p, pending.ID)
+	if p.Status != OrderPending || p.TrackingNo != "" {
+		t.Fatalf("待付款订单不应登记物流，got status=%s tracking=%q", p.Status, p.TrackingNo)
+	}
+
+	// 已付款订单：保存物流同时标记已发货。
+	path := "/admin/orders/" + strconv.FormatUint(uint64(o.ID), 10) + "/shipping"
+	if w := adminPost(t, a, path, url.Values{"carrier": {"顺丰速运"}, "tracking_no": {"SF123456"}}); w.Code != http.StatusFound {
+		t.Fatalf("登记物流应跳转，got %d", w.Code)
+	}
+	var shipped Order
+	if err := a.db.First(&shipped, o.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if shipped.Status != OrderShipped || shipped.Carrier != "顺丰速运" || shipped.TrackingNo != "SF123456" || shipped.ShippedAt == nil {
+		t.Fatalf("物流登记不完整: status=%s carrier=%q tracking=%q shippedAt=%v",
+			shipped.Status, shipped.Carrier, shipped.TrackingNo, shipped.ShippedAt)
+	}
+	firstShippedAt := *shipped.ShippedAt
+
+	// 前台详情展示快递公司、运单号与发货时间。
+	page := getWithSession(t, a, "/orders/"+o.OrderNo, token)
+	for _, want := range []string{"物流信息", "顺丰速运", "SF123456"} {
+		if !strings.Contains(page.Body.String(), want) {
+			t.Fatalf("订单详情应包含 %q", want)
+		}
+	}
+
+	// 已发货订单改单号：状态保持已发货，首次发货时间不变。
+	time.Sleep(10 * time.Millisecond)
+	adminPost(t, a, path, url.Values{"carrier": {"中通快递"}, "tracking_no": {"ZT999"}})
+	var edited Order
+	a.db.First(&edited, o.ID)
+	if edited.Status != OrderShipped || edited.TrackingNo != "ZT999" || edited.Carrier != "中通快递" {
+		t.Fatalf("改单号失败: status=%s carrier=%q tracking=%q", edited.Status, edited.Carrier, edited.TrackingNo)
+	}
+	if edited.ShippedAt == nil || !edited.ShippedAt.Equal(firstShippedAt) {
+		t.Fatalf("改单号不应覆盖首次发货时间: first=%v now=%v", firstShippedAt, edited.ShippedAt)
 	}
 }

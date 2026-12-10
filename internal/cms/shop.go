@@ -131,6 +131,11 @@ type Order struct {
 	Status      string `gorm:"size:20;index;default:pending"`
 	AdminNote   string `gorm:"type:text"`
 
+	// 物流信息：管理员发货时填写，前台订单详情展示；更改后立即生效。
+	Carrier    string `gorm:"size:64"`
+	TrackingNo string `gorm:"size:64"`
+	ShippedAt  *time.Time
+
 	// 在线支付相关：下单时选中的网关、网关交易号、支付渠道与到账时间。
 	Provider   string `gorm:"size:20"`
 	PayChannel string `gorm:"size:20"`
@@ -926,6 +931,7 @@ func (a *App) adminOrderDetail(c *gin.Context) {
 		"nextStatuses": orderNextStatuses(o.Status),
 		"canRefund":    canOrderTransition(o.Status, OrderRefunded),
 		"canRestock":   o.Status == OrderShipped || o.Status == OrderDone,
+		"canShip":      o.Status == OrderPaid || o.Status == OrderShipped || o.Status == OrderDone,
 	})
 }
 
@@ -1082,6 +1088,62 @@ func (a *App) adminOrderStatus(c *gin.Context) {
 		}
 	}
 	c.Redirect(http.StatusFound, "/admin/orders/"+strconv.FormatUint(uint64(o.ID), 10))
+}
+
+// adminOrderShipping 登记物流信息。已付款订单填好快递公司与运单号即视为发货；
+// 已发货/已完成的订单允许修改运单号（比如填错重录）。
+func (a *App) adminOrderShipping(c *gin.Context) {
+	id := parseUint(c.Param("id"))
+	var o Order
+	if id == 0 || a.db.First(&o, id).Error != nil {
+		a.SetFlash(c, "error", "订单不存在")
+		c.Redirect(http.StatusFound, "/admin/orders")
+		return
+	}
+	back := "/admin/orders/" + strconv.FormatUint(uint64(o.ID), 10)
+	carrier := truncateRunes(strings.TrimSpace(c.PostForm("carrier")), 64)
+	tracking := truncateRunes(strings.TrimSpace(c.PostForm("tracking_no")), 64)
+	if carrier == "" || tracking == "" {
+		a.SetFlash(c, "error", "快递公司和运单号都要填写")
+		c.Redirect(http.StatusFound, back)
+		return
+	}
+	switch o.Status {
+	case OrderPaid, OrderShipped, OrderDone:
+	default:
+		a.SetFlash(c, "error", "只有已付款或已发货的订单可以登记物流信息")
+		c.Redirect(http.StatusFound, back)
+		return
+	}
+
+	updates := map[string]any{"carrier": carrier, "tracking_no": tracking}
+	if o.Status == OrderPaid {
+		// 首次登记物流即发货：时间只写一次，后续改单号不覆盖。
+		now := time.Now()
+		updates["status"] = OrderShipped
+		updates["shipped_at"] = &now
+	}
+	res := a.db.Model(&Order{}).Where("id = ? AND status = ?", o.ID, o.Status).Updates(updates)
+	if res.Error != nil {
+		a.SetFlash(c, "error", "保存物流信息失败："+res.Error.Error())
+		c.Redirect(http.StatusFound, back)
+		return
+	}
+	if res.RowsAffected == 0 {
+		a.SetFlash(c, "error", errOrderChanged.Error())
+		c.Redirect(http.StatusFound, back)
+		return
+	}
+	if o.Status == OrderPaid {
+		a.SetFlash(c, "success", "已登记物流并发货（"+carrier+" "+tracking+"）")
+		var fresh Order
+		if err := a.db.First(&fresh, o.ID).Error; err == nil {
+			a.notifyOrderStatus(&fresh)
+		}
+	} else {
+		a.SetFlash(c, "success", "物流信息已更新")
+	}
+	c.Redirect(http.StatusFound, back)
 }
 
 // notifyOrderStatus 订单状态变更后提醒下单用户；游客订单没有账号，跳过。
