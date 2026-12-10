@@ -869,25 +869,16 @@ func (a *App) adminProductDelete(c *gin.Context) {
 // 后台：订单管理
 
 func (a *App) adminOrders(c *gin.Context) {
-	status := c.Query("status")
-	if status != "" && !validOrderStatus(status) {
-		status = ""
-	}
+	f := parseOrderFilters(c)
 	const perPage = 20
 
-	q := a.db.Model(&Order{})
-	if status != "" {
-		q = q.Where("status = ?", status)
-	}
+	countQ := applyOrderFilters(a.db.Model(&Order{}), f)
 	var total int64
-	q.Count(&total)
+	countQ.Count(&total)
 	pager := a.paginate(c, atoiDefault(c.Query("page"), 1), perPage, int(total))
 
 	var orders []Order
-	listQ := a.db.Preload("User").Preload("Product").Preload("Items")
-	if status != "" {
-		listQ = listQ.Where("status = ?", status)
-	}
+	listQ := applyOrderFilters(a.db.Preload("User").Preload("Product").Preload("Items"), f)
 	listQ.Order("created_at desc, id desc").
 		Limit(perPage).Offset((pager.Page - 1) * perPage).Find(&orders)
 
@@ -908,9 +899,13 @@ func (a *App) adminOrders(c *gin.Context) {
 		"orders":     orders,
 		"pagination": pager,
 		"total":      total,
-		"status":     status,
+		"status":     f.Status,
 		"statuses":   orderStatuses(),
 		"counts":     counts,
+		"q":          f.Q,
+		"from":       f.From,
+		"to":         f.To,
+		"exportURL":  orderExportURL(f),
 	})
 }
 

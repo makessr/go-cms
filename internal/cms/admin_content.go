@@ -10,15 +10,45 @@ import (
 
 func (a *App) adminMediaList(c *gin.Context) {
 	const perPage = 24
+
+	q := strings.TrimSpace(c.Query("q"))
+	kind := strings.TrimSpace(c.Query("kind"))
+	if kind != "image" && kind != "file" {
+		kind = ""
+	}
+	var conds []string
+	var args []any
+	if q != "" {
+		like := "%" + escapeLike(q) + "%"
+		conds = append(conds, "(original_name LIKE ? ESCAPE '\\' OR file_name LIKE ? ESCAPE '\\')")
+		args = append(args, like, like)
+	}
+	if kind == "image" {
+		conds = append(conds, "mime_type LIKE ?")
+		args = append(args, "image/%")
+	} else if kind == "file" {
+		conds = append(conds, "mime_type NOT LIKE ?")
+		args = append(args, "image/%")
+	}
+	countQ := a.db.Model(&Media{})
+	listQ := a.db.Model(&Media{})
+	sizeQ := a.db.Model(&Media{})
+	if len(conds) > 0 {
+		where := strings.Join(conds, " AND ")
+		countQ = countQ.Where(where, args...)
+		listQ = listQ.Where(where, args...)
+		sizeQ = sizeQ.Where(where, args...)
+	}
+
 	var total int64
-	a.db.Model(&Media{}).Count(&total)
+	countQ.Count(&total)
 	pager := a.paginate(c, atoiDefault(c.Query("page"), 1), perPage, int(total))
 
 	var items []Media
-	a.db.Order("created_at desc").Limit(perPage).Offset((pager.Page - 1) * perPage).Find(&items)
+	listQ.Order("created_at desc").Limit(perPage).Offset((pager.Page - 1) * perPage).Find(&items)
 
 	var totalSize int64
-	a.db.Model(&Media{}).Select("COALESCE(SUM(size), 0)").Scan(&totalSize)
+	sizeQ.Select("COALESCE(SUM(size), 0)").Scan(&totalSize)
 
 	driver := a.setting("storage_driver", "local")
 	if driver == "" {
@@ -46,6 +76,8 @@ func (a *App) adminMediaList(c *gin.Context) {
 		"pagination":     pager,
 		"total":          total,
 		"totalSize":      totalSize,
+		"q":              q,
+		"kind":           kind,
 		"storageName":    driverLabel,
 		"pendingMigrate": pending,
 	})

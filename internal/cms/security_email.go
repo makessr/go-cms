@@ -51,7 +51,11 @@ func maskEmail(addr string) string {
 // sendSecurityCode 发送验证码邮件；测试里通过 mailSender 拦截。
 func (a *App) sendSecurityCode(to, subject, code string) error {
 	text := fmt.Sprintf("你的验证码是 %s，%d 分钟内有效。如非本人操作，请忽略本邮件。", code, int(emailCodeTTL/time.Minute))
-	return a.deliverMailKind(to, subject, text, "", "security")
+	subject, text, htmlBody := a.applyMailTemplate("security", map[string]string{
+		"code":    code,
+		"minutes": fmt.Sprintf("%d", int(emailCodeTTL/time.Minute)),
+	}, subject, text)
+	return a.deliverMailKind(to, subject, text, htmlBody, "security")
 }
 
 // consumeLoginEmailCode 校验并消费邮箱登录验证码。

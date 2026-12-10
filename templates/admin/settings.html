@@ -606,6 +606,34 @@
         <small class="hint">每次发信都会写一条记录（收件人、主题、成功/失败原因），超过天数的记录自动清理。</small>
       </label>
     </details>
+    <details class="mail-tpl">
+      <summary>自定义安全邮件模板（验证码 / 登录提醒）</summary>
+      <p class="hint">占位符：<code>{code}</code> 验证码、<code>{minutes}</code> 有效期分钟数、<code>{name}</code> 账号、<code>{ip}</code> 登录 IP、<code>{ua}</code> 浏览器、<code>{site}</code> 站点名、<code>{date}</code> 时间。留空使用内置文案；HTML 留空时按纯文本发送。</p>
+      <label class="field">
+        <span>验证码邮件主题</span>
+        <input type="text" name="mail_tpl_security_subject" maxlength="300" value="{{index .settings "mail_tpl_security_subject"}}" placeholder="验证码 / 登录提醒">
+      </label>
+      <label class="field">
+        <span>验证码邮件纯文本</span>
+        <textarea name="mail_tpl_security_text" rows="3" placeholder="你的验证码是 {code}，{minutes} 分钟内有效。">{{index .settings "mail_tpl_security_text"}}</textarea>
+      </label>
+      <label class="field">
+        <span>验证码邮件 HTML（可选）</span>
+        <textarea name="mail_tpl_security_html" rows="3" placeholder="&lt;p&gt;你的验证码是 &lt;strong&gt;{code}&lt;/strong&gt;，{minutes} 分钟内有效。&lt;/p&gt;">{{index .settings "mail_tpl_security_html"}}</textarea>
+      </label>
+      <label class="field">
+        <span>登录提醒主题</span>
+        <input type="text" name="mail_tpl_login_subject" maxlength="300" value="{{index .settings "mail_tpl_login_subject"}}" placeholder="新地址登录提醒">
+      </label>
+      <label class="field">
+        <span>登录提醒纯文本</span>
+        <textarea name="mail_tpl_login_text" rows="3" placeholder="账号 {name} 于 {date} 从 IP {ip} 登录（{ua}）。">{{index .settings "mail_tpl_login_text"}}</textarea>
+      </label>
+      <label class="field">
+        <span>登录提醒 HTML（可选）</span>
+        <textarea name="mail_tpl_login_html" rows="3">{{index .settings "mail_tpl_login_html"}}</textarea>
+      </label>
+    </details>
     <div class="form-actions">
       <button type="submit" class="btn" formaction="/admin/settings/mail-test" formmethod="post">保存并发送测试邮件</button>
       <a class="btn" href="/admin/mail-logs">查看发信记录</a>

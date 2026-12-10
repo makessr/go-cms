@@ -254,13 +254,19 @@ var defaultSettings = map[string]string{
 	"seo_robots_admin":       "1",
 	"seo_jsonld_enabled":     "1",
 
-	"mail_tpl_digest_subject": "",
-	"mail_tpl_digest_text":    "",
-	"mail_tpl_digest_html":    "",
-	"mail_tpl_test_subject":   "",
-	"mail_tpl_test_text":      "",
-	"mail_tpl_test_html":      "",
-	"mail_log_retention_days": "30",
+	"mail_tpl_digest_subject":   "",
+	"mail_tpl_digest_text":      "",
+	"mail_tpl_digest_html":      "",
+	"mail_tpl_test_subject":     "",
+	"mail_tpl_test_text":        "",
+	"mail_tpl_test_html":        "",
+	"mail_tpl_security_subject": "",
+	"mail_tpl_security_text":    "",
+	"mail_tpl_security_html":    "",
+	"mail_tpl_login_subject":    "",
+	"mail_tpl_login_text":       "",
+	"mail_tpl_login_html":       "",
+	"mail_log_retention_days":   "30",
 }
 
 func (a *App) seed() error {

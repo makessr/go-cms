@@ -1,0 +1,83 @@
+{{define "content"}}
+<div class="invoice-page">
+  <div class="page-head page-head-row no-print">
+    <div>
+      <h1>订单收据</h1>
+      <p class="muted">内部记账、客户报销备查用，不是税务发票。</p>
+    </div>
+    <div class="head-actions">
+      <button type="button" class="btn btn-primary" onclick="window.print()">打印 / 另存 PDF</button>
+      <a class="btn" href="/admin/orders/{{.order.ID}}">返回订单</a>
+    </div>
+  </div>
+
+  <section class="card invoice-sheet">
+    <div class="invoice-head">
+      <div>
+        <h2>{{.site.Title}}</h2>
+        <p class="muted">订单收据</p>
+      </div>
+      <div class="invoice-meta">
+        <p>收据编号：{{.order.OrderNo}}</p>
+        <p>开具时间：{{.issued}}</p>
+        <p>订单状态：{{orderStatus .order.Status}}</p>
+      </div>
+    </div>
+
+    <div class="invoice-parties">
+      <div>
+        <h3>购买方</h3>
+        <p>{{if .order.User.ID}}{{.order.User.Name}}{{else}}{{.order.Contact}}{{end}}</p>
+        {{if .order.Contact}}<p class="muted">收货人：{{.order.Contact}}</p>{{end}}
+        {{if .order.Phone}}<p class="muted">电话：{{.order.Phone}}</p>{{end}}
+        {{if .order.User.Email}}<p class="muted">邮箱：{{.order.User.Email}}</p>{{end}}
+      </div>
+      <div>
+        <h3>订单信息</h3>
+        <p>下单时间：{{date .order.CreatedAt}}</p>
+        {{if .order.PaidAt}}<p>支付时间：{{date .order.PaidAt}}</p>{{end}}
+        <p>支付方式：{{if eq .order.Provider "epay"}}易支付{{else if eq .order.Provider "hupijiao"}}虎皮椒{{else}}线下/未在线支付{{end}}</p>
+        {{if .order.TradeNo}}<p>交易号：{{.order.TradeNo}}</p>{{end}}
+      </div>
+    </div>
+
+    <table class="table invoice-table">
+      <thead>
+        <tr>
+          <th>商品</th>
+          <th style="width:110px">单价</th>
+          <th style="width:70px">数量</th>
+          <th style="width:110px">小计</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .order.Items}}
+        <tr>
+          <td>{{.Title}}</td>
+          <td>¥{{money .UnitPrice}}</td>
+          <td>{{.Quantity}}</td>
+          <td>¥{{money .Subtotal}}</td>
+        </tr>
+        {{end}}
+        {{if not .order.Items}}
+        <tr>
+          <td>{{.order.Title}}</td>
+          <td>¥{{money .order.UnitPrice}}</td>
+          <td>{{.order.Quantity}}</td>
+          <td>¥{{money .order.GoodsAmount}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+
+    <div class="invoice-total">
+      <p><span>商品金额</span><strong>¥{{money .order.GoodsAmount}}</strong></p>
+      {{if .order.ShippingFee}}<p><span>运费</span><strong>¥{{money .order.ShippingFee}}</strong></p>{{end}}
+      {{if .order.Discount}}<p><span>优惠{{if .order.CouponCode}}（{{.order.CouponCode}}）{{end}}</span><strong>-¥{{money .order.Discount}}</strong></p>{{end}}
+      <p class="invoice-grand"><span>实付合计</span><strong>¥{{money .order.Total}}</strong></p>
+    </div>
+
+    <p class="hint">本页为订单收据，可在浏览器直接打印或另存为 PDF，用于报销备查；如需正式发票请联系站点管理员。</p>
+  </section>
+</div>
+{{end}}

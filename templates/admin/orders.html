@@ -6,9 +6,18 @@
   </div>
   <div class="head-actions">
     <a class="btn" href="/admin/reports">对账报表</a>
-    <a class="btn" href="/admin/orders/export{{if .status}}?status={{.status}}{{end}}">导出 CSV</a>
+    <a class="btn" href="{{.exportURL}}">导出 CSV</a>
   </div>
 </div>
+
+<form class="order-filter" method="get" action="/admin/orders">
+  {{if .status}}<input type="hidden" name="status" value="{{.status}}">{{end}}
+  <input type="search" name="q" value="{{.q}}" maxlength="100" placeholder="订单号 / 买家 / 电话 / 商品" aria-label="搜索订单">
+  <label class="filter-date">从 <input type="date" name="from" value="{{.from}}" aria-label="开始日期"></label>
+  <label class="filter-date">到 <input type="date" name="to" value="{{.to}}" aria-label="结束日期"></label>
+  <button type="submit" class="btn">筛选</button>
+  {{if or .q .from .to}}<a class="btn" href="/admin/orders{{if .status}}?status={{.status}}{{end}}">清除</a>{{end}}
+</form>
 
 <div class="tabs">
   <a class="tab {{if eq .status ""}}active{{end}}" href="/admin/orders">全部</a>

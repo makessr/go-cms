@@ -24,8 +24,18 @@
   <p class="hint">支持 jpg / png / gif / webp / pdf，单个文件不超过 10MB。上传后可在文章编辑页粘贴地址；「替换」会保留原地址（换成别的类型时地址会更新）；图片可以「编辑」旋转或缩放，直接覆盖原文件。</p>
 </section>
 
-{{if .pendingMigrate}}
-<section class="card">
+<form class="media-filter" method="get" action="/admin/media">
+  <input type="search" name="q" value="{{.q}}" maxlength="100" placeholder="按文件名搜索" aria-label="搜索文件名">
+  <select name="kind" aria-label="按类型筛选">
+    <option value="" {{if eq .kind ""}}selected{{end}}>全部类型</option>
+    <option value="image" {{if eq .kind "image"}}selected{{end}}>图片</option>
+    <option value="file" {{if eq .kind "file"}}selected{{end}}>文档与其他</option>
+  </select>
+  <button type="submit" class="btn">筛选</button>
+  {{if or .q .kind}}<a class="btn" href="/admin/media">清除</a>{{end}}
+</form>
+
+{{if .pendingMigrate}}<section class="card">
   <p class="hint">有 {{.pendingMigrate}} 个文件存放在其他存储上。迁移会逐个复制到「{{.storageName}}」并更新记录；图片会重新生成缩略图。本地旧文件迁移成功后自动删除，远程旧对象需要手动清理。</p>
   <form method="post" action="/admin/media/migrate" data-confirm="确定把 {{.pendingMigrate}} 个文件迁移到当前存储吗？">
     {{.csrf}}
@@ -92,8 +102,13 @@
 {{else}}
 <section class="card">
   <div class="empty-state">
+    {{if or .q .kind}}
+    <p class="empty-title">没有找到匹配的文件</p>
+    <p class="muted">换个关键词或类型试试，或<a href="/admin/media">清除筛选</a>。</p>
+    {{else}}
     <p class="empty-title">还没有上传任何文件</p>
     <p class="muted">点击右上角「上传文件」开始。</p>
+    {{end}}
   </div>
 </section>
 {{end}}

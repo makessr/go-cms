@@ -5,6 +5,7 @@
     <p class="muted">{{datetime .order.CreatedAt}} 下单 · 当前状态 {{orderStatus .order.Status}}</p>
   </div>
   <div class="page-actions">
+    <a class="btn" href="/admin/orders/{{.order.ID}}/invoice">打印收据</a>
     <a class="btn" href="/admin/orders">返回列表</a>
   </div>
 </div>

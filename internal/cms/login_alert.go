@@ -37,6 +37,11 @@ func (a *App) maybeAlertNewLogin(c *gin.Context, user *User) {
 		Link:    "/notifications",
 	}).Error
 	if user.Email != "" && a.SiteSettings().NotifyEmail {
-		_ = a.deliverMailKind(user.Email, "新地址登录提醒", body, "", "security")
+		subject, text, htmlBody := a.applyMailTemplate("login", map[string]string{
+			"name": user.Username,
+			"ip":   ip,
+			"ua":   ua,
+		}, "新地址登录提醒", body)
+		_ = a.deliverMailKind(user.Email, subject, text, htmlBody, "security")
 	}
 }

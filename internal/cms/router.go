@@ -261,6 +261,7 @@ func (a *App) buildRouter() *gin.Engine {
 			auth.GET("/orders/export", a.RequireRole(RoleAdmin), a.adminOrdersExport)
 			auth.GET("/reports", a.RequireRole(RoleAdmin), a.adminReports)
 			auth.GET("/orders/:id", a.adminOrderDetail)
+			auth.GET("/orders/:id/invoice", a.adminOrderInvoice)
 			auth.POST("/orders/:id/status", a.adminOrderStatus)
 			auth.POST("/orders/:id/shipping", a.adminOrderShipping)
 		}

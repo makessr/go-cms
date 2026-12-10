@@ -488,6 +488,8 @@ func (a *App) settingsKVFromForm(c *gin.Context) map[string]string {
 	for _, key := range []string{
 		"mail_tpl_digest_subject", "mail_tpl_digest_text", "mail_tpl_digest_html",
 		"mail_tpl_test_subject", "mail_tpl_test_text", "mail_tpl_test_html",
+		"mail_tpl_security_subject", "mail_tpl_security_text", "mail_tpl_security_html",
+		"mail_tpl_login_subject", "mail_tpl_login_text", "mail_tpl_login_html",
 	} {
 		if raw, ok := c.GetPostForm(key); ok {
 			kv[key] = truncateRunes(strings.TrimSpace(raw), 20000)
