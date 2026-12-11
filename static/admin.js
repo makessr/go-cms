@@ -928,6 +928,22 @@
   });
 })();
 
+// 表格横向滚动：给每张表加可滚动的容器，窄屏时给一句提示。
+(function () {
+  document.querySelectorAll("table.table").forEach(function (table) {
+    var parent = table.parentElement;
+    if (!parent || parent.classList.contains("table-scroll")) return;
+    var wrap = document.createElement("div");
+    wrap.className = "table-scroll";
+    parent.insertBefore(wrap, table);
+    wrap.appendChild(table);
+    var hint = document.createElement("p");
+    hint.className = "table-hint";
+    hint.textContent = "左右滑动查看完整表格";
+    parent.insertBefore(hint, wrap);
+  });
+})();
+
 // 文章列表的批量操作。
 (function () {
   var form = document.getElementById("bulkForm");

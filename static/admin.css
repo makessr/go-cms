@@ -421,6 +421,33 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* ---------- 表格 ---------- */
 
 .table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+
+/* 列多或窗口窄时横向滚动，两侧渐隐提示还有内容 */
+.table-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  background:
+    linear-gradient(to right, var(--surface) 30%, transparent) left center,
+    linear-gradient(to left, var(--surface) 30%, transparent) right center,
+    radial-gradient(farthest-side at 0 50%, rgba(15, 23, 42, 0.12), transparent) left center,
+    radial-gradient(farthest-side at 100% 50%, rgba(15, 23, 42, 0.12), transparent) right center;
+  background-repeat: no-repeat;
+  background-size: 32px 100%, 32px 100%, 12px 100%, 12px 100%;
+  background-attachment: local, local, scroll, scroll;
+}
+.table-scroll::-webkit-scrollbar { height: 10px; }
+.table-scroll::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; }
+.table-scroll::-webkit-scrollbar-track { background: transparent; }
+.table-hint { display: none; }
+@media (max-width: 900px) {
+  .table-hint {
+    display: block;
+    margin: 0 14px 8px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+}
 .table th {
   padding: 11px 16px;
   text-align: left;
@@ -438,6 +465,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
   border-bottom: 1px solid var(--border);
   vertical-align: middle;
 }
+
+/* 窄窗口靠横向滚动时，操作与日期这类短字段不折行，避免整行被撑高 */
+.table td.ta-right,
+.table td.muted { white-space: nowrap; }
 .table tbody tr:last-child td { border-bottom: 0; }
 .table tbody tr:hover { background: #fafbfe; }
 .table-compact th { padding: 8px 12px; }
