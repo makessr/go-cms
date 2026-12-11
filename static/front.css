@@ -244,8 +244,6 @@ html[data-theme="dark"] .rail-link:hover { background: rgba(255, 255, 255, .06);
   box-shadow: 0 14px 26px -16px color-mix(in srgb, var(--brand) 85%, transparent);
 }
 
-html[data-theme="dark"] .rail-link.is-on { color: #0b1220; }
-
 .rail-hint {
   display: flex;
   align-items: center;
