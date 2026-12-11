@@ -1956,7 +1956,7 @@ html[data-theme="dark"] .prose pre { background: #1a222e; border-color: #2f3a4a;
   transform: rotate(45deg) translate(-1px, -1px);
 }
 .rail-caret:hover { background: var(--hover); color: var(--text); }
-.rail-item:has(.rail-sub.is-open) .rail-caret { transform: rotate(90deg); }
+.rail-item:has(.rail-sub.is-open) .rail-caret { transform: rotate(180deg); }
 .rail-sub { display: none; margin: 2px 0 6px; padding-left: 14px; border-left: 1px solid var(--line); margin-left: 20px; }
 .rail-sub.is-open { display: block; }
 .rail-sublink {
