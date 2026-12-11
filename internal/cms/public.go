@@ -250,6 +250,10 @@ func (a *App) renderPageBySlug(c *gin.Context, slug string) bool {
 	if err != nil || p.Status != StatusPublish {
 		return false
 	}
+
+	a.db.Model(&Post{}).Where("id = ?", p.ID).
+		UpdateColumn("views", gorm.Expr("views + ?", 1))
+	p.Views++
 	a.publicRender(c, http.StatusOK, "front/page", gin.H{
 		"title":  p.Title,
 		"seo":    a.seoForPost(c, &p),
