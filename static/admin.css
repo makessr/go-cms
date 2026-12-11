@@ -1489,3 +1489,43 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
   background: #fff;
 }
 .mail-preview-note { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+
+/* ============================================================
+   顶栏全局搜索
+   ============================================================ */
+.topbar-search input {
+  width: 200px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13px;
+}
+.topbar-search input:focus { outline: none; border-color: var(--primary); background: var(--surface); }
+
+/* 全局搜索结果页 */
+.search-form { display: flex; gap: 10px; margin: 18px 0; }
+.search-form input[type="search"] {
+  flex: 1;
+  max-width: 640px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+}
+.search-form input[type="search"]:focus { outline: none; border-color: var(--primary); }
+.search-summary { color: var(--muted); margin: 12px 0; }
+.search-group { margin-bottom: 16px; padding: 0; overflow: hidden; }
+.search-group-head { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 18px; border-bottom: 1px solid var(--border); }
+.search-group-head h2 { font-size: 15px; margin: 0; }
+.search-hits { display: flex; flex-direction: column; }
+.search-hit { display: flex; flex-direction: column; gap: 2px; padding: 10px 18px; border-bottom: 1px solid var(--border); text-decoration: none; color: var(--text); }
+.search-hit:last-child { border-bottom: none; }
+.search-hit:hover { background: var(--surface-2); }
+.search-hit-title { font-weight: 600; font-size: 14px; }
+.search-hit-meta { color: var(--muted); font-size: 12px; }
+.search-more { padding: 10px 18px; margin: 0; font-size: 12px; }
+@media (max-width: 860px) { .topbar-search { display: none; } }

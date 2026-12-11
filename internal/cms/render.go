@@ -349,6 +349,8 @@ func (a *App) adminData(c *gin.Context) gin.H {
 		"lang":          langOf(c),
 		"languages":     languages,
 		"t":             uiDict(langOf(c)),
+		// 顶栏全局搜索框回填用；非搜索页为空串。
+		"q": "",
 	}
 }
 

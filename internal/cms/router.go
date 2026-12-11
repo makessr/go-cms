@@ -146,6 +146,9 @@ func (a *App) buildRouter() *gin.Engine {
 			auth.GET("", a.adminDashboard)
 			auth.GET("/", a.adminDashboard)
 
+			// 顶栏全局搜索：跨文章/页面/订单/商品/用户/媒体/评论。
+			auth.GET("/search", a.RequireRole(RoleAdmin), a.adminGlobalSearch)
+
 			auth.GET("/posts", a.adminPostsList)
 			auth.GET("/posts/new", a.adminPostNew)
 			auth.GET("/posts/edit/:id", a.adminPostEdit)

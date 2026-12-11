@@ -154,6 +154,11 @@
       </button>
       <div class="topbar-title">{{.title}}</div>
       <div class="topbar-right">
+        {{if eq .user.Role "administrator"}}
+        <form class="topbar-search" method="get" action="/admin/search" role="search">
+          <input type="search" name="q" value="{{.q}}" maxlength="100" placeholder="搜索文章、订单、用户…" aria-label="全局搜索">
+        </form>
+        {{end}}
         <form class="lang-switch" method="post" action="/admin/lang">
           {{.csrf}}
           <input type="hidden" name="back" value="{{.path}}">

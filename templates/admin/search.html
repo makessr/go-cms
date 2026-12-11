@@ -1,0 +1,48 @@
+{{define "content"}}
+<div class="page-head">
+  <h1>全局搜索</h1>
+  <p class="muted">一次查找文章、页面、订单、商品、用户、媒体与评论。每类最多展示 8 条，可点进对应管理页继续处理。</p>
+</div>
+
+<form class="search-form" method="get" action="/admin/search" role="search">
+  <input type="search" name="q" value="{{.q}}" maxlength="100" placeholder="输入关键词，如文章标题、订单号、买家、邮箱、文件名…" aria-label="全局搜索" autofocus>
+  <button type="submit" class="btn btn-primary">搜索</button>
+  {{if .q}}<a class="btn" href="/admin/search">清除</a>{{end}}
+</form>
+
+{{if .q}}
+  {{if eq .total 0}}
+  <div class="empty-state">
+    <p>没有找到与「{{.q}}」相关的内容。</p>
+  </div>
+  {{else}}
+  <p class="search-summary">共找到 <strong>{{.total}}</strong> 条结果。</p>
+  {{range .groups}}
+    {{if .Hits}}
+    <section class="card search-group">
+      <div class="search-group-head">
+        <h2>{{.Title}}</h2>
+        <span class="muted">{{.Total}} 条</span>
+      </div>
+      <div class="search-hits">
+        {{range .Hits}}
+        <a class="search-hit" href="{{.URL}}">
+          <span class="search-hit-title">{{.Title}}</span>
+          <span class="search-hit-meta">{{.Meta}}</span>
+        </a>
+        {{end}}
+      </div>
+      {{if .Truncated}}
+      <p class="search-more muted">仅显示前 {{len .Hits}} 条，共 {{.Total}} 条。</p>
+      {{end}}
+    </section>
+    {{end}}
+  {{end}}
+  {{end}}
+{{else}}
+<div class="empty-state">
+  <p>输入关键词开始搜索。支持按文章/页面标题、订单号、买家姓名或电话、商品名、用户名或邮箱、文件名、评论内容查找。</p>
+</div>
+{{end}}
+{{end}}
+
