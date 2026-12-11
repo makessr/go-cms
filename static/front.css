@@ -2481,8 +2481,8 @@ h1, h2, h3 { letter-spacing: -.015em; }
   .card, .card:hover { transform: none; transition: none; }
 }
 
-/* 长文排版：控制阅读宽度，链接与引用更清楚 */
-.prose { max-width: 68ch; font-size: 16px; line-height: 1.82; }
+/* 长文排版：正文铺满正文栏，不再按字数截断 */
+.prose { max-width: none; font-size: 16px; line-height: 1.82; }
 .prose h1, .prose h2, .prose h3 { text-wrap: balance; }
 .prose a { text-underline-offset: 3px; text-decoration-thickness: 1px; }
 .prose blockquote { margin: 1.4em 0; padding: 4px 0 4px 18px; border-left: 3px solid var(--brand); color: var(--muted); }
