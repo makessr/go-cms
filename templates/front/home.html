@@ -29,7 +29,11 @@
     <span>{{.frontStats.views}} {{T $.lang `次阅读`}}</span>
   </div>
   <div class="hero-actions">
+    {{if .posts}}
     <a class="btn is-primary" href="#feed">{{T $.lang `开始阅读`}}</a>
+    {{else if and .user (ge (roleRank .user.Role) 30)}}
+    <a class="btn is-primary" href="/admin/posts/new?type=post">{{T $.lang `写第一篇`}}</a>
+    {{end}}
     <a class="btn" href="/feed.xml">{{T $.lang `RSS 订阅`}}</a>
   </div>
 </section>
@@ -62,8 +66,13 @@
 {{else}}
 <div class="empty">
   <h3>{{T $.lang `还没有发布任何内容`}}</h3>
-  <p>{{T $.lang `登录管理后台，开始创作第一篇。`}}</p>
-  <a class="btn is-primary" href="/admin">{{T $.lang `进入后台`}}</a>
+  {{if and .user (ge (roleRank .user.Role) 30)}}
+  <p>{{T $.lang `写完第一篇并发布，就会出现在这里。站点标题和简介可以先在后台设置里改。`}}</p>
+  <a class="btn is-primary" href="/admin/posts/new?type=post">{{T $.lang `写第一篇`}}</a>
+  {{else}}
+  <p>{{T $.lang `站点还在准备中，稍后再来看看，或者先订阅 RSS。`}}</p>
+  <a class="btn" href="/feed.xml">{{T $.lang `RSS 订阅`}}</a>
+  {{end}}
 </div>
 {{end}}
 {{end}}
