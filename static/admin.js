@@ -1339,3 +1339,22 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", sweep);
   else sweep();
 })();
+
+// 深色模式：与前台共用 cms-theme 偏好，首次进入跟随系统
+(function () {
+  var root = document.documentElement;
+  var btn = document.getElementById("themeToggle");
+  if (!btn) return;
+  function label() {
+    var dark = root.getAttribute("data-theme") === "dark";
+    btn.setAttribute("aria-label", dark ? "切换到浅色模式" : "切换到深色模式");
+    btn.setAttribute("title", dark ? "切换到浅色模式" : "切换到深色模式");
+  }
+  label();
+  btn.addEventListener("click", function () {
+    var next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    root.setAttribute("data-theme", next);
+    try { localStorage.setItem("cms-theme", next); } catch (e) { /* 隐私模式忽略 */ }
+    label();
+  });
+})();

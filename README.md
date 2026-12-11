@@ -88,7 +88,7 @@
 - 单二进制、无 CGO、无前端构建，同时产出 Windows amd64、Linux amd64 / arm64
 - 数据库三选一：SQLite（默认，零依赖）、MySQL / MariaDB、PostgreSQL
 - 支持 systemd、Windows 服务、Nginx 反向代理与 Docker
-- 后台与前台均支持中 / 英界面切换，前台响应式并带亮 / 暗色主题
+- 后台与前台均支持中 / 英界面切换，前后台都带亮 / 暗色主题（共用偏好，首次跟随系统）
 
 ## 快速开始
 
@@ -163,3 +163,4 @@ bash scripts/build.sh               # Linux / macOS：同上
 ## 许可证
 
 [MIT](LICENSE)
+
