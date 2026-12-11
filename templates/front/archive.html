@@ -1,6 +1,5 @@
-﻿{{define "content"}}
+{{define "content"}}
 <section class="page-head">
-  <p class="eyebrow">{{if eq .active "category"}}{{T $.lang `分类`}}{{else if eq .active "tag"}}{{T $.lang `标签`}}{{else if eq .active "search"}}{{T $.lang `搜索结果`}}{{else}}{{T $.lang `归档`}}{{end}}</p>
   <h1>{{.title}}</h1>
   <p class="page-sub">{{if .description}}{{.description}}{{else}}{{T $.lang `共`}} {{.total}} {{T $.lang `篇内容`}}{{end}}</p>
   {{if .query}}

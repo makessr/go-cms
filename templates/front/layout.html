@@ -142,7 +142,7 @@
         <a class="rail-chip" href="/messages">{{T $.lang `私信`}}{{if .msgUnread}}<em>{{.msgUnread}}</em>{{end}}</a>
         {{else}}
         <a class="rail-chip" href="/feed.xml">RSS</a>
-        <a class="rail-chip" href="/page/about">{{T $.lang `关于`}}</a>
+        <a class="rail-chip" href="/about">{{T $.lang `关于`}}</a>
         {{end}}
       </div>
       <a class="rail-admin" href="{{if .user}}{{if ge (roleRank .user.Role) 30}}/admin{{else}}/community{{end}}{{else}}/login{{end}}">{{if .user}}{{if ge (roleRank .user.Role) 30}}{{T $.lang `管理后台`}}{{else}}{{T $.lang `我的社区`}}{{end}}{{else}}{{T $.lang `登录 / 注册`}}{{end}}</a>
@@ -181,7 +181,7 @@
     {{range .site.FooterLinks}}<a href="{{.URL}}">{{.Label}}</a>{{end}}
     {{else}}
     <a href="/feed.xml">RSS</a>
-    <a href="/page/about">{{T $.lang `关于`}}</a>
+    <a href="/about">{{T $.lang `关于`}}</a>
     <a href="/admin">{{T $.lang `管理后台`}}</a>
     {{end}}
   </p>

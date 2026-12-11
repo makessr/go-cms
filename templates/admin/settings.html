@@ -53,7 +53,7 @@
     </label>
     <label class="field">
       <span>页脚链接</span>
-      <textarea name="footer_links" rows="3" placeholder="每行一个，格式：文字|链接&#10;RSS|/feed.xml&#10;关于|/page/about">{{index .settings "footer_links"}}</textarea>
+      <textarea name="footer_links" rows="3" placeholder="每行一个，格式：文字|链接&#10;RSS|/feed.xml&#10;关于|/about">{{index .settings "footer_links"}}</textarea>
       <small class="hint">留空则显示默认的 RSS / 关于 / 管理后台</small>
     </label>
   </section>
@@ -111,7 +111,7 @@
     </div>
     <div class="field-grid">
       <label class="field"><span>按钮 1 文字</span><input type="text" name="float1_label" value="{{index .settings "float1_label"}}" maxlength="12" placeholder="联系我们"></label>
-      <label class="field"><span>按钮 1 链接</span><input type="text" name="float1_url" value="{{index .settings "float1_url"}}" placeholder="/page/about 或 https://..."></label>
+      <label class="field"><span>按钮 1 链接</span><input type="text" name="float1_url" value="{{index .settings "float1_url"}}" placeholder="/about 或 https://..."></label>
       <label class="field"><span>按钮 2 文字</span><input type="text" name="float2_label" value="{{index .settings "float2_label"}}" maxlength="12" placeholder="RSS"></label>
       <label class="field"><span>按钮 2 链接</span><input type="text" name="float2_url" value="{{index .settings "float2_url"}}" placeholder="/feed.xml"></label>
       <label class="field"><span>按钮 3 文字</span><input type="text" name="float3_label" value="{{index .settings "float3_label"}}" maxlength="12" placeholder="社区"></label>

@@ -66,6 +66,20 @@ func slugBase(title string) string {
 	return base
 }
 
+// pageReservedPaths 是独立页面的保留路径：页面挂在根路径下（/about），
+// 这些地址已经被真实路由占用，再同名只会被路由抢先，所以保存时直接拒绝。
+var pageReservedPaths = map[string]bool{
+	"admin": true, "archives": true, "cart": true, "category": true,
+	"community": true, "feed.xml": true, "install": true, "login": true,
+	"logout": true, "messages": true, "notifications": true, "orders": true,
+	"page": true, "pay": true, "register": true, "robots.txt": true,
+	"search": true, "settings": true, "shop": true, "sitemap.xml": true,
+	"static": true, "tag": true, "theme.css": true, "u": true,
+	"unsubscribe": true, "uploads": true,
+}
+
+func reservedPageSlug(slug string) bool { return pageReservedPaths[slug] }
+
 // randomHex 返回 n 字节的十六进制字符串（长度 2n）。
 func randomHex(n int) string {
 	buf := make([]byte, n)

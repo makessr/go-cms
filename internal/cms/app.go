@@ -306,7 +306,7 @@ func (a *App) seed() error {
 			{Label: "首页", URL: "/", Icon: "home", SortOrder: 10, Visible: true},
 			{Label: "社区", URL: "/community", Icon: "community", SortOrder: 15, Visible: true},
 			{Label: "搜索", URL: "/search", Icon: "search", SortOrder: 20, Visible: true},
-			{Label: "关于本站", URL: "/page/about", Icon: "page", SortOrder: 30, Visible: true},
+			{Label: "关于本站", URL: "/about", Icon: "page", SortOrder: 30, Visible: true},
 			{Label: "RSS 订阅", URL: "/feed.xml", Icon: "feed", SortOrder: 40, Visible: true},
 		}
 		if err := a.db.Create(&items).Error; err != nil {

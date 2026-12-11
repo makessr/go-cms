@@ -248,6 +248,11 @@ func (a *App) adminPostSave(c *gin.Context) {
 			base = slugBase(title)
 		}
 	}
+	if typ == TypePage && reservedPageSlug(base) {
+		a.renderPostForm(c, http.StatusBadRequest, &p, isNew, "「"+base+"」是站点保留路径，页面的地址请换一个。")
+		return
+	}
+
 	p.Slug = a.uniquePostSlug(p.ID, base)
 
 	if isNew {

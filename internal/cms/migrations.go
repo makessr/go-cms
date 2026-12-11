@@ -2,6 +2,7 @@ package cms
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -43,6 +44,11 @@ var schemaSteps = []schemaStep{
 	{Version: 8, Name: "auth-recovery-email"},
 	{Version: 9, Name: "shop-refund-request"},
 	{Version: 10, Name: "shop-shipping-info"},
+	{Version: 11, Name: "page-root-url", Up: func(a *App, _ *gorm.DB) error {
+		// 独立页面从 /page/:slug 挪到根路径 /:slug，把菜单与设置里存的旧地址一起改掉，
+		// 否则站点上还留着一批会 301 的链接。
+		return a.migratePageRootURL()
+	}},
 }
 
 // applySchemaMigrations 在 AutoMigrate 之后补齐未执行的迁移记录。
@@ -108,4 +114,55 @@ func (a *App) AppliedMigrations() ([]SchemaMigration, error) {
 	var list []SchemaMigration
 	err := a.db.Order("version").Find(&list).Error
 	return list, err
+}
+
+// migratePageRootURL 把菜单与设置里存的 /page/:slug 改成 /:slug。
+// 只改本地站点用的那种相对地址，外部链接与其它路径保持原样。
+func (a *App) migratePageRootURL() error {
+	rewrite := func(v string) string {
+		v = strings.TrimSpace(v)
+		if strings.HasPrefix(v, "/page/") {
+			return "/" + strings.TrimPrefix(v, "/page/")
+		}
+		return v
+	}
+
+	var menus []MenuItem
+	if err := a.db.Find(&menus).Error; err != nil {
+		return err
+	}
+	for _, m := range menus {
+		if next := rewrite(m.URL); next != m.URL {
+			if err := a.db.Model(&MenuItem{}).Where("id = ?", m.ID).Update("url", next).Error; err != nil {
+				return err
+			}
+		}
+	}
+
+	var settings []Setting
+	if err := a.db.Find(&settings).Error; err != nil {
+		return err
+	}
+	for _, s := range settings {
+		next := s.Value
+		switch {
+		case s.Key == "footer_links":
+			lines := strings.Split(next, "\n")
+			for i, line := range lines {
+				parts := strings.SplitN(line, "|", 2)
+				if len(parts) == 2 {
+					lines[i] = strings.TrimSpace(parts[0]) + "|" + rewrite(parts[1])
+				}
+			}
+			next = strings.Join(lines, "\n")
+		case strings.HasSuffix(s.Key, "_url"):
+			next = rewrite(s.Value)
+		}
+		if next != s.Value {
+			if err := a.db.Model(&Setting{}).Where("key = ?", s.Key).Update("value", next).Error; err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

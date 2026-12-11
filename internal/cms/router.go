@@ -44,7 +44,7 @@ func (a *App) buildRouter() *gin.Engine {
 	if prefix := PostPrefix(); prefix != "archives" {
 		r.GET("/"+prefix+"/:slug", a.publicPost)
 	}
-	r.GET("/page/:slug", a.publicPage)
+	r.GET("/page/:slug", a.publicPageLegacy) // 兼容旧链接，跳转到 /:slug
 	r.GET("/category/:slug", a.publicCategory)
 	r.GET("/tag/:slug", a.publicTag)
 	r.GET("/search", a.publicSearch)
@@ -273,10 +273,14 @@ func (a *App) buildRouter() *gin.Engine {
 	}
 
 	// 固定链接前缀可以在运行时修改，用 NoRoute 兜底匹配当前前缀。
+	// 独立页面挂在根路径（/about），同样靠这里兜底，避免与静态路由冲突。
 	r.NoRoute(func(c *gin.Context) {
 		if c.Request.Method == http.MethodGet {
 			trimmed := strings.Trim(c.Request.URL.Path, "/")
 			parts := strings.Split(trimmed, "/")
+			if len(parts) == 1 && parts[0] != "" && a.renderPageBySlug(c, parts[0]) {
+				return
+			}
 			if len(parts) == 2 && parts[0] == PostPrefix() && parts[1] != "" {
 				c.Params = gin.Params{{Key: "slug", Value: parts[1]}}
 				a.publicPost(c)

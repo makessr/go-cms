@@ -216,10 +216,10 @@ func validPrefix(s string) bool {
 // PostPrefix 返回当前文章固定链接前缀。
 func PostPrefix() string { return postPrefix }
 
-// URL 返回前台地址。
+// URL 返回前台地址。独立页面直接挂在根路径下（/about），文章走固定链接前缀。
 func (p Post) URL() string {
 	if p.Type == TypePage {
-		return "/page/" + p.Slug
+		return "/" + p.Slug
 	}
 	return "/" + postPrefix + "/" + p.Slug
 }

@@ -232,13 +232,23 @@ func (a *App) relatedPosts(p *Post, limit int) []Post {
 	return out
 }
 
-func (a *App) publicPage(c *gin.Context) {
-	slug := c.Param("slug")
+// publicPageLegacy 兼容旧的 /page/:slug 链接，永久跳转到根路径下的新地址。
+func (a *App) publicPageLegacy(c *gin.Context) {
 	var p Post
-	err := a.db.Preload("Author").Where("slug = ? AND type = ?", slug, TypePage).First(&p).Error
+	err := a.db.Where("slug = ? AND type = ?", c.Param("slug"), TypePage).First(&p).Error
 	if err != nil || p.Status != StatusPublish {
 		a.publicNotFound(c)
 		return
+	}
+	c.Redirect(http.StatusMovedPermanently, p.URL())
+}
+
+// renderPageBySlug 按 slug 渲染独立页面，命中返回 true。
+func (a *App) renderPageBySlug(c *gin.Context, slug string) bool {
+	var p Post
+	err := a.db.Preload("Author").Where("slug = ? AND type = ?", slug, TypePage).First(&p).Error
+	if err != nil || p.Status != StatusPublish {
+		return false
 	}
 	a.publicRender(c, http.StatusOK, "front/page", gin.H{
 		"title":  p.Title,
@@ -246,6 +256,7 @@ func (a *App) publicPage(c *gin.Context) {
 		"active": "page",
 		"post":   &p,
 	})
+	return true
 }
 
 func (a *App) publicCategory(c *gin.Context) {
