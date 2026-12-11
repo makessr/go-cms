@@ -350,6 +350,12 @@ var frontEN = map[string]string{
 	"验证码错误":    "Wrong code",
 	"恢复码错误":    "Wrong recovery code",
 	"验证码已过期":   "Code expired",
+	"本文目录":     "Contents",
+	"复制":       "Copy",
+	"已复制":      "Copied",
+	"上一篇":      "Previous post",
+	"下一篇":      "Next post",
+	"上下篇":      "More posts",
 }
 
 // frontText 返回前台文案：中文原样返回，英文查表，缺失时回落中文原文。

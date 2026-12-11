@@ -1,6 +1,7 @@
 {{define "content"}}
 {{$post := .post}}
-<article class="reader">
+<div class="read-progress" id="readProgress" aria-hidden="true"><i></i></div>
+<article class="reader" data-copy-label="{{T $.lang `复制`}}" data-copied-label="{{T $.lang `已复制`}}">
   <header class="reader-head">
     <div class="card-badges">
       {{with .post.Category}}<a class="badge" href="{{.URL}}">{{.Name}}</a>{{else}}<span class="badge">{{T $.lang `文章`}}</span>{{end}}
@@ -27,6 +28,11 @@
   <figure class="reader-cover"><img src="{{.}}" alt="{{$post.Title}}"></figure>
   {{end}}
 
+  <details class="toc" id="postToc" aria-label="{{T $.lang `本文目录`}}" hidden>
+    <summary class="toc-title">{{T $.lang `本文目录`}}</summary>
+    <ol class="toc-list"></ol>
+  </details>
+
   <div class="prose reader-body">
     {{content .post}}
   </div>
@@ -41,6 +47,23 @@
     <span>{{T $.lang `最后更新于`}} {{date .post.UpdatedAt}}</span>
     <a class="btn btn-sm" href="#comments">{{T $.lang `参与讨论`}}</a>
   </footer>
+
+  {{if or .prev .next}}
+  <nav class="post-nav" aria-label="{{T $.lang `上下篇`}}">
+    {{with .prev}}
+    <a class="post-nav-link" href="{{.URL}}">
+      <span class="post-nav-k">{{T $.lang `上一篇`}}</span>
+      <strong>{{.Title}}</strong>
+    </a>
+    {{end}}
+    {{with .next}}
+    <a class="post-nav-link is-next" href="{{.URL}}">
+      <span class="post-nav-k">{{T $.lang `下一篇`}}</span>
+      <strong>{{.Title}}</strong>
+    </a>
+    {{end}}
+  </nav>
+  {{end}}
 </article>
 
 {{if .related}}

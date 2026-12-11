@@ -58,7 +58,7 @@
      data-done="{{T $.lang `已经到底了。`}}"
      data-failed="{{T $.lang `加载失败，点按钮重试，或用底部分页。`}}"></p>
 </div>
-{{template "pagination" .}}
+<div class="home-pager">{{template "pagination" .}}</div>
 {{else}}
 <div class="empty">
   <h3>{{T $.lang `还没有发布任何内容`}}</h3>

@@ -162,7 +162,7 @@
   <div class="float-dock" id="floatDock">
     {{range .site.FloatLinks}}
     <a class="float-btn" href="{{.URL}}" title="{{.Label}}" aria-label="{{.Label}}">
-      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M10 13.5a4.6 4.6 0 0 0 6.9.5l2.4-2.4a4.6 4.6 0 0 0-6.5-6.5l-1.5 1.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M14 10.5a4.6 4.6 0 0 0-6.9-.5l-2.4 2.4a4.6 4.6 0 0 0 6.5 6.5l1.5-1.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+      {{template "floatIcon" .Icon}}
     </a>
     {{end}}
     <button class="float-btn float-top" id="floatTop" type="button" title="{{T $.lang `回到顶部`}}" aria-label="{{T $.lang `回到顶部`}}">

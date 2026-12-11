@@ -137,6 +137,7 @@
   var list = document.getElementById("feedList");
   var btn = document.getElementById("feedMore");
   var hint = document.getElementById("feedMoreHint");
+  var pager = document.querySelector(".home-pager");
   if (!list || !btn) return;
 
   var loading = false;
@@ -189,6 +190,7 @@
       .catch(function () {
         // 失败时不自动重试，让用户点按钮或走底部分页链接。
         btn.disabled = false;
+        if (pager) pager.hidden = false;
         setHint(text.failed);
       })
       .then(function () { loading = false; });
@@ -197,6 +199,8 @@
   btn.addEventListener("click", load);
 
   if ("IntersectionObserver" in window && btn.getAttribute("data-next")) {
+    // 自动加载可用时收起底部分页，避免和「加载更多」三套翻页并存；失败时再放出来。
+    if (pager) pager.hidden = true;
     var io = new IntersectionObserver(function (entries) {
       entries.forEach(function (entry) {
         if (entry.isIntersecting) load();
@@ -235,4 +239,159 @@
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", sweep);
   else sweep();
+})();
+
+// 文章页阅读辅助：正文目录、阅读进度条、代码块复制按钮
+(function () {
+  "use strict";
+
+  var body = document.querySelector(".reader-body");
+  if (!body) return;
+
+  var article = document.querySelector(".reader");
+  var copyLabel = (article && article.getAttribute("data-copy-label")) || "复制";
+  var copiedLabel = (article && article.getAttribute("data-copied-label")) || "已复制";
+
+  function slug(text) {
+    return String(text || "")
+      .trim()
+      .toLowerCase()
+      .replace(/[^\w\u4e00-\u9fff\s-]/g, "")
+      .replace(/\s+/g, "-")
+      .slice(0, 48);
+  }
+
+  // ---- 目录：三个以上标题才值得占版面 ----
+  var toc = document.getElementById("postToc");
+  var tocList = toc ? toc.querySelector(".toc-list") : null;
+  var headings = Array.prototype.slice.call(body.querySelectorAll("h2, h3"));
+  var tocLinks = [];
+
+  if (toc && tocList && headings.length >= 3) {
+    var seen = {};
+    headings.forEach(function (h, i) {
+      var id = slug(h.textContent) || "section-" + (i + 1);
+      if (seen[id]) id = id + "-" + (i + 1);
+      seen[id] = true;
+      h.id = id;
+      var li = document.createElement("li");
+      if (h.tagName === "H3") li.className = "is-sub";
+      var a = document.createElement("a");
+      a.href = "#" + id;
+      a.textContent = String(h.textContent || "").trim();
+      li.appendChild(a);
+      tocList.appendChild(li);
+      tocLinks.push({ heading: h, link: a });
+    });
+    toc.hidden = false;
+    var wide = window.matchMedia("(min-width: 820px)");
+    toc.open = wide.matches;
+    toc.addEventListener("click", function (event) {
+      var hit = event.target;
+      var a = hit && hit.closest ? hit.closest("a") : null;
+      if (a && !wide.matches) toc.open = false;
+    });
+  }
+
+  // ---- 阅读进度 ----
+  var progress = document.getElementById("readProgress");
+  var progressBar = progress ? progress.querySelector("i") : null;
+
+  function paint() {
+    if (progressBar) {
+      var rect = body.getBoundingClientRect();
+      var total = rect.height - window.innerHeight;
+      var done = -rect.top;
+      var pct = total > 0 ? Math.min(1, Math.max(0, done / total)) : (done > 0 ? 1 : 0);
+      progressBar.style.width = (pct * 100).toFixed(2) + "%";
+    }
+    if (!tocLinks.length) return;
+    var current = null;
+    var limit = Math.min(240, window.innerHeight * 0.4);
+    for (var i = 0; i < tocLinks.length; i++) {
+      if (tocLinks[i].heading.getBoundingClientRect().top <= limit) current = tocLinks[i];
+      else break;
+    }
+    // 滚到页底时直接把最后一节标为当前，避免最后一节永远高亮不到。
+    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) {
+      current = tocLinks[tocLinks.length - 1];
+    }
+    tocLinks.forEach(function (item) {
+      item.link.classList.toggle("is-current", item === current);
+    });
+  }
+
+  var ticking = false;
+  function onScroll() {
+    if (ticking) return;
+    ticking = true;
+    window.requestAnimationFrame(function () {
+      ticking = false;
+      paint();
+    });
+  }
+
+  window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("resize", onScroll);
+  paint();
+
+  // ---- 代码块复制：包一层定位容器，右上角放按钮 ----
+  function legacyCopy(text) {
+    return new Promise(function (resolve, reject) {
+      var area = document.createElement("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.top = "-1000px";
+      document.body.appendChild(area);
+      area.select();
+      try {
+        document.execCommand("copy") ? resolve() : reject(new Error("copy failed"));
+      } catch (err) {
+        reject(err);
+      } finally {
+        document.body.removeChild(area);
+      }
+    });
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      // 非 HTTPS 或权限被拒时退回 execCommand，别让按钮点了没反应。
+      return navigator.clipboard.writeText(text).catch(function () { return legacyCopy(text); });
+    }
+    return legacyCopy(text);
+  }
+
+  Array.prototype.forEach.call(body.querySelectorAll("pre"), function (pre) {
+    var host = pre.parentElement;
+    if (host && host.classList.contains("code-wrap")) return;
+    var wrap = document.createElement("div");
+    wrap.className = "code-wrap";
+    pre.parentNode.insertBefore(wrap, pre);
+    wrap.appendChild(pre);
+
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "code-copy";
+    btn.textContent = copyLabel;
+    wrap.appendChild(btn);
+
+    var timer = null;
+    btn.addEventListener("click", function () {
+      var code = pre.querySelector("code") || pre;
+      copyText(code.innerText || "").then(function () {
+        btn.textContent = copiedLabel;
+        btn.classList.add("is-done");
+      }).catch(function () {
+        btn.textContent = copyLabel;
+      }).then(function () {
+        window.clearTimeout(timer);
+        timer = window.setTimeout(function () {
+          btn.textContent = copyLabel;
+          btn.classList.remove("is-done");
+        }, 1600);
+      });
+    });
+  });
 })();

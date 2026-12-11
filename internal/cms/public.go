@@ -143,17 +143,43 @@ func (a *App) publicPost(c *gin.Context) {
 			Order("published_at desc").Limit(3).Find(&related)
 	}
 
+	prev, next := a.adjacentPosts(&p)
+
 	a.publicRender(c, http.StatusOK, "front/single", gin.H{
 		"title":        p.Title,
 		"seo":          a.seoForPost(c, &p),
 		"active":       "home",
 		"post":         &p,
+		"prev":         prev,
+		"next":         next,
 		"comments":     comments,
 		"commentCount": len(comments),
 		"jsonLD":       a.jsonLDScript(postJSONLD(p, a.SiteSettings())),
 		"related":      related,
 		"commentURL":   p.URL() + "#comments",
 	})
+}
+
+// adjacentPosts 取同一站点里按发布时间相邻的两篇文章：prev 更早、next 更新。
+// 发布时间相同按 id 排序，保证翻页顺序稳定。
+func (a *App) adjacentPosts(p *Post) (prev, next *Post) {
+	if p.PublishedAt == nil {
+		return nil, nil
+	}
+	var older, newer Post
+	olderQ := a.db.Where("type = ? AND status = ? AND (published_at < ? OR (published_at = ? AND id < ?))",
+		TypePost, StatusPublish, p.PublishedAt, p.PublishedAt, p.ID).
+		Order("published_at desc, id desc")
+	if err := olderQ.First(&older).Error; err == nil {
+		prev = &older
+	}
+	newerQ := a.db.Where("type = ? AND status = ? AND (published_at > ? OR (published_at = ? AND id > ?))",
+		TypePost, StatusPublish, p.PublishedAt, p.PublishedAt, p.ID).
+		Order("published_at asc, id asc")
+	if err := newerQ.First(&newer).Error; err == nil {
+		next = &newer
+	}
+	return prev, next
 }
 
 func (a *App) publicPage(c *gin.Context) {
