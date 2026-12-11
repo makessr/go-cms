@@ -8,13 +8,17 @@
 
 ## 截图
 
-| 前台首页 | 后台 |
+| 前台首页 | 文章页（目录 / 点击放大） |
 | --- | --- |
-| ![首页](docs/screenshots/home.png) | ![后台](docs/screenshots/admin-nav.png) |
+| ![首页](docs/screenshots/home.png) | ![文章页](docs/screenshots/post.png) |
 
-| 商城 | 移动端 |
+| 搜索结果（按分类收窄） | 商城 |
 | --- | --- |
-| ![商城](docs/screenshots/shop.png) | ![移动端](docs/screenshots/mobile.png) |
+| ![搜索](docs/screenshots/search.png) | ![商城](docs/screenshots/shop.png) |
+
+| 后台（暗色） | 移动端 |
+| --- | --- |
+| ![后台](docs/screenshots/admin.png) | ![移动端](docs/screenshots/mobile.png) |
 
 安装向导：
 
@@ -25,6 +29,9 @@
 ### 内容管理
 
 - 文章与页面：草稿 / 已发布 / 回收站，定时发布、摘要、特色图片、父子分类、标签、批量操作
+- 阅读体验：正文自动生成目录（至少 3 个小标题才出现，可折叠）、顶部阅读进度条、上一篇 / 下一篇、代码块一键复制、正文图片点击放大（支持方向键翻图）
+- 搜索：结果围绕命中词截取摘要并高亮，可按分类收窄
+- 相关阅读：优先同分类、其次同标签，不足再按最新补齐
 - 两种编辑器：Markdown（工具栏、实时预览）与富文本（保存前做白名单清洗），编辑页可互相切换
 - 版本历史与自动保存：手动保存 / 恢复前各留快照，编辑停顿 3 秒自动写草稿，不覆盖正文
 - 评论：待审核 / 已批准 / 垃圾 / 回收站，蜜罐防机器人，可关闭全站评论或强制审核
@@ -146,6 +153,8 @@ go run .
 | [docs/DEPLOY.md](docs/DEPLOY.md) | 部署手册：Docker、二进制包、systemd、Nginx、MySQL / PostgreSQL、备份与升级 |
 | [docs/CREDENTIALS.md](docs/CREDENTIALS.md) | 外部凭据准备：在线支付、对象存储、备份上传、邮件 |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | 变更与实测记录：每个版本做了什么、怎么验证的 |
+| [SECURITY.md](SECURITY.md) | 安全问题怎么报、支持哪些版本 |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | 本地开发、测试与提交约定 |
 
 ## 开发
 
