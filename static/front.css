@@ -1221,6 +1221,9 @@ html[data-theme="dark"] .hot-list li:nth-child(3) .hot-no { background: #3d2f0a;
 
 .post-nav-link.is-next { grid-column: 2; text-align: right; }
 
+/* 只有上一篇或只有下一篇时占满整行，避免半格留白 */
+.post-nav-link.is-only { grid-column: 1 / -1; text-align: left; }
+
 .post-nav-k { font-size: 11px; font-weight: 650; letter-spacing: .04em; color: var(--muted-2); }
 
 .post-nav-link strong {

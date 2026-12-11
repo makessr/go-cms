@@ -51,13 +51,13 @@
   {{if or .prev .next}}
   <nav class="post-nav" aria-label="{{T $.lang `上下篇`}}">
     {{with .prev}}
-    <a class="post-nav-link" href="{{.URL}}">
+    <a class="post-nav-link{{if not $.next}} is-only{{end}}" href="{{.URL}}">
       <span class="post-nav-k">{{T $.lang `上一篇`}}</span>
       <strong>{{.Title}}</strong>
     </a>
     {{end}}
     {{with .next}}
-    <a class="post-nav-link is-next" href="{{.URL}}">
+    <a class="post-nav-link is-next{{if not $.prev}} is-only{{end}}" href="{{.URL}}">
       <span class="post-nav-k">{{T $.lang `下一篇`}}</span>
       <strong>{{.Title}}</strong>
     </a>
