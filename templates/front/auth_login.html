@@ -3,6 +3,7 @@
   <div class="auth-card">
     {{if .twofa}}
     <p class="eyebrow">{{T $.lang `两步验证`}}</p>
+    <p class="auth-note">{{T $.lang `第 2 步 / 共 2 步 · 密码已验证`}}</p>
     <h1 class="auth-title">{{T $.lang `两步验证`}}</h1>
     <p class="auth-sub">{{T $.lang `请输入验证器 App 中的 6 位验证码。`}}</p>
 

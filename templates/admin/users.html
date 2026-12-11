@@ -15,6 +15,7 @@
       <tr>
         <th class="col-main">用户</th>
         <th>角色</th>
+        <th>两步验证</th>
         <th>邮箱</th>
         <th class="ta-right">内容数</th>
         <th>加入时间</th>
@@ -32,6 +33,7 @@
           </div>
         </td>
         <td><span class="badge badge-role-{{.Role}}">{{roleName .Role}}</span></td>
+        <td>{{if .TwoFactorEnabled}}<span class="badge badge-publish">已开启</span>{{else}}<span class="badge badge-draft">未开启</span>{{end}}</td>
         <td class="muted">{{.Email}}</td>
         <td class="ta-right">{{index $.counts .ID}}</td>
         <td class="muted small">{{date .CreatedAt}}</td>

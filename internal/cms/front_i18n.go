@@ -39,6 +39,7 @@ var frontEN = map[string]string{
 	"待回答":  "Unanswered",
 	"登录":   "Sign in",
 	"两步验证": "Two-factor verification",
+	"第 2 步 / 共 2 步 · 密码已验证": "Step 2 of 2 · password verified",
 	"请输入验证器 App 中的 6 位验证码。": "Enter the 6-digit code from your authenticator app.",
 	"验证码":     "Verification code",
 	"验证码或恢复码": "Verification or recovery code",

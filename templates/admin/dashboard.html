@@ -1,4 +1,4 @@
-﻿{{define "content"}}
+{{define "content"}}
 <div class="page-head">
   <div>
     <h1>你好，{{.user.Name}}</h1>
@@ -9,6 +9,12 @@
     <a class="btn" href="/admin/posts/new?type=page">新建页面</a>
   </div>
 </div>
+
+{{if and (eq .user.Role "administrator") (not .user.TwoFactorEnabled)}}
+<div class="alert alert-warning">
+  管理员账号目前只用密码保护。建议前往 <a href="/admin/profile">个人资料</a> 开启两步验证：登录时先输入密码，再输入验证器 App 里的 6 位验证码。
+</div>
+{{end}}
 
 <div class="stat-grid">
   <a class="stat-card" href="/admin/posts?status=publish">

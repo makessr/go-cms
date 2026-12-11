@@ -11,6 +11,7 @@
   {{with .error}}<div class="alert alert-error">{{.}}</div>{{end}}
 
   {{if .twofa}}
+  <p class="muted login-step">{{.t.loginTwofaStep}}</p>
   <form method="post" action="/admin/login" class="form">
     {{.csrf}}
     <input type="hidden" name="pending" value="{{.pending}}">
