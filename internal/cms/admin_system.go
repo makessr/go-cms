@@ -19,6 +19,7 @@ func (a *App) adminDashboard(c *gin.Context) {
 
 	publishedPosts := count("type = ? AND status = ?", TypePost, StatusPublish)
 	draftPosts := count("type = ? AND status = ?", TypePost, StatusDraft)
+	scheduledPosts := count("type = ? AND status = ?", TypePost, StatusScheduled)
 	pages := count("type = ? AND status = ?", TypePage, StatusPublish)
 	trashed := count("status = ?", StatusTrash)
 
@@ -67,6 +68,7 @@ func (a *App) adminDashboard(c *gin.Context) {
 		"active":           "dashboard",
 		"publishedPosts":   publishedPosts,
 		"draftPosts":       draftPosts,
+		"scheduledPosts":   scheduledPosts,
 		"pages":            pages,
 		"trashed":          trashed,
 		"pendingComments":  pendingComments,

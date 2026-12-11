@@ -20,7 +20,7 @@
   <a class="stat-card" href="/admin/posts?status=publish">
     <span class="stat-label">已发布文章</span>
     <strong class="stat-value">{{.publishedPosts}}</strong>
-    <span class="stat-hint">草稿 {{.draftPosts}} 篇</span>
+    <span class="stat-hint">草稿 {{.draftPosts}} 篇{{if .scheduledPosts}} · 定时 {{.scheduledPosts}} 篇{{end}}</span>
   </a>
   <a class="stat-card" href="/admin/posts?type=page">
     <span class="stat-label">独立页面</span>

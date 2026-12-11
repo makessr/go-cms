@@ -82,13 +82,15 @@
         <label class="field">
           <span>状态</span>
           <select name="status">
-            <option value="draft" {{if ne .post.Status "publish"}}selected{{end}}>草稿</option>
+            <option value="draft" {{if or (eq .post.Status "draft") (eq .post.Status "")}}selected{{end}}>草稿</option>
+            <option value="scheduled" {{if eq .post.Status "scheduled"}}selected{{end}}>定时发布</option>
             <option value="publish" {{if eq .post.Status "publish"}}selected{{end}}>已发布</option>
           </select>
         </label>
         <label class="field">
           <span>发布时间</span>
           <input type="datetime-local" name="published_at" value="{{with .post.PublishedAt}}{{.Format "2006-01-02T15:04"}}{{end}}">
+          <p class="hint">选「定时发布」时必填，到点后自动上线；留空则保存时立即发布。</p>
         </label>
         <label class="field">
           <span>评论</span>
@@ -156,6 +158,15 @@
         </label>
       </section>
     </aside>
+  </div>
+
+  <div class="editor-actionbar" id="editorActionbar" hidden>
+    <span class="actionbar-state">{{if .isNew}}新内容{{else}}当前状态：{{.statusLabel}}{{end}}</span>
+    <span class="actionbar-hint">Ctrl / ⌘ + S 保存</span>
+    <div class="actionbar-actions">
+      <a class="btn btn-ghost" href="/admin/posts?type={{.postType}}">返回列表</a>
+      <button type="submit" class="btn btn-primary">保存</button>
+    </div>
   </div>
 </form>
 

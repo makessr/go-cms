@@ -14,6 +14,7 @@
   <a class="tab {{if eq .status "all"}}active{{end}}" href="/admin/posts?type={{.postType}}&status=all{{if .search}}&s={{queryEscape .search}}{{end}}">全部 <span class="count">{{index .counts "all"}}</span></a>
   <a class="tab {{if eq .status "publish"}}active{{end}}" href="/admin/posts?type={{.postType}}&status=publish{{if .search}}&s={{queryEscape .search}}{{end}}">已发布 <span class="count">{{index .counts "publish"}}</span></a>
   <a class="tab {{if eq .status "draft"}}active{{end}}" href="/admin/posts?type={{.postType}}&status=draft{{if .search}}&s={{queryEscape .search}}{{end}}">草稿 <span class="count">{{index .counts "draft"}}</span></a>
+  <a class="tab {{if eq .status "scheduled"}}active{{end}}" href="/admin/posts?type={{.postType}}&status=scheduled{{if .search}}&s={{queryEscape .search}}{{end}}">定时 <span class="count">{{index .counts "scheduled"}}</span></a>
   <a class="tab {{if eq .status "trash"}}active{{end}}" href="/admin/posts?type={{.postType}}&status=trash{{if .search}}&s={{queryEscape .search}}{{end}}">回收站 <span class="count">{{index .counts "trash"}}</span></a>
 </nav>
 
@@ -29,6 +30,7 @@
       <option value="all" {{if eq .status "all"}}selected{{end}}>全部状态</option>
       <option value="publish" {{if eq .status "publish"}}selected{{end}}>已发布</option>
       <option value="draft" {{if eq .status "draft"}}selected{{end}}>草稿</option>
+      <option value="scheduled" {{if eq .status "scheduled"}}selected{{end}}>定时发布</option>
       <option value="trash" {{if eq .status "trash"}}selected{{end}}>回收站</option>
     </select>
   </div>
@@ -71,7 +73,7 @@
         <td class="col-check"><input type="checkbox" class="row-check" value="{{.ID}}" aria-label="选择 {{.Title}}"></td>
         <td class="col-main">
           <a class="title-link" href="/admin/posts/edit/{{.ID}}">{{.Title}}</a>
-          <p class="row-meta">/{{if eq .Type "page"}}page{{else}}archives{{end}}/{{.Slug}}</p>
+          <p class="row-meta">/{{if eq .Type "page"}}page{{else}}archives{{end}}/{{.Slug}}{{if and (eq .Status "scheduled") .PublishedAt}} · 定时 {{datetime .PublishedAt}}{{end}}</p>
         </td>
         <td>
           <span class="badge badge-{{if eq .Status "publish"}}publish{{else if eq .Status "trash"}}trash{{else}}draft{{end}}">{{statusName .Status}}</span>

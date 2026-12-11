@@ -678,6 +678,8 @@ func statusName(status string) string {
 		return "已发布"
 	case StatusDraft:
 		return "草稿"
+	case StatusScheduled:
+		return "定时发布"
 	case StatusTrash:
 		return "回收站"
 	}

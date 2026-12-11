@@ -1490,3 +1490,21 @@
     if (input.form) input.form.addEventListener("submit", close);
   });
 })();
+
+// 编辑器吸底动作栏：滚过标题区之后才出现，避免一进页面就挡住内容。
+(function () {
+  var bar = document.getElementById("editorActionbar");
+  if (!bar || !document.getElementById("postForm")) return;
+  var open = false;
+  var threshold = 260;
+  function sync() {
+    var show = window.scrollY > threshold;
+    if (show === open) return;
+    open = show;
+    bar.hidden = !show;
+    document.body.classList.toggle("actionbar-open", show);
+  }
+  window.addEventListener("scroll", sync, { passive: true });
+  window.addEventListener("resize", sync);
+  sync();
+})();

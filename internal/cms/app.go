@@ -53,6 +53,8 @@ type App struct {
 	backupOnce    sync.Once
 	backupStarted time.Time
 	backupState   backupStatus
+
+	publishOnce sync.Once
 }
 
 // New 初始化数据库、种子数据、模板与路由。
@@ -91,6 +93,7 @@ func New(cfg Config) (*App, error) {
 	}
 	a.router = a.buildRouter()
 	a.startBackupScheduler()
+	a.startPublishScheduler()
 	return a, nil
 }
 

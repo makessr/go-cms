@@ -181,7 +181,7 @@ func (a *App) adminPostSave(c *gin.Context) {
 	content := c.PostForm("content")
 	excerpt := strings.TrimSpace(c.PostForm("excerpt"))
 	status := c.PostForm("status")
-	if status != StatusPublish && status != StatusDraft {
+	if status != StatusPublish && status != StatusDraft && status != StatusScheduled {
 		status = StatusDraft
 	}
 	commentStatus := c.PostForm("comment_status")
@@ -226,6 +226,18 @@ func (a *App) adminPostSave(c *gin.Context) {
 	if title == "" {
 		a.renderPostForm(c, http.StatusBadRequest, &p, isNew, "标题不能为空。")
 		return
+	}
+
+	if status == StatusScheduled {
+		if p.PublishedAt == nil {
+			a.renderPostForm(c, http.StatusBadRequest, &p, isNew, "定时发布需要填写发布时间。")
+			return
+		}
+		if !p.PublishedAt.After(time.Now()) {
+			// 选的时间已经过去，直接按立即发布处理，避免存成一条永远不触发的定时。
+			status = StatusPublish
+			p.Status = StatusPublish
+		}
 	}
 
 	base := slugify(slugInput)

@@ -14,12 +14,13 @@ const (
 
 // 内容状态 / 评论状态。
 const (
-	StatusPublish  = "publish"
-	StatusDraft    = "draft"
-	StatusTrash    = "trash"
-	StatusPending  = "pending"
-	StatusApproved = "approved"
-	StatusSpam     = "spam"
+	StatusPublish   = "publish"
+	StatusDraft     = "draft"
+	StatusTrash     = "trash"
+	StatusScheduled = "scheduled" // 定时发布：到点前对外不可见，由 publishLoop 改成 publish
+	StatusPending   = "pending"
+	StatusApproved  = "approved"
+	StatusSpam      = "spam"
 )
 
 // 内容类型。
