@@ -155,6 +155,10 @@ func (a *App) communityNotifications(c *gin.Context) {
 	a.db.Where("user_id = ?", u.ID).
 		Order("created_at desc").Limit(perPage).Offset(offset).Find(&items)
 
+	// 打开通知中心即视为已读：先取出列表，页面仍能高亮本次的未读条目，
+	// 再统一标记，侧栏与后台顶栏的未读角标随之清零。
+	a.db.Model(&Notification{}).Where("user_id = ? AND read = ?", u.ID, false).Update("read", true)
+
 	ids := make([]uint, 0, len(items))
 	for _, n := range items {
 		if n.ActorID > 0 {

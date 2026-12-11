@@ -306,3 +306,46 @@ func TestCompletePayNotifiesBuyer(t *testing.T) {
 		t.Fatalf("重复回调不应重复通知，实际 %d 条", count)
 	}
 }
+
+// 打开通知中心后未读数应清零，避免侧栏「通知」角标一直挂着。
+func TestNotificationsPageMarksAllRead(t *testing.T) {
+	a := newTestApp(t)
+	setupAdminRouter(t, a)
+	me, token := newNotifyUser(t, a, RoleMember)
+	other, _ := newNotifyUser(t, a, RoleMember)
+
+	for i := 0; i < 3; i++ {
+		if err := a.db.Create(&Notification{
+			UserID:  me.ID,
+			Kind:    "comment",
+			Subject: "未读通知 " + strconv.Itoa(i),
+		}).Error; err != nil {
+			t.Fatalf("写入通知失败: %v", err)
+		}
+	}
+	if err := a.db.Create(&Notification{
+		UserID:  other.ID,
+		Kind:    "comment",
+		Subject: "别人的未读通知",
+	}).Error; err != nil {
+		t.Fatalf("写入他人通知失败: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/notifications", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: token})
+	w := httptest.NewRecorder()
+	a.router.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("通知页状态码 = %d", w.Code)
+	}
+
+	var mine, others int64
+	a.db.Model(&Notification{}).Where("user_id = ? AND read = ?", me.ID, false).Count(&mine)
+	a.db.Model(&Notification{}).Where("user_id = ? AND read = ?", other.ID, false).Count(&others)
+	if mine != 0 {
+		t.Fatalf("打开通知页后本人未读应为 0，实际 %d", mine)
+	}
+	if others != 1 {
+		t.Fatalf("不应改动他人通知，实际未读 %d", others)
+	}
+}
