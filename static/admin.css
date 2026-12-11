@@ -108,6 +108,20 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .btn:hover { background: var(--surface-2); color: var(--text); }
 .btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.btn:disabled,
+.btn:disabled:hover {
+  opacity: .45;
+  cursor: not-allowed;
+  background: var(--surface);
+  border-color: var(--border-strong);
+  color: var(--muted);
+}
+.btn-danger:disabled,
+.btn-danger:disabled:hover {
+  background: var(--surface);
+  border-color: var(--border-strong);
+  color: var(--muted);
+}
 
 .btn-primary {
   background: var(--primary);

@@ -938,6 +938,7 @@
   var counter = document.getElementById("bulkCount");
   var actionInput = document.getElementById("bulkAction");
   var idBox = document.getElementById("bulkIds");
+  var actionBtns = Array.prototype.slice.call(document.querySelectorAll("[data-bulk]"));
 
   function selected() {
     return boxes.filter(function (b) { return b.checked; });
@@ -950,6 +951,8 @@
       el.checked = n > 0 && n === boxes.length;
       el.indeterminate = n > 0 && n < boxes.length;
     });
+    // 没勾选时批量按钮直接置灰，省得点下去才发现没选内容。
+    actionBtns.forEach(function (btn) { btn.disabled = n === 0; });
   }
   boxes.forEach(function (b) { b.addEventListener("change", refresh); });
   [checkAll, checkAllBar].forEach(function (el) {
