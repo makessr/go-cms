@@ -10,13 +10,13 @@
   <h2 class="card-title">当前数据</h2>
   <table class="table table-plain">
     <tbody>
-      <tr><th>数据库</th><td>{{.stats.Driver}}</td></tr>
+      <tr><th scope="col">数据库</th><td>{{.stats.Driver}}</td></tr>
       {{if .stats.SQLite}}
-      <tr><th>数据库文件</th><td><code>{{.stats.DBPath}}</code><span class="muted small">（{{formatBytes .stats.DBSize}}）</span></td></tr>
+      <tr><th scope="col">数据库文件</th><td><code>{{.stats.DBPath}}</code><span class="muted small">（{{formatBytes .stats.DBSize}}）</span></td></tr>
       {{else}}
-      <tr><th>数据源</th><td><code>{{.stats.DBLabel}}</code><span class="muted small">（逻辑备份，不含连接密码）</span></td></tr>
+      <tr><th scope="col">数据源</th><td><code>{{.stats.DBLabel}}</code><span class="muted small">（逻辑备份，不含连接密码）</span></td></tr>
       {{end}}
-      <tr><th>附件</th><td>{{.stats.UploadCount}} 个文件，共 {{formatBytes .stats.UploadSize}}</td></tr>
+      <tr><th scope="col">附件</th><td>{{.stats.UploadCount}} 个文件，共 {{formatBytes .stats.UploadSize}}</td></tr>
     </tbody>
   </table>
 </section>
@@ -30,15 +30,15 @@
   {{end}}
   <table class="table table-plain">
     <tbody>
-      <tr><th>备份目录</th><td><code>{{.schedule.Dir}}</code></td></tr>
-      {{if .schedule.RemoteDir}}<tr><th>异地目录</th><td><code>{{.schedule.RemoteDir}}</code></td></tr>{{end}}
-      {{if .schedule.S3Target}}<tr><th>对象存储</th><td><code>{{.schedule.S3Target}}</code><span class="muted small">（私有桶，备份包上传成功后才裁剪本地旧备份）</span>{{if .schedule.RemoteOK}} <span class="badge badge-ok">最近一次异地成功</span>{{end}}</td></tr>{{end}}
-      <tr><th>备份加密</th><td>{{if .encryptionEnabled}}已启用（AES-256-GCM，新备份为 <code>.enc</code>，恢复需要同一口令）{{else}}<span class="text-danger">未配置口令</span>（<code>CMS_BACKUP_PASSPHRASE</code>），备份以明文 zip 保存{{end}}</td></tr>
-      <tr><th>上次运行</th><td>{{if .schedule.LastRun}}{{datetime .schedule.LastRun}}{{else}}从未{{end}}</td></tr>
-      <tr><th>上次成功</th><td>{{if .schedule.LastSuccess}}{{datetime .schedule.LastSuccess}}{{else}}从未{{end}}</td></tr>
-      {{if .schedule.LastRun}}<tr><th>上次备份加密</th><td>{{if .schedule.Encrypted}}已加密{{else}}未加密{{end}}</td></tr>{{end}}
-      {{if .schedule.NextRun}}<tr><th>下次计划</th><td>{{datetime .schedule.NextRun}}</td></tr>{{end}}
-      {{if .schedule.LastError}}<tr><th>上次错误</th><td class="text-danger">{{.schedule.LastError}}</td></tr>{{end}}
+      <tr><th scope="col">备份目录</th><td><code>{{.schedule.Dir}}</code></td></tr>
+      {{if .schedule.RemoteDir}}<tr><th scope="col">异地目录</th><td><code>{{.schedule.RemoteDir}}</code></td></tr>{{end}}
+      {{if .schedule.S3Target}}<tr><th scope="col">对象存储</th><td><code>{{.schedule.S3Target}}</code><span class="muted small">（私有桶，备份包上传成功后才裁剪本地旧备份）</span>{{if .schedule.RemoteOK}} <span class="badge badge-ok">最近一次异地成功</span>{{end}}</td></tr>{{end}}
+      <tr><th scope="col">备份加密</th><td>{{if .encryptionEnabled}}已启用（AES-256-GCM，新备份为 <code>.enc</code>，恢复需要同一口令）{{else}}<span class="text-danger">未配置口令</span>（<code>CMS_BACKUP_PASSPHRASE</code>），备份以明文 zip 保存{{end}}</td></tr>
+      <tr><th scope="col">上次运行</th><td>{{if .schedule.LastRun}}{{datetime .schedule.LastRun}}{{else}}从未{{end}}</td></tr>
+      <tr><th scope="col">上次成功</th><td>{{if .schedule.LastSuccess}}{{datetime .schedule.LastSuccess}}{{else}}从未{{end}}</td></tr>
+      {{if .schedule.LastRun}}<tr><th scope="col">上次备份加密</th><td>{{if .schedule.Encrypted}}已加密{{else}}未加密{{end}}</td></tr>{{end}}
+      {{if .schedule.NextRun}}<tr><th scope="col">下次计划</th><td>{{datetime .schedule.NextRun}}</td></tr>{{end}}
+      {{if .schedule.LastError}}<tr><th scope="col">上次错误</th><td class="text-danger">{{.schedule.LastError}}</td></tr>{{end}}
     </tbody>
   </table>
   <div class="form-actions">
@@ -59,7 +59,7 @@
 <section class="card">
   <h2 class="card-title">已有备份</h2>
   <table class="table">
-    <thead><tr><th>文件</th><th>大小</th><th>时间</th><th></th></tr></thead>
+    <thead><tr><th scope="col">文件</th><th scope="col">大小</th><th scope="col">时间</th><th scope="col"></th></tr></thead>
     <tbody>
       {{range .archives}}
       <tr>

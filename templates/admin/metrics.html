@@ -33,7 +33,7 @@
   <h2 class="card-title">状态码分布</h2>
   <table class="table table-plain">
     <thead>
-      <tr><th>状态码段</th><th class="ta-right">请求数</th><th class="ta-right">占比</th></tr>
+      <tr><th scope="col">状态码段</th><th class="ta-right" scope="col">请求数</th><th class="ta-right" scope="col">占比</th></tr>
     </thead>
     <tbody>
       <tr><td>2xx 成功</td><td class="ta-right">{{.metrics.Status2xx}}</td><td class="ta-right">{{printf "%.1f%%" .metrics.Pct2xx}}</td></tr>
@@ -53,12 +53,12 @@
   <table class="table table-compact">
     <thead>
       <tr>
-        <th>时间</th>
-        <th>方法</th>
-        <th>路径</th>
-        <th class="ta-right">状态</th>
-        <th class="ta-right">耗时</th>
-        <th>请求 ID</th>
+        <th scope="col">时间</th>
+        <th scope="col">方法</th>
+        <th scope="col">路径</th>
+        <th class="ta-right" scope="col">状态</th>
+        <th class="ta-right" scope="col">耗时</th>
+        <th scope="col">请求 ID</th>
       </tr>
     </thead>
     <tbody>

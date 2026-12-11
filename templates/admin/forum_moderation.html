@@ -11,7 +11,7 @@
   {{if .items}}
   <table class="table">
     <thead>
-      <tr><th style="width:90px">类型</th><th>内容</th><th style="width:130px">作者</th><th style="width:110px">时间</th><th style="width:300px">操作</th></tr>
+      <tr><th style="width:90px" scope="col">类型</th><th scope="col">内容</th><th style="width:130px" scope="col">作者</th><th style="width:110px" scope="col">时间</th><th style="width:300px" scope="col">操作</th></tr>
     </thead>
     <tbody>
       {{range .items}}
@@ -48,7 +48,7 @@
   {{if .appeals}}
   <table class="table">
     <thead>
-      <tr><th style="width:90px">类型</th><th>被拒绝内容</th><th>申诉说明</th><th style="width:120px">状态</th><th style="width:230px">操作</th></tr>
+      <tr><th style="width:90px" scope="col">类型</th><th scope="col">被拒绝内容</th><th scope="col">申诉说明</th><th style="width:120px" scope="col">状态</th><th style="width:230px" scope="col">操作</th></tr>
     </thead>
     <tbody>
       {{range .appeals}}

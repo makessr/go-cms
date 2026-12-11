@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
@@ -9,7 +9,8 @@
   <link rel="stylesheet" href="/static/admin.css?v={{.asset_version}}">
 </head>
 <body class="auth-body">
-  <main class="auth-wrap">
+  <a class="skip-link" href="#main">跳到主要内容</a>
+  <main class="auth-wrap" id="main" tabindex="-1">
     {{template "content" .}}
   </main>
   <script src="/static/admin.js?v={{.asset_version}}" defer></script>

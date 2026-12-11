@@ -31,3 +31,6 @@ Thumbs.db
 /Agents/
 /Automations/
 /Skills/
+
+# 构建残留
+gocms.exe~

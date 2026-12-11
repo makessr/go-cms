@@ -7,8 +7,8 @@
   --panel-2: #f6f8fc;
   --text: #171a21;
   --ink: #171a21;
-  --muted: #6c7688;
-  --muted-2: #9aa3b2;
+  --muted: #5c6678;
+  --muted-2: #66707f;
   --line: #e5e9f1;
   --line-strong: #d5dbe8;
   --brand: #3a6df0;
@@ -34,7 +34,7 @@ html[data-theme="dark"] {
   --text: #e7ecf4;
   --ink: #e7ecf4;
   --muted: #949eb0;
-  --muted-2: #6d7789;
+  --muted-2: #808a9c;
   --line: #232b38;
   --line-strong: #2f3948;
   --brand: #6d8dff;
@@ -68,6 +68,21 @@ svg { flex: none; }
 button { font: inherit; }
 
 ::selection { background: var(--brand); color: #fff; }
+
+/* 键盘用户绕过左侧导航 */
+.skip-link {
+  position: absolute;
+  left: 12px;
+  top: -60px;
+  z-index: 100;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--brand);
+  color: #fff;
+  font-weight: 600;
+  transition: top .15s ease;
+}
+.skip-link:focus { top: 12px; color: #fff; outline: 2px solid #fff; outline-offset: 2px; }
 
 /* ---------------------------------------------------------------- 骨架 */
 
@@ -409,8 +424,8 @@ html[data-theme="dark"] .rail-admin { color: #0b1220; }
   z-index: 55;
   align-items: center;
   justify-content: center;
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--panel);

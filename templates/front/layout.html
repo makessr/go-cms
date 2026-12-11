@@ -40,6 +40,7 @@
   <script>try{var t=localStorage.getItem("cms-theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 </head>
 <body class="site" data-active="{{.active}}" data-page="{{.pageKey}}" data-aside="{{if or .stats .sidebarModules}}1{{else}}0{{end}}">
+<a class="skip-link" href="#main">跳到主要内容</a>
 <div class="shell">
   <aside class="rail" id="rail">
     <a class="brand" href="/">
@@ -146,7 +147,7 @@
     </div>
   </aside>
 
-  <div class="main">
+  <main class="main" id="main" tabindex="-1">
     {{template "flash" .}}
 
     <div class="content">
@@ -156,7 +157,7 @@
       {{if or .stats .sidebarModules}}<aside class="aside">{{template "sidebar" .}}</aside>{{end}}
     </div>
 
-  </div>
+  </main>
   {{if .site.FloatEnabled}}
   <div class="float-dock" id="floatDock">
     {{range .site.FloatLinks}}

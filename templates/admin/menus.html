@@ -1,4 +1,4 @@
-﻿{{define "content"}}
+{{define "content"}}
 {{$editing := .editing}}
 {{$id := 0}}
 {{if $editing}}{{$id = $editing.ID}}{{end}}
@@ -17,12 +17,12 @@
       <table class="table menu-table" id="menuTable">
         <thead>
           <tr>
-            <th class="col-drag" aria-label="拖动排序"></th>
-            <th class="col-order">顺序</th>
-            <th class="col-main">名称</th>
-            <th>链接</th>
-            <th>显示</th>
-            <th class="ta-right">操作</th>
+            <th class="col-drag" aria-label="拖动排序" scope="col"></th>
+            <th class="col-order" scope="col">顺序</th>
+            <th class="col-main" scope="col">名称</th>
+            <th scope="col">链接</th>
+            <th scope="col">显示</th>
+            <th class="ta-right" scope="col">操作</th>
           </tr>
         </thead>
         <tbody id="menuBody">

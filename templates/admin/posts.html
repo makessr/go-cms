@@ -56,13 +56,13 @@
   <table class="table">
     <thead>
       <tr>
-        <th class="col-check"><input type="checkbox" id="checkAllTop" class="row-check-all" aria-label="全选"></th>
-        <th class="col-main">标题</th>
-        <th>状态</th>
-        <th>作者</th>
-        <th>{{if eq .postType "page"}}页面{{else}}分类{{end}}</th>
-        <th class="ta-right">更新时间</th>
-        <th class="ta-right">操作</th>
+        <th class="col-check" scope="col"><input type="checkbox" id="checkAllTop" class="row-check-all" aria-label="全选"></th>
+        <th class="col-main" scope="col">标题</th>
+        <th scope="col">状态</th>
+        <th scope="col">作者</th>
+        <th scope="col">{{if eq .postType "page"}}页面{{else}}分类{{end}}</th>
+        <th class="ta-right" scope="col">更新时间</th>
+        <th class="ta-right" scope="col">操作</th>
       </tr>
     </thead>
     <tbody>
