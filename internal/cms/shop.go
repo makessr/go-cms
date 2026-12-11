@@ -329,12 +329,71 @@ func (a *App) shopList(c *gin.Context) {
 		Find(&products)
 
 	a.publicRender(c, http.StatusOK, "front/shop", gin.H{
-		"title":      "商城",
-		"active":     "shop",
-		"products":   products,
-		"pagination": pager,
-		"total":      total,
+		"title":       "商城",
+		"active":      "shop",
+		"products":    products,
+		"pagination":  pager,
+		"total":       total,
+		"hotProducts": a.hotProducts(5),
 	})
+}
+
+// HotProduct 是侧栏热销榜的一项，额外带上销量。
+type HotProduct struct {
+	Product
+	Sold int64
+}
+
+// hotProducts 按已付款订单的销量排前几名；销量不足时用最新上架商品补齐，
+// 这样商城空置或刚开业时侧栏也不会空着。
+func (a *App) hotProducts(limit int) []HotProduct {
+	if limit <= 0 {
+		return nil
+	}
+	type soldRow struct {
+		ProductID uint
+		Sold      int64
+	}
+	var rows []soldRow
+	a.db.Model(&OrderItem{}).
+		Select("order_items.product_id AS product_id, SUM(order_items.quantity) AS sold").
+		Joins("JOIN orders ON orders.id = order_items.order_id").
+		Where("orders.status IN ?", []string{OrderPaid, OrderShipped, OrderDone}).
+		Group("order_items.product_id").
+		Order("sold DESC").
+		Limit(limit * 3).
+		Scan(&rows)
+
+	out := make([]HotProduct, 0, limit)
+	seen := make(map[uint]bool, limit)
+	for _, r := range rows {
+		if len(out) >= limit {
+			break
+		}
+		var p Product
+		if err := a.db.Where("id = ? AND status = ?", r.ProductID, ProductPublish).First(&p).Error; err != nil {
+			continue
+		}
+		out = append(out, HotProduct{Product: p, Sold: r.Sold})
+		seen[p.ID] = true
+	}
+	if len(out) < limit {
+		var extra []Product
+		a.db.Where("status = ?", ProductPublish).
+			Order("sort_order asc, id desc").
+			Limit(limit * 2).
+			Find(&extra)
+		for _, p := range extra {
+			if len(out) >= limit {
+				break
+			}
+			if seen[p.ID] {
+				continue
+			}
+			out = append(out, HotProduct{Product: p})
+		}
+	}
+	return out
 }
 
 // shopProduct 商品详情页，同时给出下单表单。
@@ -374,6 +433,19 @@ func (a *App) shopProduct(c *gin.Context) {
 			data["address"] = last.Address
 		}
 	}
+	// 详情页侧栏同样用热销榜，但把当前商品排除掉。
+	hot := a.hotProducts(6)
+	others := make([]HotProduct, 0, len(hot))
+	for _, hp := range hot {
+		if hp.ID == p.ID {
+			continue
+		}
+		others = append(others, hp)
+		if len(others) >= 5 {
+			break
+		}
+	}
+	data["hotProducts"] = others
 	a.publicRender(c, http.StatusOK, "front/shop_product", data)
 }
 

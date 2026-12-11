@@ -314,6 +314,7 @@ func (a *App) cartView(c *gin.Context) {
 		"address":        "",
 		"note":           "",
 		"coupon":         "",
+		"hotProducts":    a.hotProducts(5),
 	}
 	if u := a.CurrentUser(c); u != nil {
 		var last Order

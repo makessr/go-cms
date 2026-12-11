@@ -108,12 +108,15 @@ button { font: inherit; }
 
 /* ---------------------------------------------------------------- 左栏 */
 
+/* 左栏整列与视口等高：品牌、搜索常驻顶部，导航/分类在中段滚动，
+   底部控件（主题、语言、快捷入口、管理后台）始终停在视口最下面 */
 .rail {
   position: sticky;
   top: 26px;
   z-index: 30;
   width: var(--rail-w);
-  max-height: calc(100vh - 52px);
+  height: calc(100vh - 26px);
+  height: calc(100dvh - 26px);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -121,12 +124,22 @@ button { font: inherit; }
   background: transparent;
   border: 0;
   box-shadow: none;
+  overflow: hidden;
+}
+
+.rail-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   scrollbar-width: none;
   -ms-overflow-style: none;
 }
 
-.rail::-webkit-scrollbar { width: 0; height: 0; }
+.rail-scroll::-webkit-scrollbar { width: 0; height: 0; }
 
 .brand {
   display: flex;
@@ -250,9 +263,9 @@ html[data-theme="dark"] .rail-link.is-on { color: #0b1220; }
 .rail-cats-title {
   margin: 4px 0 2px;
   padding: 0 14px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
-  letter-spacing: .06em;
+  letter-spacing: .05em;
   color: var(--muted-2);
 }
 
@@ -273,10 +286,10 @@ html[data-theme="dark"] .rail-link.is-on { color: #0b1220; }
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 10px;
+  padding: 8px 10px;
   border-radius: 9px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
   transition: background-color .18s ease, color .18s ease;
 }
 
@@ -308,12 +321,12 @@ html[data-theme="dark"] .rail-link.is-on { color: #0b1220; }
 
 .rail-cats em {
   font-style: normal;
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--muted-2);
   background: var(--panel-2);
   padding: 0 6px;
   border-radius: 999px;
-  line-height: 17px;
+  line-height: 18px;
 }
 
 .rail-empty { margin: 0 0 0 10px; font-size: 12.5px; color: var(--muted-2); }
@@ -327,20 +340,20 @@ html[data-theme="dark"] .rail-link.is-on { color: #0b1220; }
   align-items: center;
   gap: 7px;
   width: 100%;
-  height: 38px;
+  height: 40px;
   padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--panel);
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: 13px;
   cursor: pointer;
   transition: color .18s ease, border-color .18s ease;
 }
 
 .theme-switch:hover { color: var(--text); border-color: var(--line-strong); }
 
-.theme-switch svg { width: 15px; height: 15px; flex: none; }
+.theme-switch svg { width: 16px; height: 16px; flex: none; }
 
 .theme-switch .theme-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -351,14 +364,14 @@ html[data-theme="dark"] .theme-switch .ico-sun { display: block; }
 
 .lang-switch-front select {
   width: 100%;
-  height: 38px;
+  height: 40px;
   padding: 0 8px;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--panel);
   color: var(--muted);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   cursor: pointer;
 }
 
@@ -372,12 +385,12 @@ html[data-theme="dark"] .theme-switch .ico-sun { display: block; }
   align-items: center;
   justify-content: center;
   gap: 5px;
-  height: 32px;
+  height: 34px;
   padding: 0 8px;
   border-radius: 9px;
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, .7);
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--muted);
   transition: color .18s ease, border-color .18s ease;
 }
@@ -401,10 +414,10 @@ html[data-theme="dark"] .rail-chip { background: rgba(255, 255, 255, .04); }
 
 .rail-admin {
   display: block;
-  padding: 11px 12px;
+  padding: 12px;
   border-radius: 12px;
   text-align: center;
-  font-size: 14px;
+  font-size: 14.5px;
   font-weight: 600;
   color: #fff;
   background: var(--brand);
@@ -980,6 +993,58 @@ html[data-theme="dark"] .hot-list li:nth-child(3) .hot-no { background: #3d2f0a;
 .hot-list a:hover { color: var(--brand); }
 
 .hot-list em { font-style: normal; font-size: 11px; color: var(--muted-2); }
+
+.hot-products { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+
+.hot-products li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 4px;
+  border-radius: 8px;
+  transition: background-color .18s ease;
+}
+
+.hot-products li:hover { background: var(--panel-2); }
+
+.hp-cover {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.hp-cover img { width: 100%; height: 100%; object-fit: cover; }
+
+.hp-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+
+.hp-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.hp-title:hover { color: var(--brand); }
+
+.hp-sold { font-size: 11px; color: var(--muted-2); }
+
+.hp-price {
+  flex: none;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
 
 .reply-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
 
@@ -1657,6 +1722,7 @@ html[data-theme="dark"] .prose pre { background: #1a222e; border-color: #2f3a4a;
     top: 0;
     left: 0;
     bottom: 0;
+    height: auto;
     max-height: none;
     z-index: 50;
     width: 264px;
@@ -2381,10 +2447,10 @@ h1, h2, h3 { letter-spacing: -.015em; }
 .feed-list { gap: 14px; }
 
 /* 侧栏：导航项更舒展，选中态用强调条 */
-.rail-link { padding: 8px 10px; border-radius: 10px; font-size: 14px; }
+.rail-link { padding: 8px 10px; border-radius: 11px; font-size: 15px; }
 .rail-link.is-on { background: var(--brand-soft); color: var(--brand-ink); box-shadow: inset 2px 0 0 var(--brand); }
 .rail-search { border-radius: 11px; }
-.rail-search input { font-size: 13.5px; }
+.rail-search input { font-size: 14px; }
 
 /* 按钮与分段控件 */
 .btn { height: 38px; border-radius: 11px; font-weight: 560; }
@@ -2421,3 +2487,11 @@ html[data-theme="dark"] {
 
 /* 其它缩略区（商城封面等）缺图时的统一兜底底色 */
 .product-cover.is-img-fallback, .card-thumb.is-img-fallback { background: linear-gradient(135deg, #eef2ff 0%, #e0e7ff 55%, #dbeafe 100%); }
+
+/* 社区工具条的搜索框：窄屏下让输入框收窄，按钮不换行 */
+.mini-search .btn { white-space: nowrap; flex: none; }
+@media (max-width: 700px) {
+  .seg-right { width: 100%; }
+  .mini-search { flex: 1; min-width: 0; }
+  .mini-search input { width: 100%; min-width: 0; }
+}

@@ -39,7 +39,7 @@
   {{with .jsonLD}}<script type="application/ld+json">{{.}}</script>{{end}}
   <script>try{var t=localStorage.getItem("cms-theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 </head>
-<body class="site" data-active="{{.active}}" data-page="{{.pageKey}}" data-aside="{{if or .stats .sidebarModules}}1{{else}}0{{end}}">
+<body class="site" data-active="{{.active}}" data-page="{{.pageKey}}" data-aside="{{if or .stats .sidebarModules .hotProducts}}1{{else}}0{{end}}">
 <a class="skip-link" href="#main">跳到主要内容</a>
 <div class="shell">
   <aside class="rail" id="rail">
@@ -60,6 +60,7 @@
     </form>
     {{end}}
 
+    <div class="rail-scroll">
     <nav class="rail-nav">
       {{range .navItems}}
       <div class="rail-item">
@@ -115,6 +116,7 @@
       {{end}}
     </div>
     {{end}}
+    </div>
 
     <div class="rail-foot">
       <div class="rail-tools">
@@ -154,7 +156,7 @@
       <div class="feed">
         {{template "content" .}}
       </div>
-      {{if or .stats .sidebarModules}}<aside class="aside">{{template "sidebar" .}}</aside>{{end}}
+      {{if or .stats .sidebarModules .hotProducts}}<aside class="aside">{{if or (eq .pageKey "shop") (eq .pageKey "shop_product") (eq .pageKey "cart")}}{{template "shopSidebar" .}}{{else}}{{template "sidebar" .}}{{end}}</aside>{{end}}
     </div>
 
   </main>
@@ -256,8 +258,55 @@
 </section>
 {{end}}
 
+{{define "shopSidebar"}}
+<section class="widget">
+  <h2 class="widget-title">{{T $.lang `最热商品`}}</h2>
+  {{if .hotProducts}}
+  <ol class="hot-products">
+    {{range .hotProducts}}
+    <li>
+      <a class="hp-cover" href="{{.URL}}" aria-hidden="true" tabindex="-1">{{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy">{{else}}<span>{{initial .Title}}</span>{{end}}</a>
+      <div class="hp-body">
+        <a class="hp-title" href="{{.URL}}">{{.Title}}</a>
+        {{if gt .Sold 0}}<span class="hp-sold">{{T $.lang `已售`}} {{.Sold}}</span>{{end}}
+      </div>
+      <span class="hp-price">{{money .Price}}</span>
+    </li>
+    {{end}}
+  </ol>
+  <a class="widget-more" href="/shop">{{T $.lang `全部商品`}}</a>
+  {{else}}
+  <p class="widget-empty">{{T $.lang `还没有上架商品`}}</p>
+  {{end}}
+</section>
+
+{{if ne .pageKey "cart"}}<section class="widget widget-cta">
+  <h2 class="widget-title">{{T $.lang `购物车`}}</h2>
+  <p class="widget-text">{{T $.lang `把想买的放进去，一次结账。`}}</p>
+  <a class="btn btn-block" href="/cart">{{T $.lang `去购物车`}}</a>
+</section>{{end}}
+{{end}}
+
 {{define "sidebar"}}
 {{if .stats}}
+<section class="widget">
+  <h2 class="widget-title">{{T $.lang `最热帖子`}}</h2>
+  {{if .hotQuestions}}
+  <ol class="hot-list">
+    {{range $i, $q := .hotQuestions}}
+    <li>
+      <span class="hot-no">{{add $i 1}}</span>
+      <a href="{{$q.URL}}">{{$q.Title}}</a>
+      <em>{{$q.Views}}</em>
+    </li>
+    {{end}}
+  </ol>
+  <a class="widget-more" href="/community?sort=hot">{{T $.lang `更多热门`}}</a>
+  {{else}}
+  <p class="widget-empty">{{T $.lang `还没有问题`}}</p>
+  {{end}}
+</section>
+
 {{if and .site.AnnounceEnabled .announcements}}{{template "announceWidget" .}}{{end}}
 <section class="widget">
   <h2 class="widget-title">{{T $.lang `社区概览`}}</h2>

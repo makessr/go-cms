@@ -13,12 +13,26 @@ import (
 
 var usernamePattern = regexp.MustCompile(`^[a-zA-Z0-9_]{3,20}$`)
 
-// communityBase 给社区页面补充公共数据（标签、排行、统计）。
+// communityBase 给社区页面补充公共数据（标签、排行、统计、热门问题）。
 func (a *App) communityBase(data gin.H) gin.H {
 	data["tags"] = a.topTags(14)
 	data["ranks"] = a.authorRanks(8)
 	data["stats"] = a.communityStats()
+	data["hotQuestions"] = a.hotQuestions(5)
 	return data
+}
+
+// hotQuestions 返回浏览最多的几个开放问题，给社区页侧栏用。
+func (a *App) hotQuestions(limit int) []Question {
+	if limit <= 0 {
+		return nil
+	}
+	var qs []Question
+	a.db.Where("status = ?", StatusOpen).
+		Order("views desc, answer_count desc, last_activity_at desc, id desc").
+		Limit(limit).
+		Find(&qs)
+	return qs
 }
 
 // communityHome 社区首页：问题列表 + 标签 + 排行。
