@@ -11,6 +11,16 @@
   {{end}}
 </section>
 
+{{if and (eq .active "search") .facets}}
+<section class="search-filters">
+  <p class="filter-label">{{T $.lang `按分类筛选`}}</p>
+  <div class="chip-row">
+    <a class="chip{{if not .cat}} is-active{{end}}" href="{{.searchBase}}">{{T $.lang `全部`}}</a>
+    {{range .facets}}<a class="chip{{if .Active}} is-active{{end}}" href="{{.URL}}">{{.Name}} <em>{{.Count}}</em></a>{{end}}
+  </div>
+</section>
+{{end}}
+
 {{if .cards}}
 <div class="feed-list">
   {{range .cards}}{{template "postcard" .}}{{end}}

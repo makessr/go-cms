@@ -811,6 +811,23 @@ html[data-theme="dark"] .btn.is-primary { color: #0b1220; }
 
 .chip:hover { color: var(--brand); border-color: var(--brand); }
 
+/* 搜索结果按分类筛选 */
+.search-filters { margin: -4px 0 18px; }
+.filter-label {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  color: var(--muted-2);
+}
+.chip.is-active,
+.chip.is-active:hover {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+}
+.chip.is-active em { color: rgba(255, 255, 255, .78); }
+
 .chip em { font-style: normal; font-size: 11px; color: var(--muted-2); }
 
 .chip-row { display: flex; flex-wrap: wrap; gap: 8px; }

@@ -14,6 +14,7 @@ var frontEN = map[string]string{
 	"IP 归属地": "Location",
 	"RSS 订阅": "RSS feed",
 	"按分类浏览":  "Browse by category",
+	"按分类筛选":  "Filter by category",
 	"按主题浏览问题，标签由提问者添加。":                     "Browse questions by topic; tags are added by askers.",
 	"把背景、做过什么、卡在哪里写清楚，会被更快地解答。支持 Markdown。": "Describe the context, what you tried and where you got stuck for faster answers. Markdown supported.",
 	"把踩过的坑写下来，后来的人会感谢你。":                    "Write down what you learned; the next person will thank you.",

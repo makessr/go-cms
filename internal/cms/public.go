@@ -4,6 +4,7 @@ import (
 	"encoding/xml"
 	"html/template"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -306,15 +307,109 @@ func (a *App) publicSearch(c *gin.Context) {
 		where = "type = ? AND status = ? AND " + cond
 		args = []any{TypePost, StatusPublish, phrase}
 	}
+
+	// 分类筛选：只收窄命中结果，分页链接要跟着带上。
+	listWhere, listArgs := where, args
+	var activeCat *Category
+	if slug := strings.TrimSpace(c.Query("cat")); slug != "" {
+		var cat Category
+		if err := a.db.Where("slug = ?", slug).First(&cat).Error; err == nil {
+			activeCat = &cat
+			listWhere += " AND category_id = ?"
+			listArgs = append(append([]any{}, args...), cat.ID)
+		}
+	}
+
+	base := url.Values{"q": {q}}
+	if activeCat != nil {
+		base.Set("cat", activeCat.Slug)
+	}
 	a.renderArchive(c, archiveQuery{
-		title:   "搜索：" + q,
-		query:   q,
-		active:  "search",
-		noindex: true,
-		where:   where,
-		args:    args,
-		baseURL: "/search?q=" + strings.ReplaceAll(q, " ", "+"),
+		title:      "搜索：" + q,
+		query:      q,
+		active:     "search",
+		noindex:    true,
+		where:      listWhere,
+		args:       listArgs,
+		baseURL:    "/search?" + base.Encode(),
+		searchBase: "/search?q=" + url.QueryEscape(q),
+		cat:        catSlugOf(activeCat),
+		facets:     a.searchFacets(q, where, args, activeCat),
 	})
+}
+
+// searchFacets 统计命中结果落在哪些分类里，供搜索结果页的筛选条使用。
+func (a *App) searchFacets(q, where string, args []any, active *Category) []searchFacet {
+	type row struct {
+		CategoryID uint
+		Cnt        int64
+	}
+	var rows []row
+	a.db.Model(&Post{}).Select("category_id, count(*) as cnt").
+		Where(where, args...).Where("category_id IS NOT NULL").
+		Group("category_id").Order("cnt desc").Scan(&rows)
+	if len(rows) == 0 {
+		if active == nil {
+			return nil
+		}
+		return []searchFacet{{
+			Name:   active.Name,
+			URL:    "/search?" + url.Values{"q": {q}, "cat": {active.Slug}}.Encode(),
+			Active: true,
+		}}
+	}
+
+	ids := make([]uint, 0, len(rows))
+	for _, r := range rows {
+		ids = append(ids, r.CategoryID)
+	}
+	var cats []Category
+	a.db.Where("id IN ?", ids).Find(&cats)
+	byID := make(map[uint]Category, len(cats))
+	for _, c := range cats {
+		byID[c.ID] = c
+	}
+
+	out := make([]searchFacet, 0, len(rows))
+	foundActive := false
+	for _, r := range rows {
+		cat, ok := byID[r.CategoryID]
+		if !ok {
+			continue
+		}
+		if active != nil && active.ID == cat.ID {
+			foundActive = true
+		}
+		out = append(out, searchFacet{
+			Name:   cat.Name,
+			Count:  r.Cnt,
+			URL:    "/search?" + url.Values{"q": {q}, "cat": {cat.Slug}}.Encode(),
+			Active: active != nil && active.ID == cat.ID,
+		})
+	}
+	// 选中的分类一条都没命中时也要留在筛选条里，否则用户看不出当前筛了什么。
+	if active != nil && !foundActive {
+		out = append([]searchFacet{{
+			Name:   active.Name,
+			URL:    "/search?" + url.Values{"q": {q}, "cat": {active.Slug}}.Encode(),
+			Active: true,
+		}}, out...)
+	}
+	return out
+}
+
+type searchFacet struct {
+	Name   string
+	URL    string
+	Count  int64
+	Active bool
+}
+
+func catSlugOf(c *Category) string {
+	if c == nil {
+		return ""
+	}
+	return c.Slug
 }
 
 type archiveQuery struct {
@@ -327,6 +422,9 @@ type archiveQuery struct {
 	args        []any
 	baseURL     string
 	noindex     bool
+	searchBase  string
+	cat         string
+	facets      []searchFacet
 }
 
 func (a *App) renderArchive(c *gin.Context, q archiveQuery) {
@@ -375,6 +473,9 @@ func (a *App) renderArchive(c *gin.Context, q archiveQuery) {
 		"cards":       cards,
 		"pagination":  pager,
 		"categories":  a.categoriesWithCounts(),
+		"searchBase":  q.searchBase,
+		"cat":         q.cat,
+		"facets":      q.facets,
 		"total":       total,
 	})
 }
