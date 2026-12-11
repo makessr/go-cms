@@ -724,6 +724,23 @@ html[data-theme="dark"] .badge.is-hot { color: #ffb4a2; background: #3a231f; }
   overflow: hidden;
 }
 
+/* 搜索结果里的命中摘要：多留一行，命中词用底色标出 */
+.card-excerpt.has-hit {
+  -webkit-line-clamp: 3;
+  color: var(--text);
+}
+
+.card-excerpt mark.hit {
+  background: var(--brand-soft);
+  color: var(--text);
+  padding: 0 2px;
+  border-radius: 3px;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--brand) 70%, transparent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 2px;
+}
+
 .card-meta {
   margin-top: auto;
   display: flex;

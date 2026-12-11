@@ -2,6 +2,7 @@ package cms
 
 import (
 	"encoding/xml"
+	"html/template"
 	"net/http"
 	"strings"
 	"time"
@@ -44,6 +45,7 @@ type PostCard struct {
 	Post
 	CommentCount int64
 	Lang         string
+	Hit          template.HTML // 搜索结果里的命中摘要，为空时模板退回 Summary
 }
 
 // buildCards 为一批文章补上评论数，避免模板里逐篇查询。
@@ -310,6 +312,12 @@ func (a *App) renderArchive(c *gin.Context, q archiveQuery) {
 
 	seo := a.seoSite(c, q.title, q.description)
 	seo.NoIndex = q.noindex
+	cards := a.buildCards(c, posts)
+	if q.query != "" {
+		for i := range cards {
+			cards[i].Hit = searchSnippet(cards[i].Post, q.query)
+		}
+	}
 	a.publicRender(c, http.StatusOK, "front/archive", gin.H{
 		"seo":         seo,
 		"title":       q.title,
@@ -317,7 +325,7 @@ func (a *App) renderArchive(c *gin.Context, q archiveQuery) {
 		"query":       q.query,
 		"active":      q.active,
 		"posts":       posts,
-		"cards":       a.buildCards(c, posts),
+		"cards":       cards,
 		"pagination":  pager,
 		"categories":  a.categoriesWithCounts(),
 		"total":       total,
