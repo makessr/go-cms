@@ -1358,3 +1358,135 @@
     label();
   });
 })();
+
+// 带建议值的输入框：原生 datalist 弹层跟随系统主题，浅色页面下会变黑，
+// 这里改用页面内列表，颜色取自当前主题；<datalist> 只作为数据源保留。
+(function () {
+  var inputs = document.querySelectorAll(".combo input[list]");
+  if (!inputs.length) return;
+  var comboSeq = 0;
+
+  function squash(value) {
+    return String(value == null ? "" : value).replace(/\s+/g, "");
+  }
+
+  Array.prototype.forEach.call(inputs, function (input) {
+    var datalist = document.getElementById(input.getAttribute("list"));
+    if (!datalist) return;
+
+    var options = [];
+    Array.prototype.forEach.call(datalist.options, function (option) {
+      if (option.value) options.push(option.value);
+    });
+    datalist.removeAttribute("id");
+    input.removeAttribute("list");
+    input.setAttribute("autocomplete", "off");
+    input.setAttribute("role", "combobox");
+    input.setAttribute("aria-autocomplete", "list");
+    input.setAttribute("aria-expanded", "false");
+
+    var root = input.parentNode;
+    var menu = null;
+    var active = -1;
+
+    function items() {
+      return menu ? menu.children : [];
+    }
+
+    // 已经是一个完整的快递公司名时，展开全部选项方便改选；正在输入时按输入过滤。
+    function term() {
+      return options.indexOf(input.value) > -1 ? "" : input.value;
+    }
+
+    function highlight(index) {
+      var nodes = items();
+      for (var i = 0; i < nodes.length; i++) {
+        nodes[i].className = i === index ? "combo-option is-active" : "combo-option";
+      }
+      active = index;
+      if (index > -1 && nodes[index] && nodes[index].scrollIntoView) {
+        nodes[index].scrollIntoView({ block: "nearest" });
+      }
+    }
+
+    function close() {
+      if (!menu) return;
+      menu.parentNode.removeChild(menu);
+      menu = null;
+      active = -1;
+      root.className = "combo";
+      input.setAttribute("aria-expanded", "false");
+    }
+
+    function open(term) {
+      var query = squash(term);
+      var matches = options.filter(function (value) {
+        return query === "" || squash(value).indexOf(query) > -1;
+      });
+      if (!matches.length) {
+        close();
+        return;
+      }
+      if (!menu) {
+        menu = document.createElement("div");
+        menu.className = "combo-menu";
+        menu.id = "combo-menu-" + (++comboSeq);
+        menu.setAttribute("role", "listbox");
+        root.appendChild(menu);
+        root.className = "combo is-open";
+        input.setAttribute("aria-controls", menu.id);
+        input.setAttribute("aria-expanded", "true");
+      }
+      menu.innerHTML = "";
+      active = -1;
+      matches.forEach(function (value) {
+        var item = document.createElement("div");
+        item.className = "combo-option";
+        item.setAttribute("role", "option");
+        item.setAttribute("aria-selected", value === input.value ? "true" : "false");
+        item.textContent = value;
+        item.addEventListener("mousedown", function (event) { event.preventDefault(); });
+        item.addEventListener("click", function () {
+          input.value = value;
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          input.dispatchEvent(new Event("change", { bubbles: true }));
+          close();
+          input.focus();
+        });
+        menu.appendChild(item);
+      });
+      // 底部空间不够时向上展开，避免列表被视口或页面滚动截断
+      var rect = input.getBoundingClientRect();
+      var needed = menu.offsetHeight + 12;
+      var below = window.innerHeight - rect.bottom;
+      menu.className = below < needed && rect.top > below ? "combo-menu is-up" : "combo-menu";
+    }
+
+    input.addEventListener("input", function () { open(input.value); });
+    input.addEventListener("focus", function () { open(term()); });
+    input.addEventListener("click", function () { open(term()); });
+    input.addEventListener("blur", function () {
+      window.setTimeout(function () {
+        if (document.activeElement !== input) close();
+      }, 120);
+    });
+    input.addEventListener("keydown", function (event) {
+      if (event.isComposing || event.keyCode === 229) return;
+      var key = event.key;
+      if (key === "Escape") { close(); return; }
+      if (!menu) {
+        if (key === "ArrowDown" || key === "ArrowUp") { open(input.value); event.preventDefault(); }
+        return;
+      }
+      var count = items().length;
+      if (key === "ArrowDown") { event.preventDefault(); highlight((active + 1) % count); }
+      else if (key === "ArrowUp") { event.preventDefault(); highlight((active - 1 + count) % count); }
+      else if (key === "Enter" && count) { event.preventDefault(); items()[active > -1 ? active : 0].click(); }
+      else if (key === "Tab") { close(); }
+    });
+    document.addEventListener("mousedown", function (event) {
+      if (menu && !root.contains(event.target)) close();
+    });
+    if (input.form) input.form.addEventListener("submit", close);
+  });
+})();
