@@ -2,6 +2,25 @@
 
 用 Go 实现的 WordPress 风格内容管理系统：自带管理后台、社区论坛与商城，单二进制运行，不需要 Node 和前端构建。
 
+<details>
+<summary><strong>English</strong></summary>
+
+GoCMS is a single-binary content management system written in Go (Gin + GORM, server-rendered templates, no Node.js build step).
+
+- Posts, pages, categories and tags; Markdown with GFM tables, task lists and syntax highlighting; scheduled publishing, revisions and autosave
+- Reading experience: auto-generated table of contents, reading progress, previous / next post, one-click code copy, click-to-zoom images
+- Full-text search with highlighted matched snippets and category facets
+- Comments with moderation, community Q&A, members, notifications and private messages
+- Storefront: products, cart, orders and coupons, with manual payment confirmation and CSV export
+- Admin: media library with WebP conversion, global search, dark mode, site settings, backups (local, S3, WebDAV)
+- Install wizard, one-command upgrades with automatic backup, Chinese and English UI
+
+Quick start, configuration and deployment are documented below in Chinese; the commands, environment variables and paths are language-neutral. See [docs/](docs/) for details, [CONTRIBUTING.md](CONTRIBUTING.md) to contribute, and [SECURITY.md](SECURITY.md) to report a vulnerability privately.
+
+MIT licensed.
+
+</details>
+
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Go](https://img.shields.io/badge/Go-1.27.4-00ADD8?logo=go&logoColor=white)](go.mod)
 [![Docker](https://img.shields.io/badge/ghcr.io-makessr%2Fgo--cms-2496ED?logo=docker&logoColor=white)](https://github.com/makessr/go-cms/pkgs/container/go-cms)

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 安全漏洞
+    url: https://github.com/makessr/go-cms/security/advisories/new
+    about: 请走私密渠道，不要公开提交 issue。
+  - name: 安装、升级与配置文档
+    url: https://github.com/makessr/go-cms/tree/main/docs
+    about: 部署前先看这里，很多问题文档里已有答案。

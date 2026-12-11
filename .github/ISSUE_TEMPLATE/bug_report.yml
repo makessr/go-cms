@@ -1,0 +1,66 @@
+name: Bug 报告
+description: 功能不对、报错、安装或升级出问题
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请先确认这不是安全问题——安全漏洞请走 [SECURITY.md](https://github.com/makessr/go-cms/blob/main/SECURITY.md) 里的私有渠道，不要在这里公开。
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 发生了什么
+      description: 简短描述现象，以及你期望的结果。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 从哪个页面进去、点了什么、填了什么。能稳定复现最好。
+      placeholder: |
+        1. 打开 /admin/posts
+        2. 勾选两条文章，点「发布」
+        3. 页面提示…，但列表里…
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 版本
+      description: 从「后台 → 设置 → 常规」或启动日志里能看到，也可以填发布页上的 tag。
+      placeholder: v1.2.6
+    validations:
+      required: true
+  - type: dropdown
+    id: database
+    attributes:
+      label: 数据库
+      options:
+        - SQLite
+        - MySQL / MariaDB
+        - PostgreSQL
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: 运行环境
+      description: 操作系统与架构、是二进制还是 Docker、Go 版本（自己编译时）。
+      placeholder: Windows 11 / amd64 / 二进制
+  - type: textarea
+    id: logs
+    attributes:
+      label: 相关日志
+      description: 启动日志或报错堆栈，注意先删掉邮箱口令、令牌这类敏感信息。
+      render: shell
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 确认
+      options:
+        - label: 已搜过 issue，没有重复
+          required: true
+        - label: 已阅读 README 的安装与升级说明
+          required: false

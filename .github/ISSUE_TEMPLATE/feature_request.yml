@@ -1,0 +1,45 @@
+name: 功能建议
+description: 想要的能力、用起来不顺的地方
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 你在做什么
+      description: 描述场景，比描述方案更有用：卡在哪一步，现在得怎么绕过去。
+      placeholder: 我想给每篇文章加一个「预计阅读时间」，现在只能在正文里手写。
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望的行为
+      description: 你希望它长什么样；如果有参考站点或截图，贴在这里。
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 试过的替代方案
+      description: 现有功能能不能凑合？缺哪一块？
+  - type: dropdown
+    id: scope
+    attributes:
+      label: 影响范围
+      options:
+        - 前台阅读体验
+        - 后台编辑与管理
+        - 社区 / 评论
+        - 商城 / 订单
+        - 安装、升级与备份
+        - 其他
+    validations:
+      required: true
+  - type: checkboxes
+    id: pr
+    attributes:
+      label: 参与
+      options:
+        - label: 我可以提 PR 实现它（见 CONTRIBUTING.md）
+          required: false
+        - label: 已搜过 issue，没有重复
+          required: true
