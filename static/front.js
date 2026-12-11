@@ -395,3 +395,106 @@
     });
   });
 })();
+
+// 正文图片放大：点图出大图，Esc 或点背景关闭，← → 切换
+(function () {
+  "use strict";
+
+  var body = document.querySelector(".reader-body");
+  if (!body) return;
+  var article = document.querySelector(".reader");
+  function label(name, fallback) {
+    var v = article && article.getAttribute(name);
+    return v || fallback;
+  }
+  var closeLabel = label("data-lb-close", "关闭");
+  var prevLabel = label("data-lb-prev", "上一张");
+  var nextLabel = label("data-lb-next", "下一张");
+  var zoomLabel = label("data-lb-zoom", "查看大图");
+
+  var shots = Array.prototype.slice.call(body.querySelectorAll("img")).filter(function (img) {
+    return img.getAttribute("src") && !img.closest("a");
+  });
+  if (!shots.length) return;
+
+  var box = null, pic = null, cap = null, at = 0, lastFocus = null;
+
+  function build() {
+    box = document.createElement("div");
+    box.className = "lightbox";
+    box.hidden = true;
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-modal", "true");
+    box.innerHTML =
+      '<button class="lb-btn lb-close" type="button"></button>' +
+      '<button class="lb-btn lb-prev" type="button"></button>' +
+      '<button class="lb-btn lb-next" type="button"></button>' +
+      '<figure class="lb-figure"><img alt=""><figcaption class="lb-cap"></figcaption></figure>';
+    pic = box.querySelector("img");
+    cap = box.querySelector(".lb-cap");
+    box.querySelector(".lb-close").textContent = "×";
+    box.querySelector(".lb-prev").textContent = "‹";
+    box.querySelector(".lb-next").textContent = "›";
+    box.querySelector(".lb-close").setAttribute("aria-label", closeLabel);
+    box.querySelector(".lb-prev").setAttribute("aria-label", prevLabel);
+    box.querySelector(".lb-next").setAttribute("aria-label", nextLabel);
+
+    box.addEventListener("click", function (e) {
+      if (e.target === box) close();
+    });
+    box.querySelector(".lb-close").addEventListener("click", close);
+    box.querySelector(".lb-prev").addEventListener("click", function () { show(at - 1); });
+    box.querySelector(".lb-next").addEventListener("click", function () { show(at + 1); });
+    document.body.appendChild(box);
+  }
+
+  function show(i) {
+    at = (i + shots.length) % shots.length;
+    var src = shots[at];
+    pic.src = src.currentSrc || src.src;
+    pic.alt = src.getAttribute("alt") || "";
+    var text = src.getAttribute("alt") || "";
+    cap.textContent = text;
+    cap.hidden = !text;
+    var many = shots.length > 1;
+    box.querySelector(".lb-prev").hidden = !many;
+    box.querySelector(".lb-next").hidden = !many;
+  }
+
+  function open(i) {
+    if (!box) build();
+    lastFocus = document.activeElement;
+    show(i);
+    box.hidden = false;
+    document.body.classList.add("lb-open");
+    box.querySelector(".lb-close").focus();
+  }
+
+  function close() {
+    if (!box || box.hidden) return;
+    box.hidden = true;
+    document.body.classList.remove("lb-open");
+    if (lastFocus && lastFocus.focus) lastFocus.focus();
+  }
+
+  shots.forEach(function (img, i) {
+    img.classList.add("is-zoomable");
+    img.tabIndex = 0;
+    img.setAttribute("role", "button");
+    img.setAttribute("aria-label", zoomLabel + (img.getAttribute("alt") ? "：" + img.getAttribute("alt") : ""));
+    img.addEventListener("click", function () { open(i); });
+    img.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        open(i);
+      }
+    });
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if (!box || box.hidden) return;
+    if (e.key === "Escape") { e.preventDefault(); close(); }
+    else if (e.key === "ArrowLeft") { e.preventDefault(); show(at - 1); }
+    else if (e.key === "ArrowRight") { e.preventDefault(); show(at + 1); }
+  });
+})();

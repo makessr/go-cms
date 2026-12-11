@@ -1,7 +1,7 @@
 {{define "content"}}
 {{$post := .post}}
 <div class="read-progress" id="readProgress" aria-hidden="true"><i></i></div>
-<article class="reader" data-copy-label="{{T $.lang `复制`}}" data-copied-label="{{T $.lang `已复制`}}">
+<article class="reader" data-copy-label="{{T $.lang `复制`}}" data-copied-label="{{T $.lang `已复制`}}" data-lb-close="{{T $.lang `关闭`}}" data-lb-prev="{{T $.lang `上一张`}}" data-lb-next="{{T $.lang `下一张`}}" data-lb-zoom="{{T $.lang `查看大图`}}">
   <header class="reader-head">
     <div class="card-badges">
       {{with .post.Category}}<a class="badge" href="{{.URL}}">{{.Name}}</a>{{else}}<span class="badge">{{T $.lang `文章`}}</span>{{end}}
