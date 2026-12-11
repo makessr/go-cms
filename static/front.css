@@ -473,9 +473,12 @@ body[data-aside="1"] .content {
 
 body[data-aside="1"] .aside { display: flex; }
 
-/* 没有侧栏的页面（README、关于本站等）保持与三栏页相同的正文宽度 */
-body[data-aside="0"] .content { display: block; }
-body[data-aside="0"] .feed { max-width: 788px; }
+/* 没有侧栏的页面（独立页面等）正文占满剩余宽度，而不是留一条空档 */
+body[data-aside="0"] .content,
+body.no-aside .content { display: block; }
+body[data-aside="0"] .feed,
+body.no-aside .feed { max-width: none; }
+body.no-aside .aside { display: none; }
 
 /* ---------------------------------------------------------------- Hero */
 

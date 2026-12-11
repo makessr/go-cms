@@ -498,3 +498,10 @@
     else if (e.key === "ArrowRight") { e.preventDefault(); show(at + 1); }
   });
 })();
+
+// 侧栏一个模块都没渲染出来时（后台把模块全关了），让正文占满整行。
+(function () {
+  var aside = document.querySelector(".aside");
+  if (!aside || aside.querySelector(".widget")) return;
+  document.body.classList.add("no-aside");
+})();
