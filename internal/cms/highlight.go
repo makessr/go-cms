@@ -89,6 +89,11 @@ var langs = map[string]langSpec{
 		keywords:     words(`none auto inherit initial unset important`),
 		blockComment: true,
 	},
+	"dockerfile": {
+		keywords:        words(`from run cmd copy add env expose workdir entrypoint arg label user volume healthcheck onbuild shell as`),
+		lineComments:    []string{"#"},
+		caseInsensitive: true,
+	},
 }
 
 func normalizeLang(lang string) string {

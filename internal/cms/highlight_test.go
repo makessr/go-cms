@@ -33,6 +33,19 @@ func TestHighlightSQLCaseInsensitive(t *testing.T) {
 	}
 }
 
+func TestHighlightDockerfile(t *testing.T) {
+	out := highlightCode("dockerfile", "FROM golang:1.24 AS build\nRUN go build ./cmd/gocms")
+	for _, want := range []string{
+		`<span class="tok-kw">FROM</span>`,
+		`<span class="tok-kw">AS</span>`,
+		`<span class="tok-kw">RUN</span>`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("缺少 %s: %s", want, out)
+		}
+	}
+}
+
 func TestHighlightEscapesDangerousCode(t *testing.T) {
 	out := highlightCode("go", `x := "<script>alert(1)</script>"`)
 	if strings.Contains(out, "<script>") {
