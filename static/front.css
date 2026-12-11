@@ -1572,6 +1572,16 @@ html[data-theme="dark"] .prose pre { background: #0f0f12; border-color: #2b2b31;
 
 .prose pre code { padding: 0; border: 0; background: none; color: inherit; font-size: inherit; }
 
+/* 代码高亮：代码块两种主题都是深底，所以共用一套偏亮的配色 */
+.prose pre .tok-kw { color: #c4a7ff; }
+.prose pre .tok-typ { color: #8ab4ff; }
+.prose pre .tok-str { color: #9fd08a; }
+.prose pre .tok-num { color: #f0b37e; }
+.prose pre .tok-cmt { color: #7f8ba1; font-style: italic; }
+
+/* 复制按钮占顶部一行，避免长代码横向滚动时被按钮压住 */
+.prose .code-wrap > pre { padding-top: 34px; }
+
 .prose img { margin: 1.4em auto; border-radius: var(--r-sm); }
 
 .prose hr { margin: 2em 0; border: 0; border-top: 1px solid var(--line); }

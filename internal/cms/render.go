@@ -178,7 +178,7 @@ func (a *App) templateFuncs() template.FuncMap {
 				log.Printf("Markdown 渲染失败: %v", err)
 				return template.HTML(template.HTMLEscapeString(p.Content))
 			}
-			return template.HTML(buf.String())
+			return template.HTML(HighlightCodeBlocks(buf.Bytes()))
 		},
 		"md": func(s string) template.HTML {
 			var buf bytes.Buffer
@@ -186,7 +186,7 @@ func (a *App) templateFuncs() template.FuncMap {
 				log.Printf("Markdown 渲染失败: %v", err)
 				return template.HTML(template.HTMLEscapeString(s))
 			}
-			return template.HTML(buf.String())
+			return template.HTML(HighlightCodeBlocks(buf.Bytes()))
 		},
 		"date": func(v any) string {
 			switch t := v.(type) {
