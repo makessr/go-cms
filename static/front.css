@@ -2117,3 +2117,72 @@ html[data-theme="dark"] .prose pre { background: #0b1017; }
 .order-refund-request form { margin-top: 10px; }
 .refund-request { margin-top: 12px; padding: 10px 12px; border-radius: var(--r-md); background: color-mix(in srgb, var(--brand) 8%, transparent); font-size: 13px; }
 .refund-request p { margin: 4px 0 0; color: var(--muted); }
+
+/* ============================================================
+   设计升级 v2：更从容的阅读节奏、更克制的表面（Apple HIG 启发）
+   ============================================================ */
+:root {
+  --bg: #f5f7fa;
+  --line: #e6eaf1;
+  --line-strong: #d7deea;
+}
+
+body { font-size: 15px; line-height: 1.72; letter-spacing: .004em; }
+h1, h2, h3 { letter-spacing: -.015em; }
+
+.hero { padding: 56px 48px 52px; }
+.hero-eyebrow { font-size: 12.5px; letter-spacing: .14em; }
+.hero h1 { font-size: clamp(32px, 3.6vw, 44px); line-height: 1.12; letter-spacing: -.028em; text-wrap: balance; }
+.hero-desc { max-width: 56ch; font-size: 16px; }
+.hero-meta { font-size: 13px; letter-spacing: .01em; }
+.hero-meta strong { font-variant-numeric: tabular-nums; }
+
+/* 卡片：轻抬升 + 细边框，阴影只负责分层不负责装饰 */
+.card { border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 18px 40px -32px rgba(16, 24, 40, .35); transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
+.card:hover { transform: translateY(-2px); border-color: var(--line-strong); box-shadow: 0 2px 4px rgba(16, 24, 40, .05), 0 24px 48px -32px rgba(16, 24, 40, .4); }
+.card-title { font-size: 17.5px; letter-spacing: -.012em; }
+.card-excerpt { font-size: 14.5px; line-height: 1.7; }
+.card-meta { font-size: 12.5px; letter-spacing: .01em; }
+.feed-list { gap: 14px; }
+
+/* 侧栏：导航项更舒展，选中态用强调条 */
+.rail-link { padding: 8px 10px; border-radius: 10px; font-size: 14px; }
+.rail-link.is-on { background: var(--brand-soft); color: var(--brand-ink); box-shadow: inset 2px 0 0 var(--brand); }
+.rail-search { border-radius: 11px; }
+.rail-search input { font-size: 13.5px; }
+
+/* 按钮与分段控件 */
+.btn { height: 38px; border-radius: 11px; font-weight: 560; }
+.btn:active { transform: translateY(.5px); }
+.seg { padding: 3px; border-radius: 11px; }
+.seg a { border-radius: 8px; }
+.section-head h2 { font-size: 20px; letter-spacing: -.015em; }
+
+/* 深色：再压一档背景，卡片提亮一档 */
+html[data-theme="dark"] {
+  --bg: #0b0f16;
+  --panel: #141a24;
+  --panel-2: #19202c;
+  --line: #232c3a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card, .card:hover { transform: none; transition: none; }
+}
+
+/* 长文排版：控制阅读宽度，链接与引用更清楚 */
+.prose { max-width: 68ch; font-size: 16px; line-height: 1.82; }
+.prose h1, .prose h2, .prose h3 { text-wrap: balance; }
+.prose a { text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.prose blockquote { margin: 1.4em 0; padding: 4px 0 4px 18px; border-left: 3px solid var(--brand); color: var(--muted); }
+.prose code { font-size: .92em; padding: 2px 6px; border-radius: 6px; background: var(--panel-2); }
+.prose pre { border-radius: 14px; }
+
+.img-fallback { display: inline-flex; align-items: center; justify-content: center; width: 100%; height: 100%; font-size: .85em; font-weight: 600; color: inherit; }
+
+/* 无封面图时的英雄区：用深色品牌渐变兜底，保证白色标题的可读性 */
+.hero-slides .slide.is-img-fallback { background: linear-gradient(135deg, #4338ca, #6d28d9 55%, #0b6bcb); }
+.hero-slides .slide::after { background: linear-gradient(180deg, rgba(10, 16, 32, 0) 18%, rgba(10, 16, 32, .22) 55%, rgba(10, 16, 32, .68) 100%); }
+
+/* 其它缩略区（商城封面等）缺图时的统一兜底底色 */
+.product-cover.is-img-fallback, .card-thumb.is-img-fallback { background: linear-gradient(135deg, #eef2ff 0%, #e0e7ff 55%, #dbeafe 100%); }

@@ -205,3 +205,34 @@
     io.observe(btn);
   }
 })();
+
+// 图片加载失败时的体面降级：头像回退首字，封面回退渐变色块，避免破图与 alt 文字叠在内容上
+(function () {
+  function fallback(img) {
+    if (!img || img.tagName !== "IMG" || img.dataset.fallback) return;
+    var holder = img.parentElement;
+    if (!holder) return;
+    var cls = String(holder.className || "");
+    var isAvatar = /avatar/.test(cls) || /avatar/.test(img.className || "");
+    var isThumb = /thumb|cover|slide/.test(cls) || /thumb|cover/.test(img.className || "");
+    if (!isAvatar && !isThumb) return;
+    img.dataset.fallback = "1";
+    var name = String(img.alt || "").trim();
+    if (!isAvatar) holder.classList.add("is-img-fallback");
+    img.remove();
+    if (isAvatar) {
+      var span = document.createElement("span");
+      span.className = "img-fallback";
+      span.textContent = name ? Array.from(name)[0].toUpperCase() : "·";
+      holder.appendChild(span);
+    }
+  }
+  document.addEventListener("error", function (event) { fallback(event.target); }, true);
+  function sweep() {
+    Array.prototype.forEach.call(document.images, function (img) {
+      if (img.complete && img.naturalWidth === 0) fallback(img);
+    });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", sweep);
+  else sweep();
+})();

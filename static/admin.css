@@ -1552,3 +1552,75 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
 
 .alert-warning { background: var(--warning-soft); border: 1px solid #fde68a; color: #92400e; }
 .login-step { margin: 0 0 12px; font-size: 12.5px; letter-spacing: .02em; }
+
+/* ============================================================
+   设计升级 v2：更安静的表面、更清晰的层级（Apple HIG 启发）
+   ============================================================ */
+:root {
+  --bg: #f5f6f9;
+  --surface-2: #f6f8fb;
+  --border: #e8ecf3;
+  --border-strong: #dae1ec;
+  --radius: 16px;
+  --radius-sm: 10px;
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, .04);
+  --shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 18px 44px -30px rgba(16, 24, 40, .30);
+}
+
+body { font-size: 14px; line-height: 1.62; letter-spacing: .004em; }
+h1 { font-size: 22px; font-weight: 640; letter-spacing: -.018em; }
+h2 { font-size: 16.5px; letter-spacing: -.012em; }
+h3 { font-size: 15px; }
+.page-head { margin-bottom: 20px; }
+.page-head h1 { font-size: 24px; font-weight: 650; letter-spacing: -.022em; }
+.page-head .muted { margin-top: 6px; font-size: 13.5px; }
+
+/* 侧栏：更沉静的分层，选中态用细强调条而非整块高亮 */
+.admin-sidebar { width: 244px; background: linear-gradient(180deg, #141b29, #0e1420 62%); box-shadow: inset -1px 0 0 rgba(255, 255, 255, .05); }
+.admin-main { margin-left: 244px; }
+.brand { padding: 20px 18px 14px; }
+.brand-mark { border-radius: 10px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 6px 16px -10px rgba(99, 102, 241, .8); }
+.brand-text strong { font-size: 14.5px; letter-spacing: -.01em; }
+.brand-text small { font-size: 12px; color: #8b96a7; }
+.nav-group { margin: 16px 12px 6px; font-size: 10.5px; letter-spacing: .1em; color: #78849a; }
+.nav-item { padding: 8px 10px; border-radius: 9px; font-size: 13.5px; color: #9aa5b5; }
+.nav-item:hover { background: rgba(255, 255, 255, .055); color: #e9eef6; }
+.nav-item.active { background: rgba(99, 102, 241, .18); color: #fff; box-shadow: inset 2px 0 0 #818cf8; }
+.nav-item.active svg { color: #c7d2fe; }
+.sidebar-footer { border-top-color: rgba(148, 163, 184, .14); }
+
+/* 顶栏：更薄的高度、更明显的材质感 */
+.admin-topbar { height: 58px; padding: 0 24px; background: rgba(255, 255, 255, .82); backdrop-filter: saturate(180%) blur(16px); }
+.topbar-title { font-size: 15px; font-weight: 640; letter-spacing: -.012em; }
+.topbar-search input { width: 220px; height: 34px; padding: 0 12px; border-radius: 9px; background: rgba(244, 246, 251, .9); }
+.admin-content { padding: 26px 28px 44px; }
+.page-actions { gap: 8px; }
+
+/* 卡片与指标 */
+.card, .stat-card { border-radius: 16px; }
+.card { border: 1px solid var(--border); box-shadow: var(--shadow-sm); }
+.stat-grid { gap: 14px; }
+.stat-card { padding: 18px 18px 16px; transition: transform .16s ease, box-shadow .16s ease; }
+.stat-card:hover { transform: translateY(-1px); box-shadow: var(--shadow); }
+.stat-label { font-size: 12.5px; letter-spacing: .02em; }
+.stat-value { font-size: 27px; font-weight: 650; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.stat-hint { font-size: 12.5px; }
+
+/* 表格：去掉竖线感，表头小型大写，数字等宽 */
+.table { font-size: 13.5px; }
+.table th { padding: 9px 14px; font-size: 11.5px; font-weight: 600; letter-spacing: .045em; text-transform: uppercase; color: var(--muted); background: transparent; border-bottom: 1px solid var(--border); }
+.table td { padding: 12px 14px; border-bottom: 1px solid #f1f4f9; font-variant-numeric: tabular-nums; }
+.table tbody tr:hover { background: #f8fafd; }
+
+/* 按钮与表单 */
+.btn { height: 36px; border-radius: 10px; font-weight: 560; }
+.btn-primary { box-shadow: 0 1px 2px rgba(79, 70, 229, .28), inset 0 1px 0 rgba(255, 255, 255, .16); }
+.btn:active { transform: translateY(.5px); }
+.btn-sm { height: 30px; border-radius: 8px; }
+.field > span { font-size: 12.5px; font-weight: 560; letter-spacing: .01em; color: var(--text); }
+.field .hint, .hint { font-size: 12.5px; }
+input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]), select, textarea { border-radius: 10px; }
+.badge { border-radius: 999px; }
+.alert { border-radius: 12px; }
+
+.img-fallback { display: inline-flex; align-items: center; justify-content: center; width: 100%; height: 100%; font-size: .85em; font-weight: 600; color: inherit; }
