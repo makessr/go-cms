@@ -1,6 +1,6 @@
 {{define "content"}}
 <div class="page-head">
-  <p class="eyebrow">{{T $.lang `社区`}}{{if .tagObj}} · {{T $.lang `标签`}}{{end}}</p>
+  {{if .tagObj}}<p class="eyebrow">{{T $.lang `社区`}} · {{T $.lang `标签`}}</p>{{end}}
   <div class="page-head-row">
     <div>
       <h1 class="page-title">{{if .tagObj}}#{{.tagObj.Name}}{{else}}{{T $.lang `社区`}}{{end}}</h1>
