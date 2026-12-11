@@ -40,6 +40,12 @@ func checkPassword(hash, pw string) bool {
 // sessionMiddleware 根据 Cookie 还原登录态，所有请求都会经过。
 func (a *App) sessionMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		// 还没安装完成时数据库句柄是空的，带着旧 Cookie 打开安装向导不能再查库，
+		// 否则会直接空指针。这里放过请求，让安装页自己处理。
+		if a.db == nil {
+			c.Next()
+			return
+		}
 		token, err := c.Cookie(sessionCookie)
 		if err != nil || token == "" {
 			c.Next()
