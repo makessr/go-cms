@@ -138,12 +138,7 @@ func (a *App) publicPost(c *gin.Context) {
 		Where("post_id = ? AND status = ?", p.ID, StatusApproved).
 		Order("created_at asc").Find(&comments)
 
-	var related []Post
-	if p.CategoryID != nil {
-		a.db.Preload("Category").
-			Where("type = ? AND status = ? AND category_id = ? AND id <> ?", TypePost, StatusPublish, *p.CategoryID, p.ID).
-			Order("published_at desc").Limit(3).Find(&related)
-	}
+	var related = a.relatedPosts(&p, 3)
 
 	prev, next := a.adjacentPosts(&p)
 
@@ -182,6 +177,58 @@ func (a *App) adjacentPosts(p *Post) (prev, next *Post) {
 		next = &newer
 	}
 	return prev, next
+}
+
+// relatedPosts 按「同分类 → 同标签 → 最新」的顺序补满候选，
+// 未分类或同分类文章太少时，相关阅读不会整块空掉。
+func (a *App) relatedPosts(p *Post, limit int) []Post {
+	out := make([]Post, 0, limit)
+	if limit <= 0 {
+		return out
+	}
+	seen := map[uint]struct{}{p.ID: {}}
+	base := func() *gorm.DB {
+		return a.db.Preload("Category").
+			Where("type = ? AND status = ?", TypePost, StatusPublish)
+	}
+	take := func(posts []Post) {
+		for _, item := range posts {
+			if len(out) >= limit {
+				return
+			}
+			if _, ok := seen[item.ID]; ok {
+				continue
+			}
+			seen[item.ID] = struct{}{}
+			out = append(out, item)
+		}
+	}
+
+	if p.CategoryID != nil {
+		var same []Post
+		base().Where("category_id = ? AND id <> ?", *p.CategoryID, p.ID).
+			Order("published_at desc, id desc").Limit(limit).Find(&same)
+		take(same)
+	}
+
+	if len(out) < limit && len(p.Tags) > 0 {
+		tagIDs := make([]uint, 0, len(p.Tags))
+		for _, t := range p.Tags {
+			tagIDs = append(tagIDs, t.ID)
+		}
+		var tagged []Post
+		base().Where("id IN (SELECT post_id FROM post_tags WHERE tag_id IN ?) AND id <> ?", tagIDs, p.ID).
+			Order("published_at desc, id desc").Limit(limit).Find(&tagged)
+		take(tagged)
+	}
+
+	if len(out) < limit {
+		var recent []Post
+		base().Where("id <> ?", p.ID).
+			Order("published_at desc, id desc").Limit(limit).Find(&recent)
+		take(recent)
+	}
+	return out
 }
 
 func (a *App) publicPage(c *gin.Context) {
