@@ -126,3 +126,88 @@ func getBody(t *testing.T, a *App, path string) string {
 	}
 	return w.Body.String()
 }
+
+// 商城侧栏的模块开关、顺序和自定义标题都要在后台改完立即生效。
+func TestShopSidebarHonoursSettings(t *testing.T) {
+	a := newTestApp(t)
+	chdirModuleRoot(t)
+	if err := a.loadTemplates(); err != nil {
+		t.Fatalf("加载模板失败: %v", err)
+	}
+	a.router = a.buildRouter()
+
+	p := Product{Title: "侧栏商品", Slug: "sidebar-good", Price: 1200, Stock: -1, Status: ProductPublish}
+	if err := a.db.Create(&p).Error; err != nil {
+		t.Fatalf("创建商品失败: %v", err)
+	}
+
+	// 只留公告模块：最热商品整块消失。
+	if err := a.saveSettings(map[string]string{"sidebar_layout_shop": "announce:1"}); err != nil {
+		t.Fatalf("保存配置失败: %v", err)
+	}
+	if body := getBody(t, a, "/shop"); strings.Contains(body, "最热商品") {
+		t.Fatal("关掉 hot_products 模块后仍渲染了最热商品")
+	}
+
+	// 打开模块并改标题：标题生效。
+	if err := a.saveSettings(map[string]string{
+		"sidebar_layout_shop":        "hot_products:1",
+		"sidebar_hot_products_title": "店长推荐",
+	}); err != nil {
+		t.Fatalf("保存配置失败: %v", err)
+	}
+	body := getBody(t, a, "/shop")
+	if !strings.Contains(body, "店长推荐") {
+		t.Fatal("自定义标题没有生效")
+	}
+
+	// 小部件总开关关掉后，即使模块还在也不显示。
+	if err := a.saveSettings(map[string]string{"sidebar_hot_products_enabled": "0"}); err != nil {
+		t.Fatalf("保存配置失败: %v", err)
+	}
+	if body := getBody(t, a, "/shop"); strings.Contains(body, "店长推荐") {
+		t.Fatal("小部件关闭后仍渲染了最热商品")
+	}
+}
+
+// 商品详情说明要出现在主卡之外的独立卡片里。
+func TestProductDescriptionRendersInOwnSection(t *testing.T) {
+	a := newTestApp(t)
+	chdirModuleRoot(t)
+	if err := a.loadTemplates(); err != nil {
+		t.Fatalf("加载模板失败: %v", err)
+	}
+	a.router = a.buildRouter()
+
+	p := Product{
+		Title:       "带说明的商品",
+		Slug:        "with-desc",
+		Price:       990,
+		Stock:       -1,
+		Status:      ProductPublish,
+		Description: "这是一段商品详情。",
+		Format:      "markdown",
+	}
+	if err := a.db.Create(&p).Error; err != nil {
+		t.Fatalf("创建商品失败: %v", err)
+	}
+
+	body := getBody(t, a, "/shop/with-desc")
+	if !strings.Contains(body, `class="product-section"`) {
+		t.Fatal("商品详情没有独立卡片")
+	}
+	detailStart := strings.Index(body, `class="product-detail"`)
+	detailEnd := strings.Index(body[detailStart:], "</article>")
+	sectionStart := strings.Index(body, `class="product-section"`)
+	if detailStart < 0 || detailEnd < 0 || sectionStart < 0 {
+		t.Fatal("商品详情卡片结构不完整")
+	}
+	detailEnd += detailStart
+	if seg := body[detailStart:detailEnd]; strings.Contains(seg, "这是一段商品详情。") {
+		t.Fatal("商品说明仍在主卡里，没有移到下面的详情卡")
+	}
+	text := strings.Index(body[sectionStart:], "这是一段商品详情。")
+	if text < 0 {
+		t.Fatal("商品详情卡片里没有渲染正文")
+	}
+}

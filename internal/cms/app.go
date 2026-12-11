@@ -216,6 +216,8 @@ var defaultSettings = map[string]string{
 	"sidebar_layout_post":       "announce:1,stats:2,hot:3,replies:4",
 	"sidebar_layout_page":       "announce:1,stats:2,subscribe:3",
 	"sidebar_layout_archive":    "announce:1,stats:2,hot:3,replies:4,subscribe:5",
+	"sidebar_layout_shop":       "hot_products:1,cart:2,announce:3",
+	"sidebar_layout_community":  "hot_questions:1,announce:2,stats:3,tags:4,ranking:5,ask:6",
 
 	"community_enabled":       "1",
 	"community_review":        "0",
@@ -509,6 +511,14 @@ type SiteSettings struct {
 	SidebarRepliesContent   string
 	SidebarSubscribeTitle   string
 	SidebarSubscribeContent string
+
+	// 商城与社区侧栏里的最热模块。
+	SidebarHotProductsEnabled  bool
+	SidebarHotProductsTitle    string
+	SidebarHotProductsContent  string
+	SidebarHotQuestionsEnabled bool
+	SidebarHotQuestionsTitle   string
+	SidebarHotQuestionsContent string
 	// 四类页面的右栏模块布局（值形如 "announce:1,stats:2"）。
 	SidebarLayouts map[string]string
 
@@ -595,11 +605,20 @@ func (a *App) SiteSettings() SiteSettings {
 		SidebarRepliesContent:   get("sidebar_replies_content", ""),
 		SidebarSubscribeTitle:   strings.TrimSpace(get("sidebar_subscribe_title", "")),
 		SidebarSubscribeContent: get("sidebar_subscribe_content", ""),
+
+		SidebarHotProductsEnabled:  get("sidebar_hot_products_enabled", "1") == "1",
+		SidebarHotProductsTitle:    strings.TrimSpace(get("sidebar_hot_products_title", "")),
+		SidebarHotProductsContent:  get("sidebar_hot_products_content", ""),
+		SidebarHotQuestionsEnabled: get("sidebar_hot_questions_enabled", "1") == "1",
+		SidebarHotQuestionsTitle:   strings.TrimSpace(get("sidebar_hot_questions_title", "")),
+		SidebarHotQuestionsContent: get("sidebar_hot_questions_content", ""),
 		SidebarLayouts: map[string]string{
-			"home":    get("sidebar_layout_home", ""),
-			"post":    get("sidebar_layout_post", ""),
-			"page":    get("sidebar_layout_page", ""),
-			"archive": get("sidebar_layout_archive", ""),
+			"home":      get("sidebar_layout_home", ""),
+			"post":      get("sidebar_layout_post", ""),
+			"page":      get("sidebar_layout_page", ""),
+			"archive":   get("sidebar_layout_archive", ""),
+			"shop":      get("sidebar_layout_shop", ""),
+			"community": get("sidebar_layout_community", ""),
 		},
 
 		CommunityEnabled: get("community_enabled", "1") == "1",

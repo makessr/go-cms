@@ -288,6 +288,8 @@ func (a *App) sidebarWidgetForms() []sidebarWidgetForm {
 		{Key: "hot", Label: "热门阅读", Hint: "留空正文时按阅读量展示 5 篇文章。"},
 		{Key: "replies", Label: "最新回复", Hint: "留空正文时展示最新 4 条评论。"},
 		{Key: "subscribe", Label: "订阅卡片", Hint: "留空正文时显示「订阅 RSS」按钮。"},
+		{Key: "hot_products", Label: "最热商品（商城侧栏）", Hint: "留空正文时按已付款销量展示 5 件商品，销量不足补上架商品。"},
+		{Key: "hot_questions", Label: "最热帖子（社区侧栏）", Hint: "留空正文时按浏览数展示 5 个开放中的问题。"},
 	}
 	for i := range widgets {
 		key := widgets[i].Key
@@ -316,7 +318,8 @@ func sidebarLayoutValue(c *gin.Context, pageType string) string {
 		order, pos int
 	}
 	var items []item
-	for i, key := range sidebarModuleKeys {
+	keys := sidebarModuleKeysFor(pageType)
+	for i, key := range keys {
 		prefix := "sb_" + pageType + "_" + key
 		if formFlag(c, prefix) != "1" {
 			continue
@@ -358,26 +361,28 @@ func localAssetURL(raw string) string {
 
 func (a *App) settingsKVFromForm(c *gin.Context) map[string]string {
 	kv := map[string]string{
-		"site_title":                strings.TrimSpace(c.PostForm("site_title")),
-		"site_tagline":              strings.TrimSpace(c.PostForm("site_tagline")),
-		"site_description":          strings.TrimSpace(c.PostForm("site_description")),
-		"site_keywords":             strings.TrimSpace(c.PostForm("site_keywords")),
-		"site_url":                  strings.TrimRight(strings.TrimSpace(c.PostForm("site_url")), "/"),
-		"admin_email":               strings.TrimSpace(c.PostForm("admin_email")),
-		"footer_text":               truncateRunes(strings.TrimSpace(c.PostForm("footer_text")), 500),
-		"footer_links":              truncateRunes(strings.TrimSpace(c.PostForm("footer_links")), 1200),
-		"comments_enabled":          formFlag(c, "comments_enabled"),
-		"comment_moderation":        formFlag(c, "comment_moderation"),
-		"nav_search_enabled":        formFlag(c, "nav_search_enabled"),
-		"nav_categories_enabled":    formFlag(c, "nav_categories_enabled"),
-		"sidebar_stats_enabled":     formFlag(c, "sidebar_stats_enabled"),
-		"sidebar_hot_enabled":       formFlag(c, "sidebar_hot_enabled"),
-		"sidebar_replies_enabled":   formFlag(c, "sidebar_replies_enabled"),
-		"sidebar_subscribe_enabled": formFlag(c, "sidebar_subscribe_enabled"),
-		"community_enabled":         formFlag(c, "community_enabled"),
-		"community_review":          formFlag(c, "community_review"),
-		"shop_enabled":              formFlag(c, "shop_enabled"),
-		"sensitive_words_enabled":   formFlag(c, "sensitive_words_enabled"),
+		"site_title":                    strings.TrimSpace(c.PostForm("site_title")),
+		"site_tagline":                  strings.TrimSpace(c.PostForm("site_tagline")),
+		"site_description":              strings.TrimSpace(c.PostForm("site_description")),
+		"site_keywords":                 strings.TrimSpace(c.PostForm("site_keywords")),
+		"site_url":                      strings.TrimRight(strings.TrimSpace(c.PostForm("site_url")), "/"),
+		"admin_email":                   strings.TrimSpace(c.PostForm("admin_email")),
+		"footer_text":                   truncateRunes(strings.TrimSpace(c.PostForm("footer_text")), 500),
+		"footer_links":                  truncateRunes(strings.TrimSpace(c.PostForm("footer_links")), 1200),
+		"comments_enabled":              formFlag(c, "comments_enabled"),
+		"comment_moderation":            formFlag(c, "comment_moderation"),
+		"nav_search_enabled":            formFlag(c, "nav_search_enabled"),
+		"nav_categories_enabled":        formFlag(c, "nav_categories_enabled"),
+		"sidebar_stats_enabled":         formFlag(c, "sidebar_stats_enabled"),
+		"sidebar_hot_enabled":           formFlag(c, "sidebar_hot_enabled"),
+		"sidebar_replies_enabled":       formFlag(c, "sidebar_replies_enabled"),
+		"sidebar_subscribe_enabled":     formFlag(c, "sidebar_subscribe_enabled"),
+		"sidebar_hot_products_enabled":  formFlag(c, "sidebar_hot_products_enabled"),
+		"sidebar_hot_questions_enabled": formFlag(c, "sidebar_hot_questions_enabled"),
+		"community_enabled":             formFlag(c, "community_enabled"),
+		"community_review":              formFlag(c, "community_review"),
+		"shop_enabled":                  formFlag(c, "shop_enabled"),
+		"sensitive_words_enabled":       formFlag(c, "sensitive_words_enabled"),
 	}
 	perPage := atoiDefault(c.PostForm("posts_per_page"), 10)
 	if perPage < 1 || perPage > 100 {
@@ -437,7 +442,7 @@ func (a *App) settingsKVFromForm(c *gin.Context) map[string]string {
 		action = "mask"
 	}
 	kv["sensitive_words_action"] = action
-	for _, pageType := range []string{"home", "post", "page", "archive"} {
+	for _, pageType := range []string{"home", "post", "page", "archive", "shop", "community"} {
 		kv["sidebar_layout_"+pageType] = sidebarLayoutValue(c, pageType)
 	}
 	if raw, ok := c.GetPostForm("sensitive_whitelist"); ok {
@@ -519,7 +524,7 @@ func (a *App) settingsKVFromForm(c *gin.Context) map[string]string {
 		kv[prefix+"url"] = localAssetURL(strings.TrimSpace(c.PostForm(prefix + "url")))
 	}
 
-	for _, key := range []string{"stats", "hot", "replies", "subscribe"} {
+	for _, key := range []string{"stats", "hot", "replies", "subscribe", "hot_products", "hot_questions"} {
 		title := strings.TrimSpace(c.PostForm("sidebar_" + key + "_title"))
 		if len([]rune(title)) > 40 {
 			title = string([]rune(title)[:40])

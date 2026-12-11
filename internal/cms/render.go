@@ -423,8 +423,14 @@ func (a *App) publicRender(c *gin.Context, status int, name string, data gin.H) 
 	for k, v := range data {
 		base[k] = v
 	}
-	// 按页面类型挑选右栏模块顺序（社区页走社区版侧栏，不使用该配置）。
+	// 按页面类型挑选右栏模块顺序（商城、社区各有自己的模块集合）。
 	pageType := "home"
+	switch {
+	case strings.HasPrefix(name, "front/shop"), strings.HasPrefix(name, "front/cart"):
+		pageType = "shop"
+	case strings.HasPrefix(name, "front/community"):
+		pageType = "community"
+	}
 	if p, ok := base["post"].(*Post); ok && p != nil {
 		if p.Type == TypePage {
 			pageType = "page"
@@ -435,7 +441,7 @@ func (a *App) publicRender(c *gin.Context, status int, name string, data gin.H) 
 		pageType = "archive"
 	}
 	if site, ok := base["site"].(SiteSettings); ok {
-		base["sidebarModules"] = parseSidebarLayout(site.SidebarLayouts[pageType])
+		base["sidebarModules"] = parseSidebarLayout(pageType, site.SidebarLayouts[pageType])
 	}
 	base["pageType"] = pageType
 	// 模板名去掉 front/ 前缀后作为页面标识（home / single / community …），

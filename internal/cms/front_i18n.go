@@ -277,6 +277,7 @@ var frontEN = map[string]string{
 	"提交后跳转支付，付款成功后订单自动变为已付款。":                       "You will be redirected to pay; the order turns paid automatically once the payment succeeds.",
 	"提交订单": "Place order",
 	"商品说明": "About this product",
+	"商品详情": "Product details",
 	"我的订单": "My orders",
 	"下单后在这里查看处理进度；未付款的订单可以自行取消。": "Track progress here after ordering; unpaid orders can be canceled here.",
 	"全部":           "All",

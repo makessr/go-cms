@@ -39,7 +39,7 @@
   {{with .jsonLD}}<script type="application/ld+json">{{.}}</script>{{end}}
   <script>try{var t=localStorage.getItem("cms-theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 </head>
-<body class="site" data-active="{{.active}}" data-page="{{.pageKey}}" data-aside="{{if or .stats .sidebarModules .hotProducts}}1{{else}}0{{end}}">
+<body class="site" data-active="{{.active}}" data-page="{{.pageKey}}" data-aside="{{if .sidebarModules}}1{{else}}0{{end}}">
 <a class="skip-link" href="#main">跳到主要内容</a>
 <div class="shell">
   <aside class="rail" id="rail">
@@ -156,7 +156,7 @@
       <div class="feed">
         {{template "content" .}}
       </div>
-      {{if or .stats .sidebarModules .hotProducts}}<aside class="aside">{{if or (eq .pageKey "shop") (eq .pageKey "shop_product") (eq .pageKey "cart")}}{{template "shopSidebar" .}}{{else}}{{template "sidebar" .}}{{end}}</aside>{{end}}
+      {{if .sidebarModules}}<aside class="aside">{{if or (eq .pageKey "shop") (eq .pageKey "shop_product") (eq .pageKey "cart")}}{{template "shopSidebar" .}}{{else}}{{template "sidebar" .}}{{end}}</aside>{{end}}
     </div>
 
   </main>
@@ -259,9 +259,21 @@
 {{end}}
 
 {{define "shopSidebar"}}
+{{range .sidebarModules}}
+{{if eq . "hot_products"}}{{template "hotProductsWidget" $}}{{end}}
+{{if eq . "cart"}}{{if ne $.pageKey "cart"}}{{template "cartWidget" $}}{{end}}{{end}}
+{{if eq . "announce"}}{{if and $.site.AnnounceEnabled $.announcements}}{{template "announceWidget" $}}{{end}}{{end}}
+{{if eq . "subscribe"}}{{if $.site.SidebarSubscribe}}{{template "subscribeWidget" $}}{{end}}{{end}}
+{{end}}
+{{end}}
+
+{{define "hotProductsWidget"}}
+{{if .site.SidebarHotProductsEnabled}}
 <section class="widget">
-  <h2 class="widget-title">{{T $.lang `最热商品`}}</h2>
-  {{if .hotProducts}}
+  <h2 class="widget-title">{{if .site.SidebarHotProductsTitle}}{{.site.SidebarHotProductsTitle}}{{else}}{{T $.lang `最热商品`}}{{end}}</h2>
+  {{if .site.SidebarHotProductsContent}}
+  <div class="widget-custom prose">{{customHTML .site.SidebarHotProductsContent}}</div>
+  {{else if .hotProducts}}
   <ol class="hot-products">
     {{range .hotProducts}}
     <li>
@@ -279,19 +291,36 @@
   <p class="widget-empty">{{T $.lang `还没有上架商品`}}</p>
   {{end}}
 </section>
+{{end}}
+{{end}}
 
-{{if ne .pageKey "cart"}}<section class="widget widget-cta">
+{{define "cartWidget"}}
+<section class="widget widget-cta">
   <h2 class="widget-title">{{T $.lang `购物车`}}</h2>
   <p class="widget-text">{{T $.lang `把想买的放进去，一次结账。`}}</p>
   <a class="btn btn-block" href="/cart">{{T $.lang `去购物车`}}</a>
-</section>{{end}}
+</section>
 {{end}}
 
-{{define "sidebar"}}
-{{if .stats}}
+{{define "subscribeWidget"}}
+<section class="widget widget-sub">
+  <h2 class="widget-title">{{if .site.SidebarSubscribeTitle}}{{.site.SidebarSubscribeTitle}}{{else}}{{T $.lang `保持关注`}}{{end}}</h2>
+  {{if .site.SidebarSubscribeContent}}
+  <div class="widget-custom prose">{{customHTML .site.SidebarSubscribeContent}}</div>
+  {{else}}
+  <p class="widget-text">{{T $.lang `订阅 RSS，第一时间读到新内容。`}}</p>
+  <a class="btn btn-block" href="/feed.xml">{{T $.lang `订阅更新`}}</a>
+  {{end}}
+</section>
+{{end}}
+
+{{define "hotQuestionsWidget"}}
+{{if .site.SidebarHotQuestionsEnabled}}
 <section class="widget">
-  <h2 class="widget-title">{{T $.lang `最热帖子`}}</h2>
-  {{if .hotQuestions}}
+  <h2 class="widget-title">{{if .site.SidebarHotQuestionsTitle}}{{.site.SidebarHotQuestionsTitle}}{{else}}{{T $.lang `最热帖子`}}{{end}}</h2>
+  {{if .site.SidebarHotQuestionsContent}}
+  <div class="widget-custom prose">{{customHTML .site.SidebarHotQuestionsContent}}</div>
+  {{else if .hotQuestions}}
   <ol class="hot-list">
     {{range $i, $q := .hotQuestions}}
     <li>
@@ -306,8 +335,10 @@
   <p class="widget-empty">{{T $.lang `还没有问题`}}</p>
   {{end}}
 </section>
+{{end}}
+{{end}}
 
-{{if and .site.AnnounceEnabled .announcements}}{{template "announceWidget" .}}{{end}}
+{{define "communityStatsWidget"}}
 <section class="widget">
   <h2 class="widget-title">{{T $.lang `社区概览`}}</h2>
   <div class="stats">
@@ -318,7 +349,9 @@
   </div>
   <p class="widget-text">{{T $.lang `今日新增成员`}} {{.stats.today}} {{T $.lang `位。`}}</p>
 </section>
+{{end}}
 
+{{define "communityTagsWidget"}}
 <section class="widget">
   <h2 class="widget-title">{{T $.lang `热门标签`}}</h2>
   {{if .tags}}
@@ -330,7 +363,9 @@
   <p class="widget-empty">{{T $.lang `还没有标签`}}</p>
   {{end}}
 </section>
+{{end}}
 
+{{define "communityRankingWidget"}}
 <section class="widget">
   <h2 class="widget-title">{{T $.lang `贡献榜`}}</h2>
   {{if .ranks}}
@@ -349,12 +384,26 @@
   <p class="widget-empty">{{T $.lang `暂无排名`}}</p>
   {{end}}
 </section>
+{{end}}
 
+{{define "communityAskWidget"}}
 <section class="widget widget-cta">
   <h2 class="widget-title">{{T $.lang `参与社区`}}</h2>
   <p class="widget-text">{{T $.lang `把踩过的坑写下来，后来的人会感谢你。`}}</p>
   <a class="btn btn-block" href="/community/ask">{{T $.lang `提问`}}</a>
 </section>
+{{end}}
+
+{{define "sidebar"}}
+{{if .stats}}
+{{range .sidebarModules}}
+{{if eq . "hot_questions"}}{{template "hotQuestionsWidget" $}}{{end}}
+{{if eq . "announce"}}{{if and $.site.AnnounceEnabled $.announcements}}{{template "announceWidget" $}}{{end}}{{end}}
+{{if eq . "stats"}}{{template "communityStatsWidget" $}}{{end}}
+{{if eq . "tags"}}{{template "communityTagsWidget" $}}{{end}}
+{{if eq . "ranking"}}{{template "communityRankingWidget" $}}{{end}}
+{{if eq . "ask"}}{{template "communityAskWidget" $}}{{end}}
+{{end}}
 {{else}}
 {{range .sidebarModules}}
 {{if eq . "announce"}}{{if and $.site.AnnounceEnabled $.announcements}}{{template "announceWidget" $}}{{end}}{{end}}
@@ -416,17 +465,7 @@
   {{end}}
 </section>
 {{end}}{{end}}
-{{if eq . "subscribe"}}{{if $.site.SidebarSubscribe}}
-<section class="widget widget-sub">
-  <h2 class="widget-title">{{if $.site.SidebarSubscribeTitle}}{{$.site.SidebarSubscribeTitle}}{{else}}{{T $.lang `保持关注`}}{{end}}</h2>
-  {{if $.site.SidebarSubscribeContent}}
-  <div class="widget-custom prose">{{customHTML $.site.SidebarSubscribeContent}}</div>
-  {{else}}
-  <p class="widget-text">{{T $.lang `订阅 RSS，第一时间读到新内容。`}}</p>
-  <a class="btn btn-block" href="/feed.xml">{{T $.lang `订阅更新`}}</a>
-  {{end}}
-</section>
-{{end}}{{end}}
+{{if eq . "subscribe"}}{{if $.site.SidebarSubscribe}}{{template "subscribeWidget" $}}{{end}}{{end}}
 {{end}}
 {{end}}
 {{end}}
