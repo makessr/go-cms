@@ -38,13 +38,15 @@ func TestPublicPageCountsViews(t *testing.T) {
 		if !strings.Contains(w.Body.String(), "关于本站") {
 			t.Fatalf("第 %d 次访问没有渲染页面内容", i)
 		}
-		var got Post
-		if err := a.db.First(&got, p.ID).Error; err != nil {
-			t.Fatalf("读取页面失败: %v", err)
-		}
-		if got.Views != int64(i) {
-			t.Fatalf("第 %d 次访问后 views = %d, want %d", i, got.Views, i)
-		}
+	}
+	// 浏览量改为内存批量累加（64 次或 2 分钟才落库），显式 flush 后检查落库值。
+	a.flushViewsNow()
+	var got Post
+	if err := a.db.First(&got, p.ID).Error; err != nil {
+		t.Fatalf("读取页面失败: %v", err)
+	}
+	if got.Views != 2 {
+		t.Fatalf("两次访问并 flush 后 views = %d, want 2", got.Views)
 	}
 }
 

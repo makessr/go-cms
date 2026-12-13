@@ -10,6 +10,8 @@ import (
 // buildRouter 注册前台、后台全部路由。
 func (a *App) buildRouter() *gin.Engine {
 	r := gin.New()
+	// 可信代理必须在任何依赖 ClientIP 的中间件之前配置，否则限流键可被伪造头绕过。
+	a.configureTrustedProxies(r)
 	// 访问日志不记录查询串，避免退订令牌等敏感参数落盘。
 	r.Use(gin.LoggerWithConfig(gin.LoggerConfig{SkipQueryString: true}))
 	// 观测中间件必须在 Recovery 之外，才能在 panic 被转成 500 后记录真实状态。
@@ -251,24 +253,28 @@ func (a *App) buildRouter() *gin.Engine {
 			auth.POST("/profile/2fa/disable", a.adminProfile2FADisable)
 			auth.POST("/profile/2fa/recovery", a.adminProfileRecoveryGenerate)
 
-			// 商城管理
-			auth.GET("/shop", a.adminProducts)
-			auth.GET("/shop/new", a.adminProductNew)
-			auth.GET("/shop/edit/:id", a.adminProductEdit)
-			auth.POST("/shop/save", a.adminProductSave)
-			auth.POST("/shop/delete/:id", a.adminProductDelete)
-			auth.GET("/coupons", a.RequireRole(RoleAdmin), a.adminCoupons)
-			auth.GET("/coupons/new", a.RequireRole(RoleAdmin), a.adminCouponNew)
-			auth.GET("/coupons/edit/:id", a.RequireRole(RoleAdmin), a.adminCouponEdit)
-			auth.POST("/coupons/save", a.RequireRole(RoleAdmin), a.adminCouponSave)
-			auth.POST("/coupons/delete/:id", a.RequireRole(RoleAdmin), a.adminCouponDelete)
-			auth.GET("/orders", a.adminOrders)
-			auth.GET("/orders/export", a.RequireRole(RoleAdmin), a.adminOrdersExport)
-			auth.GET("/reports", a.RequireRole(RoleAdmin), a.adminReports)
-			auth.GET("/orders/:id", a.adminOrderDetail)
-			auth.GET("/orders/:id/invoice", a.adminOrderInvoice)
-			auth.POST("/orders/:id/status", a.adminOrderStatus)
-			auth.POST("/orders/:id/shipping", a.adminOrderShipping)
+			// 商城管理：商品、优惠券、订单、报表都会经手价格、收入与收货信息，
+			// 只对管理员开放；作者/编辑仅保留内容相关权限。
+			shopAdmin := auth.Group("", a.RequireRole(RoleAdmin))
+			{
+				shopAdmin.GET("/shop", a.adminProducts)
+				shopAdmin.GET("/shop/new", a.adminProductNew)
+				shopAdmin.GET("/shop/edit/:id", a.adminProductEdit)
+				shopAdmin.POST("/shop/save", a.adminProductSave)
+				shopAdmin.POST("/shop/delete/:id", a.adminProductDelete)
+				shopAdmin.GET("/coupons", a.adminCoupons)
+				shopAdmin.GET("/coupons/new", a.adminCouponNew)
+				shopAdmin.GET("/coupons/edit/:id", a.adminCouponEdit)
+				shopAdmin.POST("/coupons/save", a.adminCouponSave)
+				shopAdmin.POST("/coupons/delete/:id", a.adminCouponDelete)
+				shopAdmin.GET("/orders", a.adminOrders)
+				shopAdmin.GET("/orders/export", a.adminOrdersExport)
+				shopAdmin.GET("/reports", a.adminReports)
+				shopAdmin.GET("/orders/:id", a.adminOrderDetail)
+				shopAdmin.GET("/orders/:id/invoice", a.adminOrderInvoice)
+				shopAdmin.POST("/orders/:id/status", a.adminOrderStatus)
+				shopAdmin.POST("/orders/:id/shipping", a.adminOrderShipping)
+			}
 		}
 	}
 
@@ -292,13 +298,17 @@ func (a *App) buildRouter() *gin.Engine {
 	return r
 }
 
-// cacheBustMiddleware 在任何写请求后让前台缓存整体失效。
-// 内容变更都发生在 POST/PUT/PATCH/DELETE 上，按方法判断足够精确。
+// cacheBustMiddleware 在成功的写请求后让前台缓存整体失效。
+// 校验失败、权限不足、404 这类写请求并没有改数据，不再无谓地清空全站缓存。
 func (a *App) cacheBustMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead && c.Request.Method != http.MethodOptions {
+		c.Next()
+		switch c.Request.Method {
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+			return
+		}
+		if c.Writer.Status() < http.StatusBadRequest {
 			a.cache.Bump()
 		}
-		c.Next()
 	}
 }

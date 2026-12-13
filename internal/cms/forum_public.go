@@ -198,26 +198,30 @@ func (a *App) communityQuestion(c *gin.Context) {
 		Order("accepted desc, created_at asc").Find(&answers)
 
 	comments := map[string][]ForumComment{}
-	targets := []struct {
-		key    string
-		typ    string
-		target uint
-	}{{"question", TargetQuestion, q.ID}}
+	// 一次查回全部回答的评论，避免按回答逐条查询（N+1）。
+	answerIDs := make([]uint, 0, len(answers))
 	for _, ans := range answers {
-		targets = append(targets, struct {
-			key    string
-			typ    string
-			target uint
-		}{"answer-" + strconv.FormatUint(uint64(ans.ID), 10), TargetAnswer, ans.ID})
+		answerIDs = append(answerIDs, ans.ID)
 	}
-	for _, t := range targets {
-		var list []ForumComment
+	if len(answerIDs) > 0 {
+		var answerComments []ForumComment
 		a.db.Preload("Author").
-			Where("target_type = ? AND target_id = ? AND status = ?", t.typ, t.target, StatusApproved).
-			Order("created_at asc").Find(&list)
-		if len(list) > 0 {
-			comments[t.key] = list
+			Where("target_type = ? AND target_id IN ? AND status = ?", TargetAnswer, answerIDs, StatusApproved).
+			Order("created_at asc").Find(&answerComments)
+		grouped := map[uint][]ForumComment{}
+		for _, cm := range answerComments {
+			grouped[cm.TargetID] = append(grouped[cm.TargetID], cm)
 		}
+		for id, list := range grouped {
+			comments["answer-"+strconv.FormatUint(uint64(id), 10)] = list
+		}
+	}
+	var questionComments []ForumComment
+	a.db.Preload("Author").
+		Where("target_type = ? AND target_id = ? AND status = ?", TargetQuestion, q.ID, StatusApproved).
+		Order("created_at asc").Find(&questionComments)
+	if len(questionComments) > 0 {
+		comments["question"] = questionComments
 	}
 
 	acceptedID := uint(0)

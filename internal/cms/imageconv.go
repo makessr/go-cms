@@ -19,6 +19,23 @@ import (
 // 体积，肉眼几乎看不出差别；再低照片的暗部会出现色块。
 const webpQuality = 82
 
+// maxImagePixels 是图片解码前的像素上限（宽×高）。image.Decode 会把整张图
+// 解成内存位图，RGBA 下占用约 宽×高×4 字节；一张几 KB 的「图炸弹」可以
+// 声明 50000×50000 的尺寸，一解码就吃掉几个 GB 内存。处理上传时先只读文件头
+// 拿宽高拦一道，超过上限直接拒绝转换（调用方会回退保存原文件）。
+const maxImagePixels = 40_000_000
+
+// checkImagePixels 用 DecodeConfig 只读文件头获取宽高，不分配像素内存；
+// 读不出尺寸或超过 maxImagePixels 都返回 false。
+func checkImagePixels(data []byte) bool {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
+		return false
+	}
+	// 转 int64 再乘，避免宽高相乘在 32 位平台上溢出。
+	return int64(cfg.Width)*int64(cfg.Height) <= maxImagePixels
+}
+
 // canConvertImage 判断扩展名是否走 WebP 转换。pdf/webp 原样保存。
 func canConvertImage(ext string) bool {
 	switch ext {
@@ -48,6 +65,10 @@ func convertImageToWebP(data []byte, ext string) (out []byte, width, height int,
 }
 
 func decodeForWebP(data []byte, ext string) (image.Image, bool) {
+	// 先只看文件头校验像素上限，防止解码瞬间被图炸弹撑爆内存。
+	if !checkImagePixels(data) {
+		return nil, false
+	}
 	if ext == ".gif" {
 		g, err := gif.DecodeAll(bytes.NewReader(data))
 		if err != nil || len(g.Image) == 0 {

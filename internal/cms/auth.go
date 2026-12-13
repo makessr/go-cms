@@ -7,6 +7,8 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -37,12 +39,24 @@ func checkPassword(hash, pw string) bool {
 	return bcrypt.CompareHashAndPassword([]byte(hash), []byte(pw)) == nil
 }
 
+// dummyPasswordHash 是一个固定的 bcrypt 哈希（cost 10，与默认成本一致）。
+// 账号不存在时也拿它执行一次真实的密码比较，让「用户不存在」与「密码错误」
+// 的响应耗时接近，避免攻击者按时间差枚举账号。明文取自 bcrypt 官方示例，
+// 不对应本站任何真实账号，也不存在被猜中的风险。
+const dummyPasswordHash = "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"
+
 // sessionMiddleware 根据 Cookie 还原登录态，所有请求都会经过。
 func (a *App) sessionMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// 还没安装完成时数据库句柄是空的，带着旧 Cookie 打开安装向导不能再查库，
 		// 否则会直接空指针。这里放过请求，让安装页自己处理。
 		if a.db == nil {
+			c.Next()
+			return
+		}
+		// 静态资源不需要登录态。浏览器每开一个页面就并发拉十几个 CSS/JS/图片，
+		// 每个都预加载一次 User 会白白放大数据库读压力。
+		if isStaticAssetPath(c.Request.URL.Path) {
 			c.Next()
 			return
 		}
@@ -219,6 +233,88 @@ func (l *loginLimiter) prune(key string, now time.Time) []time.Time {
 	return kept
 }
 
+// loginAccountLimiter 是账号维度的失败计数：同一用户名 15 分钟内失败 10 次即锁定。
+// IP 维度（App.limiter，6 次/15 分钟）可以靠换代理绕过，账号维度防的是
+// 分布式撞库；两者都通过才算允许登录。进程内共享即可，无需落库。
+var loginAccountLimiter = newLoginLimiter(10, 15*time.Minute)
+
+// accountLimitKey 归一化账号限流键：用户名不区分大小写与首尾空白。
+func accountLimitKey(username string) string {
+	return "account:" + strings.ToLower(strings.TrimSpace(username))
+}
+
+// remoteHost 返回直连对端地址的主机部分（剥掉端口）。
+// 登录限流改用 c.ClientIP()（可信代理已在 buildRouter 收紧），这里保留
+// 直接的 RemoteAddr 解析用于审计/测试等不采信代理头的场景。
+func remoteHost(c *gin.Context) string {
+	addr := strings.TrimSpace(c.Request.RemoteAddr)
+	if host, _, err := net.SplitHostPort(addr); err == nil {
+		return strings.Trim(host, "[]")
+	}
+	return strings.Trim(addr, "[]")
+}
+
+// isStaticAssetPath 判断是否为无需登录态的静态资源地址。
+func isStaticAssetPath(p string) bool {
+	return strings.HasPrefix(p, "/static/") ||
+		strings.HasPrefix(p, "/uploads/") ||
+		p == "/theme.css"
+}
+
+// defaultTrustedProxies 只信任本机反向代理（同机 Nginx / Caddy）。
+// gin 默认信任 0.0.0.0/0 与 ::/0，等于任何客户端都能用代理头伪造 ClientIP；
+// 没有显式配置时必须收紧到回环地址。
+const defaultTrustedProxies = "127.0.0.1,::1"
+
+// configureTrustedProxies 按 settings key `trusted_proxies`（逗号分隔）配置
+// gin 的可信代理，未配置时只用回环地址。由 buildRouter（router.go）调用一次，
+// 必须在任何依赖 ClientIP 的中间件之前生效。
+func (a *App) configureTrustedProxies(r *gin.Engine) {
+	raw := defaultTrustedProxies
+	// 安装向导阶段数据库还没打开，读不到 settings，直接用默认值。
+	if a.db != nil {
+		if v := strings.TrimSpace(a.setting("trusted_proxies", "")); v != "" {
+			raw = v
+		}
+	}
+	proxies := splitTrustedProxies(raw)
+	if len(proxies) == 0 {
+		proxies = splitTrustedProxies(defaultTrustedProxies)
+	}
+	if err := r.SetTrustedProxies(proxies); err != nil {
+		log.Printf("可信代理配置 %q 无效，回退为 %s: %v", raw, defaultTrustedProxies, err)
+		_ = r.SetTrustedProxies(splitTrustedProxies(defaultTrustedProxies))
+	}
+}
+
+// validateTrustedProxies 校验逗号分隔的代理列表，每项必须是 IP 或 CIDR。
+// 空串合法（回退为默认回环）。后台设置页保存前调用，避免把拼写错误
+// 静默写进设置、直到重启才在日志里看到回退。
+func validateTrustedProxies(raw string) error {
+	for _, p := range splitTrustedProxies(raw) {
+		if net.ParseIP(p) != nil {
+			continue
+		}
+		if _, _, err := net.ParseCIDR(p); err == nil {
+			continue
+		}
+		return fmt.Errorf("可信代理 %q 不是合法 IP 或 CIDR", p)
+	}
+	return nil
+}
+
+// splitTrustedProxies 解析逗号分隔的代理列表，去掉空白项。
+func splitTrustedProxies(raw string) []string {
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 func (a *App) loginPage(c *gin.Context) {
 	if a.CurrentUser(c) != nil {
 		c.Redirect(http.StatusFound, "/admin")
@@ -250,8 +346,12 @@ func (a *App) loginPost(c *gin.Context) {
 		next = "/admin"
 	}
 
+	// 可信代理在 buildRouter 里已收紧到回环地址，ClientIP() 只在代理链内采信
+	// X-Forwarded-For，直连客户端伪造不了；若改用直连 IP，反代后面的所有用户
+	// 会共用一个限流桶，6 次失败就锁死全站后台登录。
 	key := c.ClientIP()
-	if a.limiter.blocked(key) {
+	accountKey := accountLimitKey(username)
+	if a.limiter.blocked(key) || (username != "" && loginAccountLimiter.blocked(accountKey)) {
 		a.adminRender(c, http.StatusTooManyRequests, "admin/login", gin.H{
 			"title": "登录",
 			"next":  next,
@@ -262,13 +362,23 @@ func (a *App) loginPost(c *gin.Context) {
 
 	var user User
 	err := a.db.Where("username = ? OR email = ?", username, username).First(&user).Error
-	if err != nil || !checkPassword(user.PasswordHash, password) {
+	// 用户不存在（或哈希为空）时也跑一次同成本的 bcrypt 比较：否则「查不到
+	// 用户」会立即返回，攻击者能按响应时间枚举出哪些账号存在。
+	hash := user.PasswordHash
+	if err != nil || hash == "" {
+		hash = dummyPasswordHash
+	}
+	valid := checkPassword(hash, password)
+	if err != nil || !valid {
 		uid := uint(0)
 		if err == nil {
 			uid = user.ID
 		}
 		a.recordLogin(c, uid, username, "password", false, "password")
 		a.limiter.fail(key)
+		if username != "" {
+			loginAccountLimiter.fail(accountKey)
+		}
 		a.adminRender(c, http.StatusUnauthorized, "admin/login", gin.H{
 			"title": "登录",
 			"next":  next,
@@ -278,6 +388,7 @@ func (a *App) loginPost(c *gin.Context) {
 	}
 
 	a.limiter.reset(key)
+	loginAccountLimiter.reset(accountKey)
 	if user.TwoFactorEnabled {
 		a.adminRender(c, http.StatusOK, "admin/login", gin.H{
 			"title":    "两步验证",

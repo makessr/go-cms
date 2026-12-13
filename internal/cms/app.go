@@ -49,6 +49,21 @@ type App struct {
 	installMu  sync.Mutex
 	restoreMu  sync.Mutex
 
+	// 站点配置快照：settings 表在一次请求里会被读 3–5 次，这里缓存整表，
+	// 写路径（saveSettings / seed / 迁移）主动失效，另有 TTL 兜底。
+	settingsMu sync.RWMutex
+	settingsKV map[string]string
+	settingsAt time.Time
+
+	// 缩略图地址缓存：前台列表每张图都会调 thumbURL，命中后不再查 media 表。
+	thumbMu sync.Mutex
+	thumbKV map[string]thumbEntry
+
+	// 浏览数在内存里累计，攒够一批再落库：每次 GET 都写一次会把 SQLite 写锁拖成瓶颈。
+	viewsMu      sync.Mutex
+	viewsPending map[uint]int
+	viewsDirtyAt time.Time
+
 	backupMu      sync.Mutex
 	backupOnce    sync.Once
 	backupStarted time.Time
@@ -275,6 +290,9 @@ var defaultSettings = map[string]string{
 }
 
 func (a *App) seed() error {
+	// seed 会直接写 Setting 表，结束时统一失效一次配置快照。
+	defer a.invalidateSettings()
+
 	// 站点配置
 	for k, v := range defaultSettings {
 		var s Setting
@@ -413,13 +431,56 @@ func (a *App) seed() error {
 	return nil
 }
 
+// settingsCacheTTL 是配置快照的兜底过期时间。所有写路径都会主动失效，
+// 这里只防御绕过 saveSettings 的直接写库（以及多实例部署时其它进程的修改）。
+const settingsCacheTTL = 60 * time.Second
+
+// settingsSnapshot 返回配置快照；返回的 map 是只读的，调用方不要修改。
+func (a *App) settingsSnapshot() map[string]string {
+	if a.db == nil {
+		return map[string]string{}
+	}
+	a.settingsMu.RLock()
+	kv, at := a.settingsKV, a.settingsAt
+	a.settingsMu.RUnlock()
+	if kv != nil && time.Since(at) < settingsCacheTTL {
+		return kv
+	}
+
+	a.settingsMu.Lock()
+	defer a.settingsMu.Unlock()
+	// 等锁期间可能已有其它 goroutine 刷新过。
+	if a.settingsKV != nil && time.Since(a.settingsAt) < settingsCacheTTL {
+		return a.settingsKV
+	}
+	var rows []Setting
+	if err := a.db.Find(&rows).Error; err != nil {
+		// 读失败时不缓存，让下一个请求重试。
+		return map[string]string{}
+	}
+	kv = make(map[string]string, len(rows))
+	for _, r := range rows {
+		kv[r.Key] = r.Value
+	}
+	a.settingsKV = kv
+	a.settingsAt = time.Now()
+	return kv
+}
+
+// invalidateSettings 丢弃配置快照，下次读取重新查库。
+func (a *App) invalidateSettings() {
+	a.settingsMu.Lock()
+	a.settingsKV = nil
+	a.settingsAt = time.Time{}
+	a.settingsMu.Unlock()
+}
+
 // setting 读取单个配置，不存在时返回默认值。
 func (a *App) setting(key, fallback string) string {
-	var s Setting
-	if err := a.db.Where(&Setting{Key: key}).First(&s).Error; err != nil {
-		return fallback
+	if v, ok := a.settingsSnapshot()[key]; ok {
+		return v
 	}
-	return s.Value
+	return fallback
 }
 
 // settingBool 读取布尔开关，未配置时用 fallback。
@@ -444,17 +505,9 @@ func (a *App) settingInt(key string, fallback int) int {
 	return n
 }
 
-// settingsMap 一次性读出全部配置。
+// settingsMap 一次性读出全部配置（走快照缓存）。
 func (a *App) settingsMap() map[string]string {
-	var rows []Setting
-	if err := a.db.Find(&rows).Error; err != nil {
-		return map[string]string{}
-	}
-	m := make(map[string]string, len(rows))
-	for _, r := range rows {
-		m[r.Key] = r.Value
-	}
-	return m
+	return a.settingsSnapshot()
 }
 
 // saveSettings 以 upsert 方式写入配置。
@@ -468,6 +521,7 @@ func (a *App) saveSettings(kv map[string]string) error {
 			return fmt.Errorf("保存配置 %s 失败: %w", k, err)
 		}
 	}
+	a.invalidateSettings()
 	return nil
 }
 

@@ -1,13 +1,88 @@
 package cms
 
 import (
+	"crypto/subtle"
 	"fmt"
+	"log"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/gin-gonic/gin"
 )
+
+// installTokenKey 是安装令牌在 settings 表里的键名。
+const installTokenKey = "install_token"
+
+// installTokenMemory 在数据库尚未打开（安装前）时保存进程内的安装令牌。
+// 安装向导必须在连库之前防住公网访问，此时没有 settings 表可写，只能在
+// 进程内存里生成并打印到服务端日志。
+var installTokenMemory struct {
+	mu    sync.Mutex
+	value string
+}
+
+// installToken 返回安装向导的一次性令牌，供 router.go 接线（页面展示/校验）。
+// 数据库可用时优先读 settings；没有则生成 16 字节随机值，打印到服务端日志
+// 并尽力写回 settings。令牌只对能看到本机日志或数据库的管理员可见。
+func (a *App) installToken() string {
+	if a.db != nil {
+		if v := strings.TrimSpace(a.setting(installTokenKey, "")); v != "" {
+			return v
+		}
+	}
+	installTokenMemory.mu.Lock()
+	defer installTokenMemory.mu.Unlock()
+	if installTokenMemory.value != "" {
+		return installTokenMemory.value
+	}
+	installTokenMemory.value = randomHex(16)
+	log.Printf("安装令牌（首次安装访问 /install 时使用）：%s", installTokenMemory.value)
+	if a.db != nil {
+		if err := a.saveSettings(map[string]string{installTokenKey: installTokenMemory.value}); err != nil {
+			log.Printf("保存安装令牌到 settings 失败: %v", err)
+		}
+	}
+	return installTokenMemory.value
+}
+
+// installLocalRequest 判断请求是否来自本机（回环地址）。
+// 只解析 RemoteAddr，不看 X-Forwarded-For 等代理头：那些头可被客户端伪造，
+// 用它们判本机会让安装令牌形同虚设。
+func installLocalRequest(c *gin.Context) bool {
+	addr := strings.TrimSpace(c.Request.RemoteAddr)
+	host := addr
+	if h, _, err := net.SplitHostPort(addr); err == nil {
+		host = h
+	}
+	ip := net.ParseIP(strings.Trim(host, "[]"))
+	return ip != nil && ip.IsLoopback()
+}
+
+// installRequestAllowed 校验安装向导访问者：本机直连放行，否则必须携带
+// 正确的安装令牌（query 参数 token 或表单字段 token）。
+func (a *App) installRequestAllowed(c *gin.Context) bool {
+	if installLocalRequest(c) {
+		return true
+	}
+	token := strings.TrimSpace(c.Query("token"))
+	if token == "" {
+		token = strings.TrimSpace(c.PostForm("token"))
+	}
+	if token == "" {
+		return false
+	}
+	// 常量时间比较，避免按比较耗时逐位猜令牌。
+	return subtle.ConstantTimeCompare([]byte(token), []byte(a.installToken())) == 1
+}
+
+// denyInstall 返回统一的 403 文案：不区分「令牌错误」与「未提供」，
+// 避免给暴力猜令牌提供反馈。
+func denyInstall(c *gin.Context) {
+	c.String(http.StatusForbidden, "安装向导仅允许本机访问，或在 URL 后附加正确的安装令牌（?token=...）。")
+}
 
 // installGateMiddleware 在尚未安装时把除安装页与静态资源外的请求导到 /install。
 func (a *App) installGateMiddleware() gin.HandlerFunc {
@@ -53,22 +128,28 @@ func (a *App) installView(c *gin.Context, f dbForm, siteTitle, adminUser, adminM
 		demo = 0
 	}
 	return gin.H{
-		"csrf":      a.csrf(c),
-		"Drivers":   dbDrivers,
-		"Form":      f,
-		"SiteTitle": siteTitle,
-		"AdminUser": adminUser,
-		"AdminMail": adminMail,
-		"Demo":      demo,
-		"Error":     errMsg,
-		"Notice":    notice,
+		"csrf":         a.csrf(c),
+		"Drivers":      dbDrivers,
+		"Form":         f,
+		"SiteTitle":    siteTitle,
+		"AdminUser":    adminUser,
+		"AdminMail":    adminMail,
+		"Demo":         demo,
+		"Error":        errMsg,
+		"Notice":       notice,
+		"InstallToken": a.installToken(),
 	}
 }
 
 // installPage 渲染安装向导。
 func (a *App) installPage(c *gin.Context) {
+	// 已安装后安装向导整体关闭，统一 404，避免暴露安装入口。
 	if a.Installed() {
-		c.Redirect(http.StatusFound, "/admin")
+		a.publicNotFound(c)
+		return
+	}
+	if !a.installRequestAllowed(c) {
+		denyInstall(c)
 		return
 	}
 	f, title, user, mail, demo := a.installDefaults()
@@ -110,6 +191,14 @@ func installForm(c *gin.Context) (dbForm, string, string, string, int) {
 
 // installTest 只在表单里填写的连接参数上尝试连接，不写任何配置。
 func (a *App) installTest(c *gin.Context) {
+	if a.Installed() {
+		a.publicNotFound(c)
+		return
+	}
+	if !a.installRequestAllowed(c) {
+		denyInstall(c)
+		return
+	}
 	f, title, user, mail, demo := installForm(c)
 	dsn, err := buildDSN(f)
 	if err != nil {
@@ -137,7 +226,11 @@ func (a *App) installTest(c *gin.Context) {
 // installSubmit 写入配置、建表并初始化管理员与示例内容。
 func (a *App) installSubmit(c *gin.Context) {
 	if a.Installed() {
-		c.Redirect(http.StatusFound, "/admin")
+		a.publicNotFound(c)
+		return
+	}
+	if !a.installRequestAllowed(c) {
+		denyInstall(c)
 		return
 	}
 	f, siteTitle, adminUser, adminMail, demo := installForm(c)
@@ -203,6 +296,12 @@ func (a *App) installSubmit(c *gin.Context) {
 		return
 	}
 	SetPostPrefix(a.SiteSettings().PermalinkPrefix)
+	// 「是否已安装」以数据库为准：把 installed=1 和一次性令牌留在 settings 里，
+	// 之后重启即使运行配置丢失，也不会重新暴露安装向导。写失败只记日志，
+	// 本次进程仍按已安装处理，避免出现「表已建好却停在安装页」的死循环。
+	if err := a.saveSettings(map[string]string{"installed": "1", installTokenKey: a.installToken()}); err != nil {
+		log.Printf("写入安装标记失败（本次仍按已安装处理）: %v", err)
+	}
 	a.setInstalled(true)
 	a.SetFlash(c, "success", "安装完成，请使用刚刚设置的管理员账号登录。")
 	c.Redirect(http.StatusFound, "/admin/login")

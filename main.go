@@ -115,6 +115,7 @@ func main() {
 	<-quit
 
 	log.Println("正在关闭服务...")
+	app.FlushViews()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(ctx); err != nil {

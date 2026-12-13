@@ -130,9 +130,8 @@ func (a *App) publicPost(c *gin.Context) {
 		return
 	}
 
-	a.db.Model(&Post{}).Where("id = ?", p.ID).
-		UpdateColumn("views", gorm.Expr("views + ?", 1))
-	p.Views++
+	// 浏览数在内存里批量累计，避免每次 GET 都抢一次写锁；页面显示含未落库的增量。
+	p.Views += int64(a.recordView(p.ID))
 
 	var comments []Comment
 	a.db.Preload("User").
@@ -251,9 +250,8 @@ func (a *App) renderPageBySlug(c *gin.Context, slug string) bool {
 		return false
 	}
 
-	a.db.Model(&Post{}).Where("id = ?", p.ID).
-		UpdateColumn("views", gorm.Expr("views + ?", 1))
-	p.Views++
+	// 浏览数在内存里批量累计，避免每次 GET 都抢一次写锁；页面显示含未落库的增量。
+	p.Views += int64(a.recordView(p.ID))
 	a.publicRender(c, http.StatusOK, "front/page", gin.H{
 		"title":  p.Title,
 		"seo":    a.seoForPost(c, &p),

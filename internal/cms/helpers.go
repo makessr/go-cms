@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -366,8 +367,13 @@ func prepareUpload(fh *multipart.FileHeader) (*preparedUpload, error) {
 	}
 
 	head := data
-	if len(head) > 512 {
-		head = head[:512]
+	if len(head) > 1024 {
+		head = head[:1024]
+	}
+	// 只按扩展名放行等于把上传接口交给攻击者：把 html/svg/脚本改个后缀就能传。
+	// 这里按文件头魔数校验真实类型，和扩展名对不上直接拒绝。
+	if !detectedMatchesExt(data, ext) {
+		return nil, fmt.Errorf("文件 %s 的内容与扩展名 %s 不符，已拒绝", fh.Filename, ext)
 	}
 	out := &preparedUpload{
 		data:      data,
@@ -445,28 +451,61 @@ func putThumbnail(store Storage, key string, data []byte) string {
 	return thumbURL
 }
 
+// thumbEntry 是缩略图地址缓存项。
+type thumbEntry struct {
+	thumb string
+	at    time.Time
+}
+
+const (
+	thumbCacheTTL = 10 * time.Minute
+	thumbCacheMax = 4096
+)
+
 // thumbURL 返回列表展示用的图片地址：有缩略图用缩略图，否则回退原图。
 // 缩略图在上传时生成，命名规则是 <原名>-480.webp；老记录没有 ThumbURL，
 // 直接按原图返回，不需要回填数据。
+// 列表页每张图都会调一次，结果按 URL 缓存 10 分钟，避免每次渲染都查库。
 func (a *App) thumbURL(raw string) string {
 	raw = strings.TrimSpace(raw)
 	if raw == "" || a.db == nil {
 		return raw
 	}
+	a.thumbMu.Lock()
+	if e, ok := a.thumbKV[raw]; ok && time.Since(e.at) < thumbCacheTTL {
+		a.thumbMu.Unlock()
+		return e.thumb
+	}
+	a.thumbMu.Unlock()
+
+	resolved := raw
 	var m Media
-	if err := a.db.Where("url = ?", raw).First(&m).Error; err != nil {
-		return raw
+	if err := a.db.Where("url = ?", raw).First(&m).Error; err == nil && m.ThumbURL != "" {
+		resolved = m.ThumbURL
 	}
-	if m.ThumbURL != "" {
-		return m.ThumbURL
+
+	a.thumbMu.Lock()
+	if a.thumbKV == nil || len(a.thumbKV) >= thumbCacheMax {
+		a.thumbKV = make(map[string]thumbEntry, 64)
 	}
-	return raw
+	a.thumbKV[raw] = thumbEntry{thumb: resolved, at: time.Now()}
+	a.thumbMu.Unlock()
+	return resolved
+}
+
+// invalidateThumbCache 在媒体被替换或删除后清空缩略图缓存。
+func (a *App) invalidateThumbCache() {
+	a.thumbMu.Lock()
+	a.thumbKV = nil
+	a.thumbMu.Unlock()
 }
 
 // replaceMedia 用新文件替换已有媒体记录：同类型文件复用原对象地址，
 // 类型变了则写新对象并删除旧对象，保证已发布文章里的链接不失效。
 // 返回 true 表示地址发生了变化。
 func (a *App) replaceMedia(m *Media, fh *multipart.FileHeader) (bool, error) {
+	defer a.invalidateThumbCache()
+
 	prepared, err := prepareUpload(fh)
 	if err != nil {
 		return false, err
@@ -513,6 +552,29 @@ func (a *App) replaceMedia(m *Media, fh *multipart.FileHeader) (bool, error) {
 	return changed, nil
 }
 
+// detectedMatchesExt 用文件头魔数判断内容与扩展名是否一致。
+// 不依赖 http.DetectContentType：它对 webp 识别不稳，pdf 又只认文件开头。
+func detectedMatchesExt(data []byte, ext string) bool {
+	switch ext {
+	case ".jpg", ".jpeg":
+		return len(data) >= 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF
+	case ".png":
+		return bytes.HasPrefix(data, []byte{0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A})
+	case ".gif":
+		return bytes.HasPrefix(data, []byte("GIF87a")) || bytes.HasPrefix(data, []byte("GIF89a"))
+	case ".webp":
+		return len(data) >= 12 && string(data[0:4]) == "RIFF" && string(data[8:12]) == "WEBP"
+	case ".pdf":
+		// PDF 规范允许 %PDF- 出现在文件前 1024 字节内。
+		head := data
+		if len(head) > 1024 {
+			head = head[:1024]
+		}
+		return bytes.Contains(head, []byte("%PDF-"))
+	}
+	return false
+}
+
 func detectMime(head []byte, ext string) string {
 	detected := "application/octet-stream"
 	if len(head) > 0 {
@@ -535,6 +597,7 @@ func (a *App) deleteMediaFile(m *Media) error {
 	if m == nil || m.FileName == "" {
 		return nil
 	}
+	defer a.invalidateThumbCache()
 	store, err := a.newStorage()
 	if err != nil {
 		return err

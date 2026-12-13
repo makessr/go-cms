@@ -367,6 +367,7 @@ func (a *App) settingsKVFromForm(c *gin.Context) map[string]string {
 		"site_keywords":                 strings.TrimSpace(c.PostForm("site_keywords")),
 		"site_url":                      strings.TrimRight(strings.TrimSpace(c.PostForm("site_url")), "/"),
 		"admin_email":                   strings.TrimSpace(c.PostForm("admin_email")),
+		"trusted_proxies":               strings.TrimSpace(c.PostForm("trusted_proxies")),
 		"footer_text":                   truncateRunes(strings.TrimSpace(c.PostForm("footer_text")), 500),
 		"footer_links":                  truncateRunes(strings.TrimSpace(c.PostForm("footer_links")), 1200),
 		"comments_enabled":              formFlag(c, "comments_enabled"),
@@ -560,6 +561,11 @@ func (a *App) adminSettingsSave(c *gin.Context) {
 	kv := a.settingsKVFromForm(c)
 	if kv["site_title"] == "" {
 		a.SetFlash(c, "error", "站点标题不能为空")
+		c.Redirect(http.StatusFound, "/admin/settings")
+		return
+	}
+	if err := validateTrustedProxies(kv["trusted_proxies"]); err != nil {
+		a.SetFlash(c, "error", err.Error())
 		c.Redirect(http.StatusFound, "/admin/settings")
 		return
 	}

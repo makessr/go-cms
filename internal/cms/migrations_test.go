@@ -24,6 +24,13 @@ func TestSchemaMigrationsRecorded(t *testing.T) {
 		}
 	}
 
+	if !schemaStepsAreOrdered() {
+		t.Fatal("schemaSteps 版本号未按升序排列")
+	}
+	if last := schemaSteps[len(schemaSteps)-1]; last.Version != SchemaVersion {
+		t.Fatalf("最后一步迁移版本 = %d，与 SchemaVersion %d 不一致", last.Version, SchemaVersion)
+	}
+
 	var row Setting
 	if err := a.db.Where(&Setting{Key: "schema_version"}).First(&row).Error; err != nil {
 		t.Fatalf("读取 schema_version 失败: %v", err)

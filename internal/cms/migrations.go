@@ -49,12 +49,33 @@ var schemaSteps = []schemaStep{
 		// 否则站点上还留着一批会 301 的链接。
 		return a.migratePageRootURL()
 	}},
+	{Version: 13, Name: "media-url-index", Up: func(_ *App, db *gorm.DB) error {
+		// thumbURL 每次展示都要按 url 反查缩略图，没索引时是全表扫描。
+		// AutoMigrate 通常已经建好索引，这里只兜住跳过 AutoMigrate 的老库。
+		if db.Migrator().HasIndex(&Media{}, "idx_media_url") {
+			return nil
+		}
+		return db.Migrator().CreateIndex(&Media{}, "idx_media_url")
+	}},
+}
+
+// schemaStepsAreOrdered 校验迁移步骤版本号严格升序，避免乱序登记导致漏跑。
+func schemaStepsAreOrdered() bool {
+	for i := 1; i < len(schemaSteps); i++ {
+		if schemaSteps[i].Version <= schemaSteps[i-1].Version {
+			return false
+		}
+	}
+	return true
 }
 
 // applySchemaMigrations 在 AutoMigrate 之后补齐未执行的迁移记录。
 // 老库第一次升级到带 ledger 的版本时，会把已有 schema_version 之前的步骤登记为已应用，
 // 避免重复跑历史数据迁移。
 func (a *App) applySchemaMigrations() error {
+	// 迁移会直接写 Setting 表（URL 重写、右栏布局补模块），结束时失效配置快照。
+	defer a.invalidateSettings()
+
 	var applied []SchemaMigration
 	if err := a.db.Order("version").Find(&applied).Error; err != nil {
 		return fmt.Errorf("读取迁移记录失败: %w", err)
@@ -166,3 +187,4 @@ func (a *App) migratePageRootURL() error {
 	}
 	return nil
 }
+

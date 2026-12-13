@@ -284,7 +284,7 @@ func TestCompletePayNotifiesBuyer(t *testing.T) {
 		t.Fatalf("创建订单失败: %v", err)
 	}
 
-	changed, err := a.completePay("epay", o.OrderNo, "T20261209001", "alipay", "")
+	changed, err := a.completePay("epay", o.OrderNo, "T20261209001", "alipay", "99.00")
 	if err != nil || !changed {
 		t.Fatalf("completePay = %v, %v；期望首次成功", changed, err)
 	}
@@ -296,7 +296,7 @@ func TestCompletePayNotifiesBuyer(t *testing.T) {
 		t.Fatalf("支付通知文案不对: %q", n.Subject)
 	}
 	// 重复通知不应再发第二条。
-	changed, err = a.completePay("epay", o.OrderNo, "T20261209001", "alipay", "")
+	changed, err = a.completePay("epay", o.OrderNo, "T20261209001", "alipay", "99.00")
 	if err != nil || changed {
 		t.Fatalf("重复通知应幂等: changed=%v err=%v", changed, err)
 	}

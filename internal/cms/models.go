@@ -280,9 +280,9 @@ type Media struct {
 	Size         int64
 	Width        int
 	Height       int
-	URL          string `gorm:"size:500;not null"`
-	ThumbURL     string `gorm:"size:500"` // 列表缩略图地址，空表示没有缩略图、展示时回退 URL
-	Storage      string `gorm:"size:20"`  // 存放的存储驱动：local/s3/oss/qiniu
+	URL          string `gorm:"size:500;not null;index"` // 缩略图查找按 url 命中
+	ThumbURL     string `gorm:"size:500"`                // 列表缩略图地址，空表示没有缩略图、展示时回退 URL
+	Storage      string `gorm:"size:20"`                 // 存放的存储驱动：local/s3/oss/qiniu
 	UploaderID   uint   `gorm:"index"`
 	CreatedAt    time.Time
 }

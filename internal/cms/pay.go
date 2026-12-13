@@ -521,11 +521,12 @@ func (a *App) completePay(provider, orderNo, tradeNo, channel, amountYuan string
 	if o.Provider != "" && o.Provider != provider {
 		return false, fmt.Errorf("订单 %s 的支付来源是 %s，与回调 %s 不符", orderNo, o.Provider, provider)
 	}
-	if amountYuan != "" {
-		paid := parseYuanToCents(amountYuan)
-		if paid < 0 || paid != o.Total {
-			return false, fmt.Errorf("订单 %s 金额不符：回调 %s，应付 %s", orderNo, amountYuan, moneyYuan(o.Total))
-		}
+	// 金额必须参与核对：空金额意味着一分钱都没对上，不能跳过校验。
+	// 否则支付网关漏传金额（或被伪造回调省掉金额参数）时，订单会绕过
+	// 金额比对直接变成已付款，等于白拿订单。
+	paid := parseYuanToCents(amountYuan)
+	if paid < 0 || paid != o.Total {
+		return false, fmt.Errorf("订单 %s 金额不符：回调 %q，应付 %s", orderNo, amountYuan, moneyYuan(o.Total))
 	}
 	if o.Status != OrderPending {
 		if o.Status == OrderPaid || o.Status == OrderShipped || o.Status == OrderDone {
