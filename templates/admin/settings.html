@@ -44,6 +44,11 @@
       </label>
     </div>
     <label class="field">
+      <span>可信反向代理</span>
+      <input type="text" name="trusted_proxies" value="{{index .settings "trusted_proxies"}}" placeholder="127.0.0.1,::1（留空只信任本机代理）">
+      <small class="hint">只有来自这些地址的 X-Forwarded-For 才会被采信，支持 IP 或 CIDR，多级代理用英文逗号分隔。修改后需重启进程生效。</small>
+    </label>
+    <label class="field">
       <span>SEO 关键词</span>
       <input type="text" name="site_keywords" value="{{index .settings "site_keywords"}}" placeholder="用英文逗号分隔">
     </label>

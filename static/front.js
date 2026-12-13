@@ -43,14 +43,20 @@
   if (veil) veil.addEventListener("click", function () { setRail(false); });
   if (rail) {
     rail.addEventListener("click", function (event) {
+      // 箭头只负责展开子菜单，不让它触发“点链接关闭抽屉”，否则手机上一点就收起
+      if (event.target.closest("[data-rail-caret]")) return;
       if (event.target.closest("a")) setRail(false);
     });
   }
   document.addEventListener("keydown", function (event) {
     if (event.key === "Escape") setRail(false);
   });
+  var railResizeTimer = null;
   window.addEventListener("resize", function () {
-    if (window.innerWidth > 1024) setRail(false);
+    if (railResizeTimer) window.clearTimeout(railResizeTimer);
+    railResizeTimer = window.setTimeout(function () {
+      if (window.innerWidth > 1024) setRail(false);
+    }, 150);
   });
 
   // 关闭提示条

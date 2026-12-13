@@ -57,11 +57,12 @@
     <h2>注册趋势（近 14 天）</h2>
     <a class="card-link" href="/admin/users">全部用户</a>
   </header>
-  <div class="bar-chart" role="img" aria-label="近 14 天每日注册人数">
+  <div class="bar-chart" role="list" aria-label="近 14 天每日注册人数">
     {{range .regBars}}
-    <div class="bar-col" title="{{.day}}：{{.count}} 人">
-      <span class="bar" style="height: {{.pct}}%"></span>
-      <span class="bar-tick">{{.count}}</span>
+    <div class="bar-col" role="listitem" aria-label="{{.day}}：{{.count}} 人" title="{{.day}}：{{.count}} 人">
+      <span class="bar" style="height: {{.pct}}%" aria-hidden="true"></span>
+      <span class="bar-tick" aria-hidden="true">{{.count}}</span>
+      <span class="sr-only">{{.day}}：{{.count}} 人</span>
     </div>
     {{end}}
   </div>

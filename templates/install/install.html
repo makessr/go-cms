@@ -8,6 +8,7 @@
 
   <form method="post" action="/install">
     {{.csrf}}
+    {{if .InstallToken}}<input type="hidden" name="token" value="{{.InstallToken}}">{{end}}
 
     <div class="driver-grid">
       {{range .Drivers}}
