@@ -768,6 +768,29 @@ PostgreSQL：本机 Docker Hub 直连拉取镜像失败（`registry-1.docker.io 
 
 构建与部署：`scripts/build.ps1`（Windows，支持 `-Targets`、`-Version`、`-NoArchive`）与 `scripts/build.sh` 用 `CGO_ENABLED=0 -trimpath -ldflags "-s -w"` 产出 windows/amd64、linux/amd64、linux/arm64 三个目录与压缩包，把模板、静态资源、主题、`assets/`、`DEPLOY.md` 一并打进去。实测 `dist/gocms-windows-amd64.zip` 18.2 MB、`dist/gocms-linux-amd64.tar.gz` 17.2 MB。`DEPLOY.md` 覆盖产物结构、环境变量、三种数据库、systemd 与 Windows 服务、Nginx 反向代理（含 `X-Forwarded-Proto` 与上传体积）、备份升级、上线安全清单和排查表。
 
+## 内容标签侧栏与标签页
+
+- 首页、文章页与分类归档的右栏新增「热门标签」模块：按已发布文章数倒序取前 12 个，标签胶囊链到 `/tag/:slug`，底部「全部标签」链到新增的 `/tags` 页（全量标签 + 文章数，空态有提示）。模块走现有侧栏管线，后台「设置 → 侧栏」可按页面类型排序、勾选或关闭；独立页面默认不挂，仍可手动勾选。
+- 数据取自已发布的 `posts` 与 `post_tags`，草稿和独立页面上的标签不计入；结果复用 `frontSidebarData` 的 30 秒缓存，文章发布/删除后最多延迟 30 秒刷新。
+- 迁移 14（`content-tags-sidebar`，`Version: 14`）给已显式保存过布局的 `home` / `post` / `archive` 追加 `post_tags:99`，空值、`none` 与已含该模块的布局不动；新装站点的默认布局直接带 `post_tags`。升级后无需手工改设置。
+- 英文界面补齐两条文案；`README.md` 特性列表同步。
+- 验证：`internal/cms/tags_public_test.go` 覆盖计数（只算已发布文章）、首页/文章/分类三处侧栏渲染、`/tags` 页与迁移幂等；`go test ./internal/cms -run 'TestParseSidebarLayout|TestContentTags|TestMigrateContentTagsSidebar'` 通过，全量 `go test ./...` 通过。
+
+## 社区指南
+
+- 新增 `/community/guide` 指南索引页：读取「使用帮助」标签下的社区问题，按创建顺序排列，显示序号、预计阅读分钟、标题、摘要、标签与作者；每篇教程仍是普通问题，可直接评论、搜索并出现在标签页。
+- 社区首页头部加「社区指南」入口，带「使用帮助」标签的问题在列表和详情页显示「指南」徽章；英文界面补齐对应文案。
+- 线上库已写入 11 篇按功能拆分的图文教程（入门、内容发布、分类标签、媒体库、页面菜单、社区问答、通知私信、评论审核、商城订单、优惠券退款、站点设置与备份），并把「社区指南」菜单从 `/community/tags` 指向 `/community/guide`。
+- 验证：`TestCommunityGuide` 覆盖指南页只收「使用帮助」标签、社区页入口与徽章；`go test ./internal/cms -run 'Community|Guide'` 通过，11 篇详情页均返回 200，`/community/guide` 与菜单链接线上实测 200。
+- 注意：教程正文是线上数据，不在迁移里；全新安装的站点指南页为空，需要按需导入内容。
+
+## 自定义文件选择与下拉
+
+- 前台资料设置、后台用户/资料/备份页的文件选择不再显示浏览器原生的「选择文件 / 未选择文件」：`.file-pick` 用透明原生 input 覆盖整行，自绘蓝色按钮，选中后由 JS 显示真实文件名；仍保留原生 input 的表单提交能力。
+- 前台与后台所有普通 `<select>`（语言、存储驱动、角色、状态筛选等）展开时改为站点自绘面板：原生 select 继续负责表单值、`change` 事件和键盘操作，脚本只拦截 `mousedown` / `click`，按选项生成固定定位的 `.pick-menu`；支持方向键、Enter/Space、Esc、点击外部关闭，窗口缩放时重新定位。
+- 未引入依赖、未新增构建步骤；安装向导的独立页面不加载 `admin.js`，其 `pg_ssl` 仍是原生 select。
+- 验证：Edge headless 预览前台/后台控件；CDP 真实鼠标点击验证下拉展开、选项点击后 `select.value` 与 `change` 事件同步、菜单关闭；线上首页语言下拉实测 `menus=1`、2 个选项。`static/front.js`、`static/admin.js` 通过 `node --check`。
+
 ## 后续可以做的
 
 1. 从 SQLite / MySQL 迁移数据到另一种数据库的向导（目前只有备份包恢复，且要求同版本表结构）
@@ -783,6 +806,7 @@ PostgreSQL：本机 Docker Hub 直连拉取镜像失败（`registry-1.docker.io 
 11. 账号安全：恢复码已完成（迁移 7）；剩余备用邮箱、异地登录告警
 
 > 已完成：安装向导与 SQLite / MySQL / PostgreSQL 支持、200 篇 Markdown 教程示例、主题系统（`themes/` 目录 + 外观设置）、富文本编辑器、媒体库批量删除与替换、菜单二级子菜单与拖拽排序、菜单与侧栏开关、侧栏小部件自定义标题/内容、批量操作/版本历史/自动保存、固定链接与 SEO 字段、后台与前台中/英界面、缓存层、后台 UI 视觉升级、编辑器上传与媒体库选择、对象存储、社区通知/@ 提醒/关注/举报/私信、敏感词正则与白名单、通知偏好与邮件通知、敏感词命中记录、私信黑名单与搜索、相对时间与剩余文案翻译、按页面类型配置侧栏模块、多条站点公告、侧栏顺序 ↑↓ 调整、SQLite 备份下载与恢复、静态资源内容指纹与 ETag/304、通知邮件合并与 HTML 版本 + 退订链接、敏感词命中聚合与 CSV 导出、前台外观对齐参考站（固定左栏 + 单列大条目 + 悬浮工具条）、用户头像上传与站长/编辑/作者/普通用户/游客身份徽章、成员资料页 `/u/:username`、示例内容整理（200 篇教程转草稿、保留的 10 篇配封面图、横幅与公告改指向现存文章、截图更新）、MySQL 8.4 真实联调与方言修正（保留字、按天统计、备份分支）、跨数据库集成测试、反向代理下的 Secure Cookie、SMTP 真实投递实测、跨平台构建脚本与 `DEPLOY.md` 部署手册、商城（商品 / 下单 / 库存扣减与回补 / 后台订单处理）、在线支付（易支付通用网关 + 虎皮椒，验签 / 金额校验 / 幂等回调 / 二维码轮询）、首页信息流滚动到底自动加载（保留按钮与分页兜底）、前台页面尺寸与标题字号一致性修正、订单单向状态机与退款（退款说明、二次确认、可选的库存回补、退款流水）、MySQL / PostgreSQL 逻辑备份与在线恢复、商城运费与优惠券（满额免运费、金额/百分比券、次数与有效期校验、条件更新防超发、取消退券 / 退款不退券）、PostgreSQL 16 容器真实联调、按天统计的本地时区修正、版本号注入与 `gocms version`、schema 版本降级保护、升级前自动备份、每日定时备份与保留/校验/异地目录、后台订单 CSV 与按天对账报表、举报 CSV 导出与「全部」筛选修复、可编辑邮件模板与发信记录、SEO 设置页（sitemap 开关/分类标签/RSS 条数/robots/JSON-LD）与 sitemap ETag、搜索 `LIKE` 转义与 noindex、SQLite FTS5 中文搜索索引（trigram，迁移 5 `search-fts` + `gocms reindex`，3 字以上走索引、短词回退 LIKE）、TOTP 两步验证与登录审计（迁移 6 `auth-2fa-audit`，后台与前台双阶段登录 + `login_logs` 审计页）、两步验证恢复码（迁移 7 `auth-recovery-codes`，10 个一次性码、SHA-256 哈希、单次使用、登录可替代动态码）。
+
 
 ## 2026-12-13 安全与性能加固
 
