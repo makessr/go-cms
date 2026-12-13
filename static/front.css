@@ -1600,6 +1600,26 @@ html[data-theme="dark"] .prose pre { background: #0f0f12; border-color: #2b2b31;
 
 .prose img { margin: 1.4em auto; border-radius: var(--r-sm); }
 
+/* 正文里的音视频：别按原始尺寸撑破正文栏 */
+.prose video,
+.reader-body video {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  margin: 1.4em 0;
+  border-radius: var(--r-sm);
+  background: #000;
+}
+
+.prose audio,
+.reader-body audio {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  margin: 1.2em 0 1.4em;
+}
+
 .prose hr { margin: 2em 0; border: 0; border-top: 1px solid var(--line); }
 
 .prose table { width: 100%; border-collapse: collapse; margin: 1.2em 0; font-size: 13.5px; }
