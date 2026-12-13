@@ -37,11 +37,15 @@
           <input type="text" name="avatar" value="{{.user.Avatar}}" placeholder="/uploads/avatar.png 或 https://…">
           <small class="hint">留空时前台显示姓名首字。支持站内路径或图片外链。</small>
         </label>
-        <label class="field">
+        <div class="field">
           <span>上传头像</span>
-          <input type="file" name="avatar_file" accept="image/*">
+          <label class="file-pick">
+            <span class="file-pick-btn">选择图片</span>
+            <span class="file-pick-name" data-file-name data-empty="未选择文件">未选择文件</span>
+            <input class="file-pick-input" type="file" name="avatar_file" accept="image/*">
+          </label>
           <small class="hint">上传后会自动替换上面的头像地址。</small>
-        </label>
+        </div>
         <label class="field">
           <span>个人简介</span>
           <textarea name="bio" rows="4">{{.user.Bio}}</textarea>

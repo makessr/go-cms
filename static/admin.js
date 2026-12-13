@@ -1527,3 +1527,178 @@
   window.addEventListener("resize", sync);
   sync();
 })();
+
+// 自定义文件选择：选中后显示文件名，而不是浏览器原生的“未选择文件”。
+(function () {
+  document.addEventListener("change", function (event) {
+    var input = event.target;
+    if (!input || input.type !== "file" || !input.classList || !input.classList.contains("file-pick-input")) return;
+    var pick = input.closest ? input.closest(".file-pick") : null;
+    var name = pick ? pick.querySelector("[data-file-name]") : null;
+    if (!name) return;
+    var files = input.files;
+    if (!files || !files.length) {
+      name.textContent = name.getAttribute("data-empty") || "未选择文件";
+    } else if (files.length === 1) {
+      name.textContent = files[0].name;
+    } else {
+      name.textContent = files.length + " 个文件";
+    }
+  });
+})();
+
+// 自定义下拉：保留原生 select 负责表单值和键盘，只替换展开的选项面板。
+(function () {
+  var menu = null;
+  var owner = null;
+  var active = -1;
+
+  function close() {
+    if (menu && menu.parentNode) menu.parentNode.removeChild(menu);
+    if (owner) owner.setAttribute("aria-expanded", "false");
+    menu = null;
+    owner = null;
+    active = -1;
+  }
+
+  function place() {
+    if (!menu || !owner) return;
+    var r = owner.getBoundingClientRect();
+    var mw = menu.offsetWidth;
+    var mh = menu.offsetHeight;
+    var left = r.left;
+    if (left + mw > window.innerWidth - 8) left = window.innerWidth - mw - 8;
+    if (left < 8) left = 8;
+    var top = r.bottom + 4;
+    if (top + mh > window.innerHeight - 8) {
+      var above = r.top - mh - 4;
+      if (above >= 8) top = above;
+    }
+    menu.style.left = left + "px";
+    menu.style.top = top + "px";
+  }
+
+  function paint() {
+    if (!menu) return;
+    Array.prototype.forEach.call(menu.children, function (el, i) {
+      el.classList.toggle("is-active", i === active);
+    });
+  }
+
+  function choose(sel, index) {
+    var opt = sel.options[index];
+    if (!opt) return;
+    close();
+    if (sel.value !== opt.value) {
+      sel.value = opt.value;
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    sel.focus();
+  }
+
+  function open(sel, start) {
+    close();
+    if (!sel || sel.disabled || sel.multiple || sel.size > 1 || !sel.options.length) return;
+    owner = sel;
+    menu = document.createElement("div");
+    menu.className = "pick-menu";
+    menu.setAttribute("role", "listbox");
+    Array.prototype.forEach.call(sel.options, function (opt, i) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "pick-option";
+      b.setAttribute("role", "option");
+      b.setAttribute("aria-selected", opt.selected ? "true" : "false");
+      b.textContent = opt.text;
+      b.addEventListener("mousedown", function (e) { e.preventDefault(); });
+      b.addEventListener("click", function (e) { e.preventDefault(); choose(sel, i); });
+      menu.appendChild(b);
+    });
+    document.body.appendChild(menu);
+    menu.style.minWidth = Math.round(sel.getBoundingClientRect().width) + "px";
+    sel.setAttribute("aria-expanded", "true");
+    active = typeof start === "number" ? start : sel.selectedIndex;
+    if (active < 0) active = 0;
+    if (active >= menu.children.length) active = menu.children.length - 1;
+    paint();
+    place();
+    scrollActive();
+  }
+
+  function scrollActive() {
+    if (!menu || !menu.children[active]) return;
+    var el = menu.children[active];
+    var top = el.offsetTop;
+    var bottom = top + el.offsetHeight;
+    if (top < menu.scrollTop) menu.scrollTop = top;
+    else if (bottom > menu.scrollTop + menu.clientHeight) menu.scrollTop = bottom - menu.clientHeight;
+  }
+
+  function move(delta) {
+    if (!menu) return;
+    var n = menu.children.length;
+    if (!n) return;
+    active = (active + delta + n) % n;
+    paint();
+    scrollActive();
+  }
+
+  function enhance(sel) {
+    if (sel.getAttribute("data-pick-ready")) return;
+    sel.setAttribute("data-pick-ready", "1");
+    sel.setAttribute("aria-haspopup", "listbox");
+    sel.setAttribute("aria-expanded", "false");
+
+    sel.addEventListener("mousedown", function (e) {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      sel.focus();
+      if (owner === sel) close();
+      else open(sel);
+    });
+    sel.addEventListener("click", function (e) { e.preventDefault(); });
+
+    sel.addEventListener("keydown", function (e) {
+      var key = e.key;
+      if (owner !== sel) {
+        if (key === "Enter" || key === " " || key === "ArrowDown" || key === "ArrowUp") {
+          e.preventDefault();
+          open(sel, sel.selectedIndex + (key === "ArrowUp" ? -1 : 0));
+        }
+        return;
+      }
+      if (key === "Escape") { e.preventDefault(); close(); }
+      else if (key === "ArrowDown") { e.preventDefault(); move(1); }
+      else if (key === "ArrowUp") { e.preventDefault(); move(-1); }
+      else if (key === "Enter" || key === " ") { e.preventDefault(); choose(sel, active); }
+      else if (key === "Tab") { close(); }
+    });
+
+    sel.addEventListener("blur", function () {
+      if (owner !== sel) return;
+      setTimeout(function () { if (owner === sel) close(); }, 0);
+    });
+
+    sel.addEventListener("change", function () {
+      if (owner === sel) open(sel);
+    });
+  }
+
+  document.addEventListener("mousedown", function (e) {
+    if (!menu) return;
+    if (menu.contains(e.target) || owner === e.target) return;
+    close();
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && menu) close();
+  });
+
+  window.addEventListener("resize", function () { if (menu) place(); });
+  window.addEventListener("scroll", close);
+  document.addEventListener("reset", close, true);
+
+  Array.prototype.forEach.call(document.querySelectorAll("select"), function (sel) {
+    if (!sel.multiple && sel.size <= 1) enhance(sel);
+  });
+})();

@@ -98,10 +98,14 @@
   {{end}}
   <form method="post" action="/admin/backup/restore" enctype="multipart/form-data" class="form" data-confirm="确定用这个备份覆盖当前站点数据吗？">
     {{.csrf}}
-    <label class="field">
+    <div class="field">
       <span>备份文件</span>
-      <input type="file" name="file" accept=".zip,.enc" required>
-    </label>
+      <label class="file-pick">
+        <span class="file-pick-btn">选择备份文件</span>
+        <span class="file-pick-name" data-file-name data-empty="未选择文件">未选择文件</span>
+        <input class="file-pick-input" type="file" name="file" accept=".zip,.enc" required>
+      </label>
+    </div>
     <div class="form-actions">
       <button type="submit" class="btn btn-danger">上传并恢复</button>
     </div>
