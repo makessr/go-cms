@@ -1,0 +1,49 @@
+{{define "content"}}
+{{$u := .settingsUser}}
+<header class="page-head page-head-row">
+  <div>
+    <p class="eyebrow">{{T .lang `账号设置`}}</p>
+    <h1 class="page-title">{{T .lang `资料设置`}}</h1>
+    <p class="page-desc">{{T .lang `上传头像后，会显示在个人主页、评论和社区里。`}}</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn is-ghost" href="/u/{{$u.Username}}">{{T .lang `查看我的资料`}}</a>
+    <a class="btn is-ghost" href="/settings/security">{{T .lang `安全设置`}}</a>
+  </div>
+</header>
+
+<section class="panel is-padded" id="avatar">
+  <h2 class="panel-title">{{T .lang `头像`}}</h2>
+  <div class="avatar-setting">
+    <span class="avatar is-lg{{if $u.Avatar}} has-img{{end}}">
+      {{if $u.Avatar}}<img src="{{$u.Avatar}}" alt="{{$u.Name}}" referrerpolicy="no-referrer">{{else}}{{initial $u.Name}}{{end}}
+    </span>
+    <div class="avatar-setting-body">
+      <p class="field-hint">{{T .lang `支持 JPG、PNG、GIF、WebP，最大 10MB；方图效果最好。`}}</p>
+      <form method="post" action="/settings/profile/avatar" enctype="multipart/form-data" class="stack">
+        {{$.csrf}}
+        <div class="field">
+          <span class="field-label">{{T .lang `头像图片`}}</span>
+          <label class="file-pick">
+            <span class="file-pick-btn">{{T .lang `选择图片`}}</span>
+            <span class="file-pick-name" data-file-name data-empty="{{T .lang `未选择文件`}}">{{T .lang `未选择文件`}}</span>
+            <input class="file-pick-input" type="file" name="avatar_file" accept="image/jpeg,image/png,image/gif,image/webp" required>
+          </label>
+        </div>
+        <div class="form-actions">
+          <button class="btn is-primary" type="submit">{{T .lang `上传头像`}}</button>
+        </div>
+      </form>
+      {{if $u.Avatar}}
+      <form method="post" action="/settings/profile/avatar" class="stack">
+        {{$.csrf}}
+        <input type="hidden" name="remove_avatar" value="1">
+        <div class="form-actions">
+          <button class="btn is-ghost" type="submit">{{T .lang `移除头像`}}</button>
+        </div>
+      </form>
+      {{end}}
+    </div>
+  </div>
+</section>
+{{end}}

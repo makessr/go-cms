@@ -1600,8 +1600,6 @@ html[data-theme="dark"] .prose pre { background: #0f0f12; border-color: #2b2b31;
 
 .prose img { margin: 1.4em auto; border-radius: var(--r-sm); }
 
-}
-
 .prose hr { margin: 2em 0; border: 0; border-top: 1px solid var(--line); }
 
 .prose table { width: 100%; border-collapse: collapse; margin: 1.2em 0; font-size: 13.5px; }
@@ -2204,11 +2202,19 @@ html[data-theme="dark"] .prose pre { background: #0f0f12; border-color: #2b2b31;
 .profile-row-main { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profile-row-meta { flex: none; font-size: 12px; color: var(--muted-2); }
 
+/* 资料设置：头像上传 */
+.avatar-setting { display: flex; align-items: flex-start; gap: 20px; }
+.avatar-setting .avatar.is-lg { width: 96px; height: 96px; border-radius: 24px; font-size: 32px; }
+.avatar-setting-body { flex: 1; min-width: 0; display: grid; gap: 14px; }
+.avatar-setting-body .field-hint { margin: 0; }
+
 @media (max-width: 700px) {
+  .avatar-setting { flex-direction: column; align-items: flex-start; }
   .profile-head { flex-direction: column; }
   .profile-stats { grid-template-columns: repeat(2, 1fr); }
   .profile-row { flex-direction: column; align-items: flex-start; gap: 4px; }
 }
+
 
 /* ============================================================
    商城：商品列表、详情、下单表单、订单

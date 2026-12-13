@@ -10,6 +10,7 @@
       <p class="profile-handle">@{{$p.Username}} {{template "role-badge" $p.Role}}</p>
       {{if $p.Bio}}<p class="profile-bio">{{$p.Bio}}</p>{{else}}<p class="profile-bio muted">{{T .lang `这个人还没有写简介。`}}</p>{{end}}
       <p class="profile-join">{{T .lang `加入于`}} {{date $p.CreatedAt}}</p>
+      {{if .isSelf}}<p class="profile-join"><a class="btn is-ghost" href="/settings/profile">{{T .lang `编辑头像`}}</a></p>{{end}}
     </div>
   </div>
   <dl class="profile-stats">

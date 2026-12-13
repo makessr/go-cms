@@ -101,6 +101,9 @@ func (a *App) buildRouter() *gin.Engine {
 	r.POST("/settings/security/2fa/disable", a.front2FADisable)
 	r.POST("/settings/security/2fa/recovery", a.front2FARecoveryGenerate)
 
+	// 前台资料设置：注册会员上传或移除头像。
+	r.GET("/settings/profile", a.frontProfileSettingsPage)
+	r.POST("/settings/profile/avatar", a.frontProfileAvatarSave)
 
 	// 邮件退订：链接里带签名令牌，不需要登录。
 	r.GET("/unsubscribe", a.unsubscribePage)
