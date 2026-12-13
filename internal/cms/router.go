@@ -57,6 +57,7 @@ func (a *App) buildRouter() *gin.Engine {
 
 	// 社区
 	r.GET("/community", a.communityHome)
+	r.GET("/community/guide", a.communityGuide)
 	r.GET("/community/ask", a.communityAskGet)
 	r.POST("/community/ask", a.communityAskPost)
 	r.GET("/community/q/:id", a.communityQuestion)

@@ -1,0 +1,53 @@
+{{define "content"}}
+<div class="page-head">
+  <p class="eyebrow">{{T $.lang `社区`}} · {{T $.lang `指南`}}</p>
+  <div class="page-head-row">
+    <div>
+      <h1 class="page-title">{{T $.lang `社区指南`}}</h1>
+      <p class="page-desc">{{T $.lang `把站点常用的功能拆成一篇篇教程：先读入门，再按需要跳到对应功能。每篇都可以直接评论提问。`}}</p>
+    </div>
+    <div class="form-actions">
+      <a class="btn" href="/community">{{T $.lang `返回社区`}}</a>
+      <a class="btn is-primary" href="/community/ask">{{T $.lang `我要提问`}}</a>
+    </div>
+  </div>
+</div>
+
+<div class="seg-row">
+  <div class="seg">
+    <span class="is-on">{{T $.lang `全部指南`}}</span>
+  </div>
+  <div class="seg-right">
+    <span class="section-note">{{len .guides}} {{T $.lang `篇`}} · {{T $.lang `按功能分册，建议按顺序阅读`}}</span>
+  </div>
+</div>
+
+{{if .guides}}
+<div class="q-list">
+  {{range $i, $g := .guides}}
+  <article class="q-card">
+    <div class="q-stats">
+      <strong>{{add $i 1}}</strong>
+      <span>{{T $.lang `篇`}}</span>
+      <em>{{$g.Minutes}} {{T $.lang `分钟`}}</em>
+    </div>
+    <div class="q-body">
+      <h2 class="q-title"><a href="{{$g.Question.URL}}">{{$g.Question.Title}}</a></h2>
+      <p class="q-excerpt">{{$g.Question.Excerpt 140}}</p>
+      <div class="q-meta">
+        {{range $g.Question.Tags}}<a class="chip" href="{{.URL}}">#{{.Name}}</a>{{end}}
+        <span class="q-author"><span class="q-avatar">{{if $g.Question.Author.Avatar}}<img src="{{$g.Question.Author.Avatar}}" alt="{{$g.Question.Author.Name}}" loading="lazy" referrerpolicy="no-referrer">{{else}}{{initial $g.Question.Author.Name}}{{end}}</span>{{$g.Question.Author.Name}}{{template "role-badge" $g.Question.Author.Role}}</span>
+        <span class="q-time">{{relTime $.lang $g.Question.LastActivityAt}}</span>
+      </div>
+    </div>
+  </article>
+  {{end}}
+</div>
+{{else}}
+<div class="empty">
+  <p class="empty-title">{{T $.lang `指南还在整理中`}}</p>
+  <p class="empty-text">{{T $.lang `可以先到社区提问，或者稍后再来看看。`}}</p>
+  <a class="btn is-primary" href="/community/ask">{{T $.lang `去提问`}}</a>
+</div>
+{{end}}
+{{end}}

@@ -10,6 +10,7 @@
       </p>
     </div>
     <div class="form-actions">
+      <a class="btn" href="/community/guide">{{T $.lang `社区指南`}}</a>
       <a class="btn" href="/community/mine">{{T $.lang `我的内容`}}</a>
       <a class="btn is-primary" href="/community/ask">{{T $.lang `我要提问`}}</a>
     </div>
@@ -43,6 +44,7 @@
     <div class="q-body">
       <h2 class="q-title">
         <a href="{{.URL}}">{{.Title}}</a>
+        {{if .HasTag "使用帮助"}}<span class="badge">{{T $.lang `指南`}}</span>{{end}}
         {{if eq .Status "closed"}}<span class="badge badge-muted">{{T $.lang `已关闭`}}</span>{{end}}
       </h2>
       <p class="q-excerpt">{{.Excerpt 140}}</p>

@@ -50,6 +50,16 @@ type Question struct {
 // URL 返回问题详情地址。
 func (q Question) URL() string { return "/community/q/" + strconv.FormatUint(uint64(q.ID), 10) }
 
+// HasTag 判断问题是否带有指定名称的社区标签，模板里用来标记「社区指南」。
+func (q Question) HasTag(name string) bool {
+	for _, t := range q.Tags {
+		if t.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
 // Answer 问题的回答。
 type Answer struct {
 	ID         uint      `gorm:"primaryKey" json:"id"`

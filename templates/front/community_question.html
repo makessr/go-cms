@@ -5,6 +5,7 @@
   <header class="q-detail-head">
     <div class="q-detail-badges">
       {{if eq .question.Status "closed"}}<span class="badge badge-muted">{{T $.lang `已关闭`}}</span>{{else if eq .question.Status "hidden"}}<span class="badge badge-muted">{{T $.lang `已隐藏`}}</span>{{else if eq .question.Status "pending"}}<span class="badge badge-muted">{{T $.lang `审核中`}}</span>{{else if eq .question.Status "rejected"}}<span class="badge badge-muted">{{T $.lang `未通过审核`}}</span>{{else}}<span class="badge">{{T $.lang `讨论中`}}</span>{{end}}
+      {{if .question.HasTag "使用帮助"}}<span class="badge">{{T $.lang `指南`}}</span>{{end}}
       {{if .acceptedID}}<span class="badge badge-ok">{{T $.lang `已解决`}}</span>{{end}}
     </div>
     <h1 class="q-detail-title">{{.question.Title}}</h1>
@@ -86,6 +87,7 @@
   </div>
 </article>
 
+{{if .canSeeDiscussion}}
 {{$qComments := index .comments "question"}}
 <section class="q-comments" id="discussion">
   <h2 class="section-title">{{T $.lang `讨论`}}（{{len $qComments}}）</h2>
@@ -95,7 +97,7 @@
     <li class="comment">
       <span class="q-avatar is-sm">{{if .Author.Avatar}}<img src="{{.Author.Avatar}}" alt="{{.Author.Name}}" loading="lazy" referrerpolicy="no-referrer">{{else}}{{initial .Author.Name}}{{end}}</span>
       <div class="comment-body">
-        <p class="comment-head"><strong>{{.Author.Name}}</strong>{{template "role-badge" .Author.Role}}<time>{{relTime $.lang .CreatedAt}}</time>{{with .Region}}<span class="q-region">{{T $.lang `来自`}} {{.}}</span>{{end}}</p>
+        <p class="comment-head"><strong>{{.Author.Name}}</strong>{{template "role-badge" .Author.Role}}{{if eq .Status "pending"}}<span class="badge badge-muted">{{T $.lang `审核中`}}</span>{{end}}<time>{{relTime $.lang .CreatedAt}}</time>{{with .Region}}<span class="q-region">{{T $.lang `来自`}} {{.}}</span>{{end}}</p>
         <p class="comment-text">{{.Content}}</p>
       </div>
     </li>
@@ -104,8 +106,7 @@
   {{else}}
   <p class="section-note">{{T $.lang `还没有补充讨论。`}}</p>
   {{end}}
-  {{if .canInteract}}
-  {{if .user}}
+  {{if and .canInteract .discussionOwner}}
   <form class="comment-form" method="post" action="/community/comment">
     {{.csrf}}
     <input type="hidden" name="target_type" value="question">
@@ -114,11 +115,9 @@
     <input class="input" type="text" name="content" maxlength="2000" required placeholder="{{T $.lang `补充说明、追问一句…`}}" aria-label="评论">
     <button class="btn is-ghost is-sm" type="submit">{{T $.lang `发布`}}</button>
   </form>
-  {{else}}
-  <p class="section-note"><a href="/login?next={{.path}}">{{T $.lang `登录`}}</a> {{T $.lang `后可以参与讨论。`}}</p>
-  {{end}}
   {{end}}
 </section>
+{{end}}
 
 <section class="answers" id="answers">
   <h2 class="section-title">{{len .answers}} {{T $.lang `个回答`}}</h2>

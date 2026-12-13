@@ -197,31 +197,31 @@ func (a *App) communityQuestion(c *gin.Context) {
 		Where("question_id = ? AND status = ?", q.ID, StatusApproved).
 		Order("accepted desc, created_at asc").Find(&answers)
 
+	// 问题下的讨论只属于提问者，其他用户看不到；管理员保留查看权限用于处理举报。
 	comments := map[string][]ForumComment{}
+	if isAuthor || staff {
+		var list []ForumComment
+		a.db.Preload("Author").
+			Where("target_type = ? AND target_id = ? AND author_id = ? AND status IN ?", TargetQuestion, q.ID, q.AuthorID, []string{StatusApproved, StatusPending}).
+			Order("created_at asc").Find(&list)
+		if len(list) > 0 {
+			comments["question"] = list
+		}
+	}
 	// 一次查回全部回答的评论，避免按回答逐条查询（N+1）。
 	answerIDs := make([]uint, 0, len(answers))
 	for _, ans := range answers {
 		answerIDs = append(answerIDs, ans.ID)
 	}
 	if len(answerIDs) > 0 {
-		var answerComments []ForumComment
+		var all []ForumComment
 		a.db.Preload("Author").
 			Where("target_type = ? AND target_id IN ? AND status = ?", TargetAnswer, answerIDs, StatusApproved).
-			Order("created_at asc").Find(&answerComments)
-		grouped := map[uint][]ForumComment{}
-		for _, cm := range answerComments {
-			grouped[cm.TargetID] = append(grouped[cm.TargetID], cm)
+			Order("created_at asc").Find(&all)
+		for _, cm := range all {
+			key := "answer-" + strconv.FormatUint(uint64(cm.TargetID), 10)
+			comments[key] = append(comments[key], cm)
 		}
-		for id, list := range grouped {
-			comments["answer-"+strconv.FormatUint(uint64(id), 10)] = list
-		}
-	}
-	var questionComments []ForumComment
-	a.db.Preload("Author").
-		Where("target_type = ? AND target_id = ? AND status = ?", TargetQuestion, q.ID, StatusApproved).
-		Order("created_at asc").Find(&questionComments)
-	if len(questionComments) > 0 {
-		comments["question"] = questionComments
 	}
 
 	acceptedID := uint(0)
@@ -245,22 +245,24 @@ func (a *App) communityQuestion(c *gin.Context) {
 	}
 
 	data := gin.H{
-		"title":          q.Title,
-		"active":         "community",
-		"question":       q,
-		"answers":        answers,
-		"comments":       comments,
-		"commentTotal":   len(comments["question"]),
-		"acceptedID":     acceptedID,
-		"followed":       a.isFollowing(q.ID, currentID),
-		"canAccept":      u != nil && (u.ID == q.AuthorID || staff),
-		"canModerate":    staff,
-		"canInteract":    q.Status == StatusOpen || q.Status == StatusClosed,
-		"rejectReason":   rejectReason,
-		"questionAppeal": questionAppeal,
-		"canAppeal":      isAuthor && q.Status == StatusRejected && questionAppeal == nil,
-		"jsonLD":         a.jsonLDScript(questionJSONLD(q, answers, a.SiteSettings())),
-		"breadcrumbName": "社区",
+		"title":            q.Title,
+		"active":           "community",
+		"question":         q,
+		"answers":          answers,
+		"comments":         comments,
+		"commentTotal":     len(comments["question"]),
+		"acceptedID":       acceptedID,
+		"followed":         a.isFollowing(q.ID, currentID),
+		"canAccept":        u != nil && (u.ID == q.AuthorID || staff),
+		"canModerate":      staff,
+		"canInteract":      q.Status == StatusOpen || q.Status == StatusClosed,
+		"canSeeDiscussion": isAuthor || staff,
+		"discussionOwner":  isAuthor,
+		"rejectReason":     rejectReason,
+		"questionAppeal":   questionAppeal,
+		"canAppeal":        isAuthor && q.Status == StatusRejected && questionAppeal == nil,
+		"jsonLD":           a.jsonLDScript(questionJSONLD(q, answers, a.SiteSettings())),
+		"breadcrumbName":   "社区",
 	}
 	a.publicRender(c, http.StatusOK, "front/community_question", a.communityBase(data))
 }
@@ -374,6 +376,11 @@ func (a *App) communityCommentPost(c *gin.Context) {
 			c.Redirect(http.StatusFound, "/community")
 			return
 		}
+		if u.ID != q.AuthorID {
+			a.SetFlash(c, "error", "只有提问者可以补充讨论")
+			c.Redirect(http.StatusFound, q.URL())
+			return
+		}
 		questionID = q.ID
 		targetAuthorID = q.AuthorID
 		targetTitle = q.Title
@@ -418,13 +425,13 @@ func (a *App) communityCommentPost(c *gin.Context) {
 		c.Redirect(http.StatusFound, back)
 		return
 	}
-	a.touchQuestion(questionID)
 	link := fmt.Sprintf("/community/q/%d", questionID)
 	if targetType == TargetAnswer {
+		a.touchQuestion(questionID)
 		link = fmt.Sprintf("/community/q/%d#answer-%d", questionID, targetID)
+		a.notify(targetAuthorID, u.ID, "comment", "「"+targetTitle+"」有新的评论", content, link)
+		a.notifyMentions(u, content, targetTitle, link)
 	}
-	a.notify(targetAuthorID, u.ID, "comment", "「"+targetTitle+"」有新的评论", content, link)
-	a.notifyMentions(u, content, targetTitle, link)
 	a.SetFlash(c, "success", "评论已发布")
 	c.Redirect(http.StatusFound, back)
 }
