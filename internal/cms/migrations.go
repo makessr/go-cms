@@ -1,6 +1,7 @@
 package cms
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -56,6 +57,11 @@ var schemaSteps = []schemaStep{
 			return nil
 		}
 		return db.Migrator().CreateIndex(&Media{}, "idx_media_url")
+	}},
+	{Version: 14, Name: "content-tags-sidebar", Up: func(a *App, _ *gorm.DB) error {
+		// 旧站的右栏布局是显式存下来的，不会跟着默认值新增模块；这里只追加标签模块，
+		// 不改变管理员已排好的顺序，"none" 与已包含的布局保持原样。
+		return a.migrateContentTagsSidebar()
 	}},
 }
 
@@ -188,3 +194,28 @@ func (a *App) migratePageRootURL() error {
 	return nil
 }
 
+// migrateContentTagsSidebar 给旧站的首页、文章页与归档页右栏补上标签模块。
+// 只追加、不改已有顺序；管理员手动设为 "none" 或已包含该模块时保持原样。
+func (a *App) migrateContentTagsSidebar() error {
+	for _, page := range []string{"home", "post", "archive"} {
+		key := "sidebar_layout_" + page
+		var row Setting
+		err := a.db.Where(&Setting{Key: key}).First(&row).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("读取右栏布局 %s 失败: %w", key, err)
+		}
+
+		value := strings.TrimSpace(row.Value)
+		if value == "" || value == "none" || strings.Contains(value, "post_tags") {
+			continue
+		}
+		next := strings.TrimRight(value, ",") + ",post_tags:99"
+		if err := a.db.Model(&Setting{}).Where("key = ?", key).Update("value", next).Error; err != nil {
+			return fmt.Errorf("更新右栏布局 %s 失败: %w", key, err)
+		}
+	}
+	return nil
+}

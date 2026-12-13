@@ -365,6 +365,20 @@
 </section>
 {{end}}
 
+{{define "contentTagsWidget"}}
+<section class="widget">
+  <h2 class="widget-title">{{T $.lang `热门标签`}}</h2>
+  {{if .postTags}}
+  <div class="tag-cloud is-compact">
+    {{range .postTags}}<a class="tag-pill" href="{{.URL}}"><span>#{{.Name}}</span><em>{{.Count}}</em></a>{{end}}
+  </div>
+  <a class="widget-more" href="/tags">{{T $.lang `全部标签`}}</a>
+  {{else}}
+  <p class="widget-empty">{{T $.lang `还没有标签`}}</p>
+  {{end}}
+</section>
+{{end}}
+
 {{define "communityRankingWidget"}}
 <section class="widget">
   <h2 class="widget-title">{{T $.lang `贡献榜`}}</h2>
@@ -466,6 +480,7 @@
 </section>
 {{end}}{{end}}
 {{if eq . "subscribe"}}{{if $.site.SidebarSubscribe}}{{template "subscribeWidget" $}}{{end}}{{end}}
+{{if eq . "post_tags"}}{{template "contentTagsWidget" $}}{{end}}
 {{end}}
 {{end}}
 {{end}}

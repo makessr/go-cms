@@ -7,7 +7,7 @@ import (
 )
 
 // sidebarModuleKeys 是右栏可用模块的固定集合与默认顺序（常规页面）。
-var sidebarModuleKeys = []string{"announce", "stats", "hot", "replies", "subscribe"}
+var sidebarModuleKeys = []string{"announce", "stats", "hot", "replies", "subscribe", "post_tags"}
 
 // shopSidebarModuleKeys / communitySidebarModuleKeys 是商城与社区页各自的模块集合。
 var shopSidebarModuleKeys = []string{"hot_products", "cart", "announce", "subscribe"}
@@ -30,6 +30,10 @@ func defaultSidebarLayout(pageType string) string {
 	keys := sidebarModuleKeysFor(pageType)
 	parts := make([]string, 0, len(keys))
 	for i, key := range keys {
+		// 独立页面默认不挂标签云，需要时仍可在后台勾选。
+		if pageType == "page" && key == "post_tags" {
+			continue
+		}
 		parts = append(parts, key+":"+strconv.Itoa(i+1))
 	}
 	return strings.Join(parts, ",")
@@ -113,6 +117,7 @@ var sidebarModuleLabels = map[string]string{
 	"hot":           "热门阅读",
 	"replies":       "最新回复",
 	"subscribe":     "订阅卡片",
+	"post_tags":     "标签",
 	"hot_products":  "最热商品",
 	"cart":          "购物车入口",
 	"hot_questions": "最热帖子",

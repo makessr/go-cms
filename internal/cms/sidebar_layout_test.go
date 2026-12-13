@@ -9,7 +9,7 @@ func TestParseSidebarLayout(t *testing.T) {
 		raw      string
 		want     []string
 	}{
-		{"empty uses default", "home", "", []string{"announce", "stats", "hot", "replies", "subscribe"}},
+		{"empty uses default", "home", "", []string{"announce", "stats", "hot", "replies", "subscribe", "post_tags"}},
 		{"none means hidden", "home", "none", nil},
 		{"ordered by number", "home", "subscribe:1,hot:2,stats:3", []string{"subscribe", "hot", "stats"}},
 		{"duplicates dropped", "home", "hot:1,hot:2", []string{"hot"}},

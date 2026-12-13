@@ -82,6 +82,7 @@ type frontSidebar struct {
 	Views      int64
 	Comments   int64
 	Categories []categoryLink
+	Tags       []tagLink
 }
 
 // frontSidebarData 返回侧栏聚合数据，命中缓存时跳过数据库查询。
@@ -104,6 +105,7 @@ func (a *App) frontSidebarData() frontSidebar {
 		Where("status = ?", StatusApproved).
 		Order("created_at desc").Limit(4).Find(&data.Replies)
 	data.Categories = a.categoriesWithCounts()
+	data.Tags = a.contentTagsWithCounts(12)
 
 	type postStat struct {
 		Posts int64

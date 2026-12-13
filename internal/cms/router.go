@@ -49,6 +49,7 @@ func (a *App) buildRouter() *gin.Engine {
 	r.GET("/page/:slug", a.publicPageLegacy) // 兼容旧链接，跳转到 /:slug
 	r.GET("/category/:slug", a.publicCategory)
 	r.GET("/tag/:slug", a.publicTag)
+	r.GET("/tags", a.publicTags)
 	r.GET("/search", a.publicSearch)
 	r.POST("/comments", a.publicComment)
 	r.POST("/lang", a.frontLang)
@@ -98,6 +99,7 @@ func (a *App) buildRouter() *gin.Engine {
 	r.POST("/settings/security/2fa/enable", a.front2FAEnable)
 	r.POST("/settings/security/2fa/disable", a.front2FADisable)
 	r.POST("/settings/security/2fa/recovery", a.front2FARecoveryGenerate)
+
 
 	// 邮件退订：链接里带签名令牌，不需要登录。
 	r.GET("/unsubscribe", a.unsubscribePage)

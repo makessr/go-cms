@@ -227,10 +227,10 @@ var defaultSettings = map[string]string{
 	"sidebar_hot_enabled":       "1",
 	"sidebar_replies_enabled":   "1",
 	"sidebar_subscribe_enabled": "1",
-	"sidebar_layout_home":       "announce:1,stats:2,hot:3,replies:4,subscribe:5",
-	"sidebar_layout_post":       "announce:1,stats:2,hot:3,replies:4",
+	"sidebar_layout_home":       "announce:1,stats:2,hot:3,replies:4,subscribe:5,post_tags:6",
+	"sidebar_layout_post":       "announce:1,stats:2,hot:3,replies:4,post_tags:5",
 	"sidebar_layout_page":       "announce:1,stats:2,subscribe:3",
-	"sidebar_layout_archive":    "announce:1,stats:2,hot:3,replies:4,subscribe:5",
+	"sidebar_layout_archive":    "announce:1,stats:2,hot:3,replies:4,subscribe:5,post_tags:6",
 	"sidebar_layout_shop":       "hot_products:1,cart:2,announce:3",
 	"sidebar_layout_community":  "hot_questions:1,announce:2,stats:3,tags:4,ranking:5,ask:6",
 

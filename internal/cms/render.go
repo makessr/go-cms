@@ -360,6 +360,7 @@ func (a *App) publicData(c *gin.Context) gin.H {
 	side := a.frontSidebarData()
 	recent, popular, replies := side.Recent, side.Popular, side.Replies
 	cats := side.Categories
+	postTags := side.Tags
 
 	var navItems []MenuItem
 	a.db.Where("visible = ?", true).Order("sort_order asc, id asc").Find(&navItems)
@@ -396,6 +397,7 @@ func (a *App) publicData(c *gin.Context) gin.H {
 		"languages":      languages,
 		"theme_css":      a.themeCSSURL(),
 		"navCategories":  cats,
+		"postTags":       postTags,
 		"slides":         a.heroSlides(),
 		"announcements":  a.visibleAnnouncements(),
 		"recentPosts":    recent,
