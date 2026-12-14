@@ -137,6 +137,7 @@ func (a *App) installView(c *gin.Context, f dbForm, siteTitle, adminUser, adminM
 		"Demo":         demo,
 		"Error":        errMsg,
 		"Notice":       notice,
+		"Warning":      installHTTPSWarning(c),
 		"InstallToken": a.installToken(),
 	}
 }
@@ -254,6 +255,22 @@ func (a *App) installSubmit(c *gin.Context) {
 	dsn, err := buildDSN(f)
 	if err != nil {
 		a.renderInstallForm(c, f, siteTitle, adminUser, adminMail, demo, err.Error(), "")
+		return
+	}
+	// 写配置、建库之前先真实检查运行目录与模板：权限问题要在这里给出中文提示，
+	// 而不是等 migrate 或写 config.json 时抛出难懂的系统错误。
+	for _, dir := range installWritableDirs(a.cfg) {
+		if err := checkInstallDirWritable(dir); err != nil {
+			log.Printf("安装前检查目录 %s 失败: %v", dir, err)
+			a.renderInstallForm(c, f, siteTitle, adminUser, adminMail, demo,
+				fmt.Sprintf("目录不可写：%s（请检查运行用户权限）", dir), "")
+			return
+		}
+	}
+	if err := checkInstallTemplates(installTemplatesRoot); err != nil {
+		log.Printf("安装前检查模板目录失败: %v", err)
+		a.renderInstallForm(c, f, siteTitle, adminUser, adminMail, demo,
+			fmt.Sprintf("模板目录不可用：%s（请确认目录存在且至少包含一个 .html 模板）", installTemplatesRoot), "")
 		return
 	}
 

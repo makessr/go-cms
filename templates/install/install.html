@@ -1,5 +1,6 @@
 {{define "content"}}
 <div class="install-card">
+  {{if .Warning}}<div class="install-alert is-warn">{{.Warning}}</div>{{end}}
   <h1>选择数据库并创建管理员</h1>
   <p class="sub">支持 SQLite、MySQL、PostgreSQL。安装信息会写入 data/config.json，之后可在后台「设置」中查看。</p>
 
