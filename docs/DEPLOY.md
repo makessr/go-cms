@@ -33,7 +33,7 @@ docker compose up -d
 .\gocms.exe    # Windows
 ```
 
-浏览器打开 <http://localhost:8080> 完成安装向导。生产环境务必把 `CMS_ADDR` 绑到 `127.0.0.1:8080` 并在前面配 Nginx（见第 6 节），同时把 `CMS_BASE_URL` 设为站点对外地址，保证 RSS 与支付回调里的链接正确。
+浏览器打开 <http://localhost:8080> 完成安装向导。生产环境务必把 `CMS_ADDR` 绑到 `127.0.0.1:8080` 并在前面配 Nginx（见第 7 节），同时把 `CMS_BASE_URL` 设为站点对外地址，保证 RSS 与支付回调里的链接正确。
 
 ## 1. 产物与目录
 
@@ -54,7 +54,42 @@ dist/gocms-linux-amd64/
 
 运行期只依赖当前工作目录下的这几个目录，所以**启动时的工作目录必须是产物根目录**（或把 `CMS_DATA_DIR` 指到别处）。数据库、上传文件都写在 `data/` 下，备份就是备份这个目录。
 
-## 2. 构建
+## 2. 部署拓扑与单实例约束
+
+**当前版本只支持单实例**：同一份 `CMS_DATA_DIR` 只能由一个 gocms 进程读写，也不要把流量分摊到多个进程或多台机器上。限制不在前端，而在四处进程内状态与单机假设：
+
+| 位置 | 现状 | 多实例的后果 |
+| --- | --- | --- |
+| 登录失败限流 | 进程内 map（`auth.go:190` 按客户端 IP 计数，`auth.go:239` 再按账号 10 次 / 15 分钟），重启清零 | 每个实例各记各的，攻击者轮换实例即可绕过；反代后没有可信代理配置还会共用一个桶 |
+| 运行指标 | 进程内计数器和环形窗口（`metrics.go`，后台 `/admin/metrics`），重启清零、不聚合 | 每台机器只看到自己那部分流量，告警与容量判断失真 |
+| 库存 / 优惠券扣减 | 依赖单机数据库事务与条件更新（`CHANGELOG.md` 已知限制） | 多实例并发下单会超卖；要跨实例必须改成数据库行锁或分布式锁 |
+| 默认 SQLite | 单写者（`db.go:125` 把连接池限成 1），数据文件在本地磁盘 | 两个进程同时写同一个 `cms.db` 会锁冲突甚至损坏；SQLite 也不支持多机共享数据文件 |
+
+另外两处容易忽略：自动备份调度器在每个进程里各跑一份，多实例会重复上传、重复裁剪；后台「系统 → 站点设置」的缓存失效只在当前进程内广播，多实例下另一台会继续返回旧页面直到 TTL 到期。会话本身已经落在数据库（跨实例可读），CSRF 是双提交 Cookie（不依赖服务端 session），所以这两项不是首要阻塞，但在限流和指标外置之前仍应让同一访客固定落到同一实例。
+
+推荐拓扑（单机、足够跑个人站与低并发团队站）：
+
+```
+访客 / 后台 ──HTTPS──▶ Nginx / Caddy ──127.0.0.1:8080──▶ 1 × gocms
+                         │                                │
+                         ├─ 静态资源 /uploads 直接读磁盘   ├─ CMS_DATA_DIR（本地盘，定时备份）
+                         └─ TLS、gzip、限流（可选）         └─ MySQL / PostgreSQL（可选，日 PV 上万再换）
+```
+
+- 一个 Nginx（或 Caddy）+ 一个 gocms 进程 + 本地 SQLite 就是完整生产形态；数据库换 MySQL / PostgreSQL 只解决并发与容量，不改变「应用进程只能一个」。
+- gocms 只监听 `127.0.0.1`，HTTPS 与静态资源交给反向代理（配置见第 7 节）；`CMS_DATA_DIR` 放本地盘并单独做快照备份，不要放 NFS 后让多个进程共享。
+- 数据库独立部署时，仍然只启动一个 gocms 进程；数据库可以主从/托管，但应用侧不要横向扩。
+
+扩容前必须先改造的四项，缺一项都不要加进程：
+
+1. **限流外置**：把登录、两步验证的失败计数挪到 Redis（或交给网关 / WAF），保留 IP + 账号两个维度并设过期时间；否则多实例限流形同虚设。
+2. **库存 / 优惠券用行锁**：`SELECT ... FOR UPDATE` 或乐观版本号 + 条件更新，在事务里完成扣减与回补；SQLite 无法跨进程，得先换 MySQL / PostgreSQL。
+3. **指标外置**：接 Prometheus exporter / push gateway 或 Redis 聚合，`/healthz` 只留存活语义，不要让它成为唯一监控数据源。
+4. **会话 / CSRF 粘滞**：会话与 CSRF 虽可跨实例，但登录待验证状态、限流、缓存失效广播仍在进程内，未改造前用 `ip_hash` 或 Cookie 粘滞，后台操作固定到一个实例。
+
+> **不要直接加进程数。** `docker compose up --scale gocms=2`、Kubernetes 多副本、双机双活，在上面四项完成前都会踩到「限流可绕过、库存超卖、指标清零、SQLite 锁库」中的至少一项。改造完成前只能纵向扩容（更大 CPU / 内存），或者换掉 SQLite 后仍然保持单进程。
+
+## 3. 构建
 
 ```powershell
 # Windows（如果提示「禁止运行脚本」，用 -ExecutionPolicy Bypass 绕过本次）
@@ -70,7 +105,7 @@ TARGETS="linux/amd64" NO_ARCHIVE=1 ./scripts/build.sh
 
 默认产物：`windows/amd64`、`linux/amd64`、`linux/arm64`。构建使用 `CGO_ENABLED=0`，不依赖目标机上的 C 库；`-trimpath -ldflags "-s -w"` 去掉本机路径与调试符号。
 
-## 3. 配置
+## 4. 配置
 
 所有配置都可用环境变量覆盖，优先级：环境变量 > `data/config.json`（安装向导写入）> 默认值。
 
@@ -94,13 +129,26 @@ export CMS_BASE_URL=https://example.com
 ./gocms
 ```
 
-## 4. 数据库
+## 5. 数据库
 
 ### SQLite（默认，推荐单机小站）
 
 零配置，`data/cms.db` 就是全部数据，启动时自动建表、写入默认配置与管理员。后台「备份」页支持一键导出（`VACUUM INTO` 生成一致性快照，连 WAL 一起打包），也能在页面上传备份文件恢复。
 
 并发上限就是一个写者：SQLite 连接池被限制成 1，适合个人站点与低并发团队站。日 PV 上万再考虑 MySQL。
+
+### SQLite 的表结构变更
+
+启动时的迁移器只做**增量**：建表、加列、加索引、写新设置，并且按 `schema_migrations` 台账只补未应用的步骤。它不会改列类型、不会拆表、不会换主键——SQLite 的 `ALTER TABLE` 本身也不支持这些。遇到必须重建表的版本，按下面手工步骤做（先停服务，别在有写入时操作）：
+
+1. **备份**：后台「备份」页下载一份 zip，离线留一份；记下当前 `./gocms migrate` 输出的 `schema_version`。
+2. **建新表**：按目标结构建 `posts_new` 之类的表，用 `INSERT INTO posts_new (...) SELECT ... FROM posts` 搬数据并做类型转换；搬完比对行数，`PRAGMA foreign_key_check` 与 `PRAGMA integrity_check` 都要通过。
+3. **换表**：`PRAGMA foreign_keys=OFF; BEGIN; DROP TABLE posts; ALTER TABLE posts_new RENAME TO posts; COMMIT; PRAGMA foreign_keys=ON;`。有外键引用的表要按依赖顺序整组替换，不能只换主表。
+4. **重建索引与搜索**：删表会连带删索引，按迁移文件里的定义重建；搜索索引跑 `./gocms reindex`（SQLite 上重建 `post_fts` / `question_fts`）。
+5. **校验**：`./gocms migrate` 应正常打印 `schema_version` 与 `search_index=fts5(trigram)` 且不报错；再起一个临时端口抽查文章、订单与后台列表，通过后才删旧库文件。
+6. **回滚**：保留步骤 1 的备份和旧库文件（在线恢复生成的 `cms.db.bak-<时间戳>` 只覆盖恢复场景），演练失败直接换回。
+
+注意：手工改过结构后 `schema_migrations` 不会自动记录这次改动；如果它要随版本发布，仍应写成新的迁移步骤（`Version` 递增），否则下一个版本升级会认为结构没变。MySQL / PostgreSQL 的 `ALTER TABLE` 能改列类型，但同样要手写迁移步骤并在预发库验证，不要直接在生产库上试。
 
 ### MySQL / MariaDB
 
@@ -117,7 +165,7 @@ export CMS_DB_DSN='gocms:强密码@tcp(127.0.0.1:3306)/gocms?charset=utf8mb4&par
 ./gocms
 ```
 
-启动时会自动迁移 28 张表（含商城 products / orders）并写入默认数据。已在本机 MySQL 8.4 上实测（见第 9 节），MariaDB 10.x 语法兼容，未单独实测。
+启动时会自动迁移 28 张表（含商城 products / orders）并写入默认数据。已在本机 MySQL 8.4 上实测（见第 11 节），MariaDB 10.x 语法兼容，未单独实测。
 
 MySQL 下后台「备份」页同样可以一键下载：zip 里的 `dump.sql` 是纯 Go 生成的数据脚本（`DELETE` + `INSERT`，恢复时关外键检查），不需要在服务器上安装 `mysqldump`。想用原生工具做定时备份也可以：
 
@@ -138,7 +186,7 @@ go test ./internal/cms -run TestLogicalBackupRoundTrip -v
 
 后台备份页在 PostgreSQL 下会导出 `dump.sql`（`TRUNCATE ... CASCADE` + `INSERT` + 每表 `setval` 修正自增序列），恢复在单连接事务里执行，失败回滚。
 
-## 5. 以服务方式常驻
+## 6. 以服务方式常驻
 
 ### systemd（Linux）
 
@@ -185,7 +233,7 @@ sc.exe start GoCMS
 
 更省事的做法是用 [WinSW](https://github.com/winsw/winsw) 或 NSSM：它们支持配置 `workingdirectory`、日志重定向与失败重启。
 
-## 6. Nginx 反向代理
+## 7. Nginx 反向代理
 
 ```nginx
 server {
@@ -225,7 +273,54 @@ server {
 - 若 GoCMS 前面还有一层代理（CDN、负载均衡），把该层地址填进后台「设置 → 基本信息 → 可信反向代理」（英文逗号分隔，默认 `127.0.0.1,::1` 只信任本机）。不填则只有本机 Nginx 转发来的 `X-Forwarded-For` 会被采信，登录限流按真实客户端 IP 计数；填错会让限流失效或全部访客共用一个限流桶，修改后需重启进程。
 - 后台「系统 → 站点地址」要填 `https://example.com`，否则 RSS、邮件里的链接会是内网地址。
 
-## 7. 在线支付（可选）
+### CDN 整页缓存
+
+GoCMS 的 HTML 页面**不能直接开整页缓存**：每个访客首次请求就会拿到一个独立的 CSRF 双提交 Cookie（`cms_csrf`，HttpOnly，7 天），页面里的表单会带上与之匹配的 `_csrf` 字段，提交时服务端要求两者一致。如果 CDN 把 A 的 HTML 发给 B，B 提交登录/评论/发帖/加购时就会收到「CSRF 校验失败，请刷新页面后重试」；另外登录后的页头会渲染当前用户与未读数，整页共享会串号。
+
+按风险从低到高有三种做法：
+
+1. **只缓存静态资源（推荐）**：`/static/`、`/uploads/`、`/theme.css` 交给 CDN 或 Nginx，HTML 全部回源。程序已给静态文件加内容指纹（`?v=`）与 `Cache-Control: public, max-age=31536000, immutable`，见本节 Nginx 示例。
+2. **按 Cookie 分键**：把 `$cookie_cms_session`（登录会话）或 `$cookie_cms_csrf`（访客 CSRF 令牌）拼进缓存键，登录用户与后台强制回源（`proxy_cache_bypass` + `proxy_no_cache`）。风险：
+   - 用 `cms_session` 分键时，未登录访客没有这个 Cookie，仍会共用同一份 HTML，而访客页面里同样有带 `_csrf` 的表单 → 依旧会串 token。
+   - 用 `cms_csrf` 分键才安全，但每个访客的 token 都不同，等于每人一个缓存条目，命中率接近 0，只剩「同一访客重复访问」的收益。
+   - 程序更新内容后不会主动 purge CDN，只能等短 TTL 或调 CDN 的刷新接口；公告、菜单、价格这类内容会延迟。
+3. **改造后再共享缓存**：把 CSRF token 改成站点级签名 token，并把页头用户信息改为客户端渲染；这是代码改造，当前版本没有做。
+
+如果只是想在 CDN 上缓存访客 HTML，示例（Nginx，仅未登录访客进缓存，后台/登录/支付/安装一律回源）：
+
+```nginx
+proxy_cache_path /var/cache/nginx/gocms levels=1:2 keys_zone=gocms:10m inactive=10m max_size=1g;
+
+# 有登录会话 Cookie 就绕过缓存；访客用 cms_csrf 分键，避免串 token
+map $cookie_cms_session $gocms_logged_in {
+    default 1;
+    ""      0;
+}
+server {
+    location / {
+        proxy_cache            gocms;
+        proxy_cache_key        $scheme$host$request_uri$cookie_cms_csrf;
+        proxy_cache_valid      200 60s;
+        proxy_cache_bypass     $gocms_logged_in$http_authorization;
+        proxy_no_cache         $gocms_logged_in$http_authorization;
+        proxy_cache_use_stale  error timeout updating;
+        add_header             X-Cache-Status $upstream_cache_status;
+        # 其余 proxy_set_header / proxy_pass 与本节开头的示例相同
+    }
+    # 后台、登录与支付回调不进缓存
+    location ~ ^/(admin|login|pay|install)/ {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+注意 `proxy_cache_bypass` 只影响读缓存，`proxy_no_cache` 才决定是否写入，两者必须都设，否则登录用户的页面仍可能被写进缓存。上线前用未登录、已登录两个浏览器各刷两次，确认 `X-Cache-Status` 是 `HIT` / `BYPASS`，再在后台改一次站点名，看旧页面是否在 60 秒内更新。
+
+## 8. 在线支付（可选）
 
 商城默认线下收款；要收在线支付，在后台「设置 → 在线支付」填参数即可，程序里没有额外环境变量。
 
@@ -242,7 +337,7 @@ server {
 - 换网关只影响新发起的支付；已下的订单仍按订单上记录的网关回调。
 - 密钥是密码框，保存后不回显；要清空请直接改动数据库。
 
-## 8. 备份与升级
+## 9. 备份与升级
 
 备份分两半：数据库 + `data/uploads/`。
 
@@ -262,7 +357,68 @@ server {
 - 升级演练（推荐在临时目录，不碰生产）：解压一个 `pre-upgrade-*.zip` 到临时目录并**删掉其中的 `config.json`**（它会指回原库），设 `CMS_DATA_DIR=<临时目录>` 后跑 `./gocms migrate`；再用同一数据目录起临时端口，登录抽查文章/订单/附件。降级保护由 `TestMigrateRejectsNewerSchema` 覆盖。
 - 发布包带 `VERSION` 与 `SHA256SUMS`；`./gocms version` 输出的版本应与目录里的 `VERSION` 一致，不一致说明拿错了包或构建没注入版本。
 
-## 9. 上线安全清单
+### 备份桶清理（对象存储生命周期）
+
+程序只负责**上传**：`CMS_BACKUP_S3_*` 上传成功后按 `CMS_BACKUP_KEEP` 裁剪**本地**旧备份，桶里的旧对象不会自动删除。不配生命周期规则，桶会一直涨到配额上限。建议在桶上按前缀配规则，让「本地少留、远端多留」：
+
+```json
+{
+  "Rules": [
+    {
+      "ID": "gocms-backups-retention",
+      "Filter": { "Prefix": "backups/" },
+      "Status": "Enabled",
+      "Expiration": { "Days": 30 },
+      "NoncurrentVersionExpiration": { "NoncurrentDays": 7 },
+      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 1 }
+    }
+  ]
+}
+```
+
+```bash
+# S3 / 兼容服务（AWS CLI）
+aws s3api put-bucket-lifecycle-configuration \
+  --bucket my-gocms-backups \
+  --lifecycle-configuration file://lifecycle.json
+aws s3api get-bucket-lifecycle-configuration --bucket my-gocms-backups
+
+# MinIO（mc；不同版本命令名略异，以 mc ilm --help 为准）
+mc ilm rule add myminio/my-gocms-backups --prefix "backups/" --expire-days 30
+mc ilm rule list myminio/my-gocms-backups
+```
+
+要点：
+
+- 规则前缀要与 `CMS_BACKUP_S3_PREFIX`（默认 `backups`）一致；改过前缀的旧对象要单独补规则或手工清。
+- 保留期要覆盖「两次演练 + 一次升级回滚」，一般远端 30 天；`CMS_BACKUP_KEEP` 管的是本地目录，两者互不影响。
+- 开了版本控制的桶要同时配 `NoncurrentVersionExpiration`，否则旧版本会一直占空间；`AbortIncompleteMultipartUpload` 用来清断点续传残留。
+- 生命周期由服务端异步执行（S3 通常每天评估一次，MinIO 看扫描周期），不是上传后立刻删；不要拿它当「保留恰好 N 份」的精确策略。
+- 删除失败/上传失败会走 `CMS_ALERT_WEBHOOK` 告警，但生命周期删除本身不产生本站告警；靠云厂商的桶指标和账单监控兜底。
+
+### 备份恢复演练脚本
+
+`scripts/restore-drill.ps1`（Windows，兼容 PowerShell 5.1）与 `scripts/restore-drill.sh`（Linux / macOS）用于验证「备份真的能恢复」，不碰生产数据：把备份 zip 解到临时目录、还原成独立 `data` 目录、用同一个二进制在 `127.0.0.1:<Port>` 起临时实例，30 秒内要求首页与 `/healthz` 返回 200（`/sitemap.xml` 返回 404 时按站点关闭了 sitemap 跳过）。
+
+```powershell
+# Windows：二进制默认 .\gocms.exe，临时目录默认 .\.tmp\restore-drill
+pwsh -ExecutionPolicy Bypass -File scripts/restore-drill.ps1 -BackupFile .\data\backups\backup-20261214-030000.zip
+pwsh -ExecutionPolicy Bypass -File scripts/restore-drill.ps1 -BackupFile D:\cms.zip -Binary .\dist\gocms-windows-amd64\gocms.exe -Port 8299 -Keep
+```
+
+```bash
+# Linux / macOS：二进制默认 ./gocms
+./scripts/restore-drill.sh --backup-file ./data/backups/backup-20261214-030000.zip
+./scripts/restore-drill.sh --backup-file ./cms.zip --binary ./dist/gocms-linux-amd64/gocms --port 8299 --keep
+```
+
+- 通过返回 0，任何一步失败返回 1；失败时保留临时目录与 `gocms.stdout.log` / `gocms.stderr.log` 供排查，通过后默认清理（`-Keep` / `--keep` 保留）。
+- 只自动演练 **SQLite 明文 zip**。`.enc` 备份没有 CLI 解密命令，脚本会提示先在后台「备份」页用同一 `CMS_BACKUP_PASSPHRASE` 恢复；`dump.sql`（MySQL / PostgreSQL 逻辑备份）需要先有同版本表结构的外部库，脚本会明确拒绝而不是假装通过。
+- 二进制所在目录必须带 `templates/`、`static/`（GoCMS 按工作目录加载资源），脚本启动前会检查；临时实例会清空继承的 `CMS_DB_*` / `CMS_BACKUP_*` 环境变量，避免误连生产库或触发自动备份。
+- 解包后会按 `manifest.json` 校验 `app=gocms`、`driver=sqlite`（备份里的 `config.json` 只写 driver、DSN 为空），脚本**不拷贝**备份包里的 `config.json`，而是用 `CMS_DB_DRIVER=sqlite` + `CMS_DB_DSN=<临时 data>/cms.db` 显式指向恢复出来的库。
+- 建议每月至少跑一次，或在每次升级前用升级前备份跑一次；它不等价于后台「备份 → 恢复」接口的在线恢复测试（后者会替换运行中的数据库，只能在预发机做）。
+
+## 10. 上线安全清单
 
 - [ ] 改掉默认管理员密码（`admin` / `admin123`），或首次启动就用 `CMS_ADMIN_PASS` 指定强密码
 - [ ] `CMS_BASE_URL` 填公网地址，后台站点地址一致
@@ -273,7 +429,7 @@ server {
 - [ ] 开启「敏感词过滤」与评论审核；社区开放注册时先设好审核策略
 - [ ] 开启在线支付前，先在小额订单上走一遍真实回调（网关后台能看到通知记录），确认站点地址公网可达
 
-## 10. 实测记录（2026-12-08 / 12-09）
+## 11. 实测记录（2026-12-08 / 12-09 / 12-14）
 
 | 项目 | 结论 |
 | --- | --- |
@@ -293,8 +449,18 @@ server {
 | 邮件模板与日志 | 测试覆盖 `{items}` 模板替换与 `mail_logs` 落库；后台 `/admin/mail-logs` 空态与统计正常；模板在设置页可编辑，保留天数 1–365 |
 | SEO | sitemap 尊重 `seo_sitemap_enabled`/`no_index`/分类标签开关并带稳定 ETag（`If-None-Match` 304 实测，注意 curl 经 PowerShell 会吞引号，改用 `Invoke-WebRequest` 验证）；robots 可关后台路径；搜索查询转义 `% _ \` 并加 noindex |
 | 冒烟 | 8123 临时实例（`.tmp\smoke-p3`）完成安装 → 登录 → `/admin/reports`、`/admin/orders/export`、`/admin/mail-logs`、`/admin/settings`、`/admin/backup`、`/admin/forum/reports`、`/sitemap.xml`、`/robots.txt` 全部 200 |
+| 备份恢复演练脚本 | 本机 `go build -buildvcs=false` 出 1.2.6 的 `gocms.exe`，起种子实例（SQLite、3 篇示例文章）安装后从后台下载备份 zip（58 KB）作为输入；`powershell -NoProfile -ExecutionPolicy Bypass -File scripts\restore-drill.ps1 -BackupFile .tmp\seed\backup.zip -Port 8199` 在 Windows PowerShell 5.1 上实跑通过：解包 → 起临时实例 → `/`、`/healthz`、`/sitemap.xml` 均 200（恢复出的 `cms.db` 692 KB），退出码 0，恢复实例启动日志无错误；故意传非 zip 文件时解包失败、退出码 1 并保留临时目录与日志。`bash -n scripts/restore-drill.sh` 通过（Git bash 5.3.20），但本机 Git bash 未装 `unzip`，`.sh` 版未实跑 |
 
-## 11. 排查
+## 12. 已知问题
+
+- **虎皮椒微信支付返回 `40029`**：真实商户号联调时，微信 appid 被虎皮椒网关判为 `40029`，下单直接失败；本站只是把网关返回的错误原样显示，没有绕过或伪造成功。**支付宝通道正常**（真实下单、二维码页、真实密钥签名的异步通知都已跑通，见第 11 节实测记录）。处理方式是到虎皮椒商户后台重新核对微信 appid 与账号/商户号的绑定关系（是否填错、是否与申请支付时不一致、是否未通过微信侧认证），改完在后台「设置 → 在线支付」重填并保存，再用 0.01 元订单走一遍真实回调；核对通过前不要让微信通道上线。本站侧无法自证 appid 归属，只能等商户后台结论。
+- **不支持多实例**：登录限流、指标、库存/优惠券扣减与默认 SQLite 都是单进程或单机假设，直接加副本会出现限流被绕过、库存超卖、指标清零、SQLite 锁库等问题，扩容前先看第 2 节。
+- **CDN 整页共享缓存未支持**：HTML 里带每个会话独立的 CSRF token，不能直接开整页缓存；目前只能缓存静态资源，或按 Cookie 分键（命中率很低），详见第 7 节「CDN 整页缓存」。
+- **SQLite 改列类型 / 拆表要手写迁移**：迁移器只做增量（加表、加列、加索引），不会重建表，手工步骤见第 5 节「SQLite 的表结构变更」。
+- **没有渠道退款 API**：只能到支付网关后台人工退款，再回本站把订单改为已取消/已退款；退款流水与库存回补由本站记录，不走网关接口，见第 8 节。
+- **恢复演练脚本覆盖有限**：只自动验证 SQLite 明文备份；`.enc` 与 MySQL / PostgreSQL 的 `dump.sql` 需要人工按第 9 节步骤演练。
+
+## 13. 排查
 
 | 现象 | 处理 |
 | --- | --- |
