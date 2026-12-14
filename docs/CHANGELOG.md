@@ -2,6 +2,15 @@
 
 用 Go 实现的 WordPress 风格内容管理系统：自带管理后台（文章 / 页面 / 媒体 / 评论 / 分类标签 / 用户 / 设置）和一套轻量前台主题，单二进制运行、无需前端构建。
 
+## 版本 1.5.0（2026-12-14）
+
+- **SQLite 收缩为本地构建、测试与旧站兼容**：产品与部署侧只交付 MySQL / MariaDB 与 PostgreSQL，SQLite 仅保留给本地构建、`go test ./...` 临时库与已有 `data/cms.db` 的旧站兼容，不用于生产；`buildDSN` / `openDB` 的 sqlite 分支与显式 `CMS_DB_DRIVER=sqlite` 仍保留。FTS5 全文索引仅 SQLite（本地/测试/旧站）可用，MySQL / PostgreSQL 搜索走 `LIKE`；`gocms reindex` 在非 SQLite 上提示无需重建。
+- **安装向导只提供 MySQL / MariaDB 与 PostgreSQL**：`/install` 移除 SQLite 选项与字段，默认 MySQL `127.0.0.1:3306`（root/gocms）；直接提交 `driver=sqlite` 会被拒绝并提示「请选择支持的数据库类型」；默认连接参数与安装校验已补测试（`internal/cms/install_db_test.go`）。
+- **Docker Compose 双数据库**：`docker-compose.yml` 改为 `gocms` + `mysql:8.4`（默认 `gocms` 库/用户/密码、root 默认 `gocms-root`、healthcheck、`mysql-data` 卷）；新增 `docker-compose.postgres.yml` 为 `gocms` + `postgres:16-alpine`（`postgres-data` 卷）。两份 compose 共用项目名与 `gocms-data` 卷，切换前需先 `docker compose down`；`.env.example` 新增 `CMS_DB_USER` / `CMS_DB_PASSWORD` / `CMS_DB_NAME` / `MYSQL_ROOT_PASSWORD`（默认 `gocms` / `gocms` / `gocms` / `gocms-root`）。
+- **CI 外置数据库集成测试**：原 `go` 作业保留并更名为「gofmt + vet + build + test（SQLite 单元测试）」；新增 `integration-mysql`（`mysql:8.4`，`gocms_it` 库）与 `integration-postgres`（`postgres:16-alpine`，`gocms_it` 库）两个作业，通过 `CMS_TEST_MYSQL_DSN` / `CMS_TEST_PG_DSN` 运行 `TestDatabaseDialect`、`TestLogicalBackupRoundTrip`、`TestAcquireBackupLockCrossProcess`。
+- **实测**：本机 Docker 上 MySQL 8.4 与 PostgreSQL 16 下上述三个集成用例全部通过（MySQL 约 20–30 秒，PostgreSQL 约 1–3 秒）；两份 compose 通过 `docker compose config -q` 校验；安装向导 3 个新用例通过。
+- **文档同步**：`README.md`、`docs/DEPLOY.md`、`docs/CREDENTIALS.md`、`CONTRIBUTING.md`、`SECURITY.md`、`Agent.md` 与本文档统一为「生产 MySQL / PostgreSQL，SQLite 仅本地构建、测试与旧站兼容」；备份恢复演练脚本 `scripts/restore-drill.ps1/.sh` 明确只覆盖 SQLite（本地/测试/旧站），生产使用逻辑备份与 `gocms dump` / `gocms load`。
+
 ## 版本 1.4.0（2026-12-14）
 
 - **在线支付双通道**：虎皮椒支付宝与微信改为两个独立通道配置（各自网关、APPID、APPSECRET），订单按支付渠道发起、回调按渠道验签；旧版单组配置仍兼容为默认通道。真实网关的 40029 仍取决于商户后台微信 appid 绑定，本站只能把网关错误原样展示；支付宝通道已有真实商户联调记录。
@@ -28,7 +37,7 @@
 | --- | --- | --- |
 | Web 框架 | [Gin](https://github.com/gin-gonic/gin) | Go 生态使用最广的 HTTP 框架，中间件、路由参数、表单绑定都成熟 |
 | ORM | [GORM](https://gorm.io) | 自动建表、关联预加载，减少手写 SQL |
-| 数据库 | SQLite / MySQL / PostgreSQL | 安装向导里由用户选择；SQLite 用纯 Go 驱动 [glebarez/sqlite](https://github.com/glebarez/sqlite)，MySQL 用 go-sql-driver/mysql，PostgreSQL 用 pgx，三者都**不需要 CGO** |
+| 数据库 | MySQL / PostgreSQL（生产） | 安装向导与 compose 只提供这两种（默认 MySQL）；SQLite 仅本地构建、测试与旧站兼容，用纯 Go 驱动 [glebarez/sqlite](https://github.com/glebarez/sqlite)。MySQL 用 go-sql-driver/mysql，PostgreSQL 用 pgx，均**不需要 CGO** |
 | 模板 | 标准库 `html/template` | 服务端渲染，无 Node/打包步骤 |
 | Markdown | [goldmark](https://github.com/yuin/goldmark) | CommonMark + GFM 表格/删除线 |
 | 富文本 HTML | 自研白名单清洗（golang.org/x/net/html） | 只放行排版标签，脚本 / 事件属性 / `javascript:` 一律剔除 |
@@ -50,7 +59,14 @@ go run .
 
 打开 <http://localhost:8080>，后台在 <http://localhost:8080/admin>。
 
-首次启动会自动创建数据库、示例内容和管理员：
+全新数据目录首次启动会进入安装向导，选择 MySQL / MariaDB 或 PostgreSQL 并填写连接参数。本地开发/测试也可以用 SQLite（**不用于生产**）：
+
+```powershell
+$env:CMS_DB_DRIVER='sqlite'; $env:CMS_DB_DSN='data/cms.db'
+go run .
+```
+
+首次初始化会创建数据库、示例内容和管理员：
 
 - 用户名：`admin`
 - 密码：`admin123`
@@ -71,9 +87,9 @@ bash scripts/build.sh                                                # Linux / m
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
 | `CMS_ADDR` | `:8080` | 监听地址，例如 `127.0.0.1:9000` |
-| `CMS_DATA_DIR` | `data` | 数据目录（数据库 + 上传文件 + config.json） |
-| `CMS_DB_DRIVER` | 空 | `sqlite` / `mysql` / `postgres`；留空时读 `data/config.json`，都没有则进入安装向导 |
-| `CMS_DB_DSN` | 空 | 数据库连接串；SQLite 直接写文件路径 |
+| `CMS_DATA_DIR` | `data` | 数据目录（上传文件 + config.json；本地 SQLite 兼容模式下还有数据库文件） |
+| `CMS_DB_DRIVER` | 空 | 生产只支持 `mysql` / `postgres`；`sqlite` 仅本地构建、测试与旧站兼容。留空时读 `data/config.json`，都没有则进入安装向导 |
+| `CMS_DB_DSN` | 空 | 数据库连接串（MySQL / PostgreSQL 的 DSN 示例见 [DEPLOY.md](DEPLOY.md) 第 5 节）；SQLite 本地写文件路径 |
 | `CMS_SEED_DEMO` | 空 | 设为数字（如 `200`）时，启动后把 Markdown 教程示例文章补齐到该数量，已存在则跳过 |
 | `CMS_DEBUG` | 空 | 设为 `1` 打开 Gin 调试模式 |
 | `CMS_ADMIN_USER` | `admin` | 首次播种的管理员用户名 |
@@ -129,17 +145,17 @@ DEPLOY.md              部署手册：反向代理、systemd、数据库、备�
 docs/CREDENTIALS.md         支付/对象存储/AI 审核等需外部凭据能力的准备与验收清单
 screenshots/           前台真实渲染截图
 assets/ip2region_v4.xdb     离线 IP 归属地库（11 MB）
-data/                       运行时生成：cms.db、uploads/、config.json
+data/                       运行时生成：uploads/、config.json（本地 SQLite 兼容模式下还有 cms.db）
 ```
 
 ## 功能对照
 
 **安装与示例内容**
 
-- 首次启动打开安装向导（`/install`）选择 **SQLite / MySQL / PostgreSQL**，填写连接参数后可先「测试连接」再安装
+- 首次启动打开安装向导（`/install`）选择 **MySQL / MariaDB 或 PostgreSQL**，填写连接参数后可先「测试连接」再安装（SQLite 仅本地/旧站兼容，不再出现在向导里）
 - 安装时写入 `data/config.json`（仅所有者可读），之后可用 `CMS_DB_DRIVER` / `CMS_DB_DSN` 覆盖
 - 安装时可勾选生成 **200 篇 Markdown 教程示例文章**（可改数量或填 0）；每篇约 2500 字，含系列导航、语法示例、常见坑、FAQ
-- 已安装的站点访问 `/install` 会跳回后台；只有 `data/cms.db` 的老站点自动按 SQLite 启动，不弹向导
+- 已安装的站点访问 `/install` 会跳回后台；只有 `data/cms.db` 的老站点自动按 SQLite 启动，不弹向导（本地/旧站兼容）
 - 想补示例文章：`CMS_SEED_DEMO=200 go run .`，已存在的 slug 会跳过，可重复执行
 
 **内容**
@@ -530,7 +546,7 @@ data/                       运行时生成：cms.db、uploads/、config.json
 | GET | `/unsubscribe?token=` | 邮件退订确认页（链接带 HMAC 令牌，无需登录） |
 | POST | `/unsubscribe` | 确认退订，只关邮件提醒，站内通知保留 |
 | GET/POST | `/admin/announcements`、`/admin/announcements/new`、`/admin/announcements/:id/edit`、`/admin/announcements/save`、`/admin/announcements/delete/:id` | 公告的增删改（标题 / 正文 / 链接 / 发布时间 / 是否显示） |
-| GET/POST | `/admin/backup`、`/admin/backup/download`、`/admin/backup/restore` | 备份页、下载 zip（GET）、上传 zip 恢复（POST）；三种数据库都支持，仅管理员 |
+| GET/POST | `/admin/backup`、`/admin/backup/download`、`/admin/backup/restore` | 备份页、下载 zip（GET）、上传 zip 恢复（POST）；MySQL / PostgreSQL 与 SQLite（本地/测试/旧站）都支持，仅管理员 |
 | GET | `/admin/metrics` | 运行指标：请求总数、状态码分布、平均 / P95 延迟、最近 5xx，仅管理员 |
 | GET | `/admin/forum/hits` | 敏感词命中记录（含高频词与来源聚合） |
 | GET | `/admin/forum/hits/export.csv` | 命中记录 CSV 导出（UTF-8 BOM、公式转义） |
@@ -587,11 +603,11 @@ data/                       运行时生成：cms.db、uploads/、config.json
 
 ## 备份与恢复
 
-「设置 → 备份」（`/admin/backup`）三种数据库都支持，下载的 zip 里都有 `uploads/` 本地附件、`config.json`（存在时）和 `manifest.json`：
+「设置 → 备份」（`/admin/backup`）MySQL / PostgreSQL 与 SQLite（仅本地/测试/旧站）都支持，下载的 zip 里都有 `uploads/` 本地附件、`config.json`（存在时）和 `manifest.json`。生产使用 MySQL / PostgreSQL 的逻辑备份；SQLite 快照仅适用于本地、测试与旧站：
 
-- SQLite：`cms.db` 用 `VACUUM INTO` 生成一致快照（WAL 里的数据也会带上）
+- SQLite（仅本地/测试/旧站）：`cms.db` 用 `VACUUM INTO` 生成一致快照（WAL 里的数据也会带上）
 - MySQL / PostgreSQL：`dump.sql` 由 Go 在同一个只读一致性快照里生成（`DELETE` + `INSERT`，MySQL 关外键检查、PostgreSQL 用一条 `TRUNCATE ... CASCADE` 并按表 `setval` 修正自增序列），不依赖 `mysqldump` / `pg_dump`，部署机不用装数据库客户端
-- 恢复 SQLite：逐条校验 zip 条目（拒绝绝对路径、`../` 越界、符号链接、白名单之外的文件），要求快照能打开且 `PRAGMA integrity_check` 为 `ok`、含 `settings` / `users` 表；`manifest.json` 里 app 不是 `gocms` 会直接拒绝
+- 恢复 SQLite（仅本地/测试/旧站）：逐条校验 zip 条目（拒绝绝对路径、`../` 越界、符号链接、白名单之外的文件），要求快照能打开且 `PRAGMA integrity_check` 为 `ok`、含 `settings` / `users` 表；`manifest.json` 里 app 不是 `gocms` 会直接拒绝
 - 恢复 SQLite 覆盖前把旧库重命名为 `cms.db.bak-<时间戳>` 保留，替换后重新执行 `AutoMigrate`；中途失败会回滚旧库
 - 恢复 MySQL / PostgreSQL：在单条连接的事务里逐条执行 `dump.sql`，失败自动 `ROLLBACK`；目标库的表结构要先由同版本 GoCMS 建好（启动一次即可），也可以直接用 `mysql` / `psql` 导入
 - 附件是合并写回而不是整目录替换，恢复只会新增/覆盖同名文件
@@ -669,7 +685,7 @@ data/                       运行时生成：cms.db、uploads/、config.json
 - 发布目录里带 `VERSION` 与 `SHA256SUMS`，升级前先核对校验和
 - `internal/cms/version.go` 的 `SchemaVersion` 是数据库结构版本：`migrate()` 发现库里的 `settings.schema_version` 高于当前程序会拒绝启动，避免旧二进制跑在新库上写坏数据；版本升上去后要回滚，必须同时恢复升级前备份
 - 迁移台账在 `schema_migrations` 表（版本 / 名称 / 应用时间），`gocms migrate` 会执行未应用的迁移、打印台账后退出，适合在停服窗口先跑一遍再启动；老库第一次升级会把已有的 `schema_version` 之前的步骤登记为已应用，不会重跑历史数据迁移
-- 搜索索引：SQLite 上用 FTS5（`post_fts` / `question_fts`，external-content + trigram），3 个字以上的词走索引，1–2 字或含空白仍回退 `LIKE`；由迁移 5（`search-fts`）创建，INSERT/UPDATE/DELETE 触发器随内容同步；`gocms migrate` 输出里的 `search_index=fts5(trigram)` 表示索引模式，索引损坏或手工改过表结构时用 `gocms reindex` 重建，MySQL / PostgreSQL 没有 FTS5，继续用 `LIKE`
+- 搜索索引：SQLite（仅本地/测试/旧站）上用 FTS5（`post_fts` / `question_fts`，external-content + trigram），3 个字以上的词走索引，1–2 字或含空白仍回退 `LIKE`；由迁移 5（`search-fts`）创建，INSERT/UPDATE/DELETE 触发器随内容同步；`gocms migrate` 输出里的 `search_index=fts5(trigram)` 表示索引模式，索引损坏或手工改过表结构时用 `gocms reindex` 重建，MySQL / PostgreSQL 没有 FTS5，继续用 `LIKE`
 - 两步验证：迁移 6（`auth-2fa-audit`）为 `users` 增加 `two_factor_secret` / `two_factor_enabled`，并新建 `login_logs` 审计表；`SchemaVersion=6`，`gocms migrate` 台账应显示到 6
 - 恢复码：迁移 7（`auth-recovery-codes`）新建 `two_factor_recovery_codes`（只存哈希，`used_at` 标记已用）；`SchemaVersion=7`，`gocms migrate` 台账应显示到 7
 - 备用邮箱与登录告警：迁移 8（`auth-recovery-email`）给 `users` 增加备用邮箱、验证状态、验证码哈希与登录验证码哈希 / 过期字段；`SchemaVersion=8`，台账应显示到 8；`gocms migrate` 输出里的 `schema_version=8` 即到位

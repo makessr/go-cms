@@ -14,6 +14,7 @@ GoCMS is a single-binary content management system written in Go (Gin + GORM, se
 - Storefront: products, cart, orders and coupons, with manual payment confirmation and CSV export
 - Admin: media library with WebP conversion, global search, dark mode, site settings, backups (local, S3, WebDAV)
 - Install wizard, one-command upgrades with automatic backup, Chinese and English UI
+- Production databases: MySQL / MariaDB and PostgreSQL; SQLite is kept for local builds, tests and legacy sites only
 
 Quick start, configuration and deployment are documented below in Chinese; the commands, environment variables and paths are language-neutral. See [docs/](docs/) for details, [CONTRIBUTING.md](CONTRIBUTING.md) to contribute, and [SECURITY.md](SECURITY.md) to report a vulnerability privately.
 
@@ -42,6 +43,8 @@ MIT licensed.
 安装向导：
 
 ![安装向导](docs/screenshots/install.png)
+
+> 截图为 1.4.0 版本；1.5.0 起安装向导只提供 MySQL / MariaDB 与 PostgreSQL，不再显示 SQLite 选项（SQLite 仅用于本地构建、测试与旧站兼容）。
 
 ## 特性
 
@@ -87,14 +90,14 @@ MIT licensed.
 
 ### 搜索
 
-- SQLite 上使用 FTS5 trigram 索引（文章 + 社区问题），3 个字及以上走索引，1–2 个字或含空白回退 `LIKE`
-- 索引随内容增删改自动同步，`gocms reindex` 可重建；MySQL / PostgreSQL 使用 `LIKE`
+- MySQL / PostgreSQL（生产部署）使用 `LIKE`；SQLite（仅本地构建、测试与旧站兼容）上使用 FTS5 trigram 索引（文章 + 社区问题），3 个字及以上走索引，1–2 个字或含空白回退 `LIKE`
+- 索引随内容增删改自动同步，`gocms reindex` 可重建（只对 SQLite FTS5 生效）；MySQL / PostgreSQL 会提示无需重建
 - 搜索短词、特殊字符都做了转义，不会因为输入 `%` 或 `_` 把全表捞出来
 - 可选接入外部 Meilisearch：后台「设置 → 搜索」启用并填写服务地址与 API Key 后，文章与社区问答搜索改走 Meilisearch，索引随内容增删改同步；`gocms reindex-search` 或设置页「重建搜索索引」按钮可全量重建。不装不影响任何功能，服务不可达时自动回退内置搜索，详见 [docs/DEPLOY.md](docs/DEPLOY.md) 第 9 节
 
 ### 备份与运维
 
-- 备份：后台一键或定时执行，SQLite 用 `VACUUM INTO`，MySQL / PostgreSQL 生成逻辑备份，统一打包成 zip
+- 备份：后台一键或定时执行；生产数据库 MySQL / PostgreSQL 生成逻辑备份（`dump.sql`），SQLite（仅本地/测试/旧站）用 `VACUUM INTO` 生成快照，统一打包成 zip
 - 加密：设置口令后备份加密为 AES-256-GCM（`GCMSENC1` 格式，流式分块），恢复与校验自动解密
 - 异地：可复制到第二块盘 / UNC 目录，或流式上传到 S3 协议的私有桶，上传成功后才裁剪本地旧包
 - 校验与告警：备份后立即校验完整性，失败可 POST 到 `CMS_ALERT_WEBHOOK`
@@ -116,21 +119,36 @@ MIT licensed.
 ### 部署
 
 - 单二进制、无 CGO、无前端构建，同时产出 Windows amd64、Linux amd64 / arm64
-- 数据库三选一：SQLite（默认，零依赖）、MySQL / MariaDB、PostgreSQL
-- 支持 systemd、Windows 服务、Nginx 反向代理与 Docker
+- 生产数据库二选一：MySQL / MariaDB、PostgreSQL（安装向导只提供这两种，默认 MySQL）；SQLite 仅用于本地构建、测试与旧站兼容
+- 提供两份 Docker Compose 配置：默认 `docker-compose.yml`（GoCMS + MySQL 8.4）与 `docker-compose.postgres.yml`（GoCMS + PostgreSQL 16）
+- 支持 systemd、Windows 服务、Nginx 反向代理与 Docker Compose
 - 后台与前台均支持中 / 英界面切换，前后台都带亮 / 暗色主题（共用偏好，首次跟随系统）
 
 ## 快速开始
 
-### 方式一：Docker
+### 方式一：Docker Compose（推荐）
 
 ```bash
-docker run -d --name gocms -p 8080:8080 -v gocms-data:/app/data ghcr.io/makessr/go-cms:latest
+git clone https://github.com/makessr/go-cms
+cd go-cms
+cp .env.example .env     # 可选；两份 compose 都已带默认值
+docker compose up -d     # GoCMS + MySQL 8.4
 ```
 
-打开 <http://localhost:8080>，首次访问会进入安装向导（选择数据库、填写管理员账号，可顺带生成示例文章）。默认管理员是 `admin` / `admin123`，登录后请立刻在「个人资料」里改密码并开启两步验证；后台地址是 <http://localhost:8080/admin>。
+打开 <http://localhost:8080> 即为已安装的站点。首次启动会自动建库、迁移并写入 `.env` 里的管理员（`CMS_ADMIN_USER` / `CMS_ADMIN_PASS` / `CMS_ADMIN_EMAIL`，默认 `admin` / `admin123` / `admin@example.com`）；登录后请立刻在「个人资料」里改密码并开启两步验证。后台地址是 <http://localhost:8080/admin>。
 
-数据（数据库、上传文件、`config.json`）都在卷 `gocms-data` 里，升级镜像不会丢数据。
+数据库账号密码同样来自 `.env`（`CMS_DB_USER` / `CMS_DB_PASSWORD` / `CMS_DB_NAME` 默认都是 `gocms`，MySQL root 默认密码 `gocms-root`），**正式上线前请改成强密码**。数据持久化在两个卷里：`gocms-data`（`/app/data`，含上传文件、`config.json` 与本地备份）和 `mysql-data`（MySQL 数据）；升级镜像不会丢数据。
+
+改用 PostgreSQL 16：
+
+```bash
+docker compose down      # 两份 compose 共用项目名与 gocms-data 卷，切换前必须先停掉 MySQL 这一套
+docker compose -f docker-compose.postgres.yml up -d
+```
+
+PostgreSQL 的数据在 `postgres-data` 卷，库/用户/密码默认同样是 `gocms`。`CMS_DB_DRIVER` 与 DSN 已在两份 compose 里配好；想走安装向导，把对应 compose 里的 `CMS_DB_DRIVER` / `CMS_DB_DSN` 两行删掉再启动（向导只提供 MySQL / MariaDB 与 PostgreSQL，不再显示 SQLite 选项）。
+
+单独 `docker run ghcr.io/makessr/go-cms:latest` 时容器里没有数据库，需要用 `CMS_DB_DRIVER` / `CMS_DB_DSN` 指向外部 MySQL / PostgreSQL，或仅用于本地/旧站的 SQLite；生产部署请直接用上面的 compose 或第 5 节的 MySQL / PostgreSQL 路径。
 
 ### 方式二：下载发布包
 
@@ -151,16 +169,31 @@ cd go-cms
 go run .
 ```
 
-打开 <http://localhost:8080> 即可看到安装向导。
+打开 <http://localhost:8080> 进入安装向导，选择 MySQL / PostgreSQL 并填写连接参数（可先「测试连接」）。
+
+本地开发/测试也可以用 SQLite（**不用于生产**）：显式指定驱动与文件路径即可，或在 `data/config.json` 写入 `{"driver":"sqlite","dsn":"data/cms.db"}`；已存在 `data/cms.db` 的老站点即使没有 `config.json` 也会自动按 SQLite 启动。环境变量优先于 `data/config.json`：
+
+```bash
+CMS_DB_DRIVER=sqlite CMS_DB_DSN=data/cms.db go run .
+```
+
+连接 MySQL / PostgreSQL 时（生产只支持这两种；建库 SQL 与 DSN 细节见 [docs/DEPLOY.md](docs/DEPLOY.md) 第 5 节）：
+
+```bash
+CMS_DB_DRIVER=mysql CMS_DB_DSN='gocms:强密码@tcp(127.0.0.1:3306)/gocms?charset=utf8mb4&parseTime=True&loc=Local' go run .
+CMS_DB_DRIVER=postgres CMS_DB_DSN='host=127.0.0.1 port=5432 user=gocms password=强密码 dbname=gocms sslmode=disable' go run .
+```
+
+首次初始化会按 `CMS_ADMIN_USER` / `CMS_ADMIN_PASS` / `CMS_ADMIN_EMAIL` 创建管理员（默认 `admin` / `admin123` / `admin@example.com`）。
 
 ## 环境变量
 
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
 | `CMS_ADDR` | `:8080` | 监听地址，例如 `127.0.0.1:8080` |
-| `CMS_DATA_DIR` | `data` | 数据目录：数据库、上传文件、`config.json`、备份 |
-| `CMS_DB_DRIVER` | 空 | `sqlite` / `mysql` / `postgres`；留空读 `data/config.json`，都没有则进安装向导 |
-| `CMS_DB_DSN` | 空 | 连接串；SQLite 直接写数据库文件路径 |
+| `CMS_DATA_DIR` | `data` | 数据目录：上传文件、`config.json`、备份（本地 SQLite 兼容模式下还有 `cms.db`） |
+| `CMS_DB_DRIVER` | 空 | 生产只支持 `mysql` / `postgres`；`sqlite` 仅本地构建、测试与旧站兼容。留空读 `data/config.json`，都没有则进安装向导 |
+| `CMS_DB_DSN` | 空 | 连接串：MySQL 如 `gocms:强密码@tcp(127.0.0.1:3306)/gocms?charset=utf8mb4&parseTime=True&loc=Local`；PostgreSQL 如 `host=127.0.0.1 port=5432 user=gocms password=强密码 dbname=gocms sslmode=disable`；SQLite 本地写文件路径（如 `data/cms.db`） |
 | `CMS_BASE_URL` | 空 | 站点对外地址，用于 RSS 等绝对链接；留空按请求 Host 推断 |
 | `CMS_ADMIN_USER` | `admin` | 首次初始化时创建的管理员用户名 |
 | `CMS_ADMIN_PASS` | `admin123` | 首次初始化时的管理员密码 |
@@ -169,11 +202,13 @@ go run .
 
 完整清单（备份、对象存储、支付、邮件、告警等）见 [docs/DEPLOY.md](docs/DEPLOY.md)。
 
+使用 Docker Compose 时还会读取 `.env` 里的 `CMS_DB_USER` / `CMS_DB_PASSWORD` / `CMS_DB_NAME`（默认 `gocms`）与 `MYSQL_ROOT_PASSWORD`（默认 `gocms-root`），见 `.env.example`。
+
 ## 文档
 
 | 文档 | 内容 |
 | --- | --- |
-| [docs/DEPLOY.md](docs/DEPLOY.md) | 部署手册：Docker、二进制包、systemd、Nginx、MySQL / PostgreSQL、备份与升级 |
+| [docs/DEPLOY.md](docs/DEPLOY.md) | 部署手册：Docker Compose（MySQL / PostgreSQL）、二进制包、systemd、Nginx、备份与升级 |
 | [docs/CREDENTIALS.md](docs/CREDENTIALS.md) | 外部凭据准备：在线支付、对象存储、备份上传、邮件 |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | 变更与实测记录：每个版本做了什么、怎么验证的 |
 | [SECURITY.md](SECURITY.md) | 安全问题怎么报、支持哪些版本 |
@@ -182,18 +217,29 @@ go run .
 ## 开发
 
 ```bash
-go test ./...                       # 单元测试与集成测试（外部数据库按环境变量门控）
+go test ./...                       # 单元测试用临时 SQLite；MySQL / PostgreSQL 集成测试按环境变量门控
 pwsh -File scripts/build.ps1        # Windows：产出三平台目录与压缩包
 bash scripts/build.sh               # Linux / macOS：同上
 ```
 
+单元测试与默认的 `go test ./...` 使用临时 SQLite，不需要外部数据库。MySQL / PostgreSQL 集成测试默认跳过，配上 DSN 后才会执行；CI 的 `integration-mysql` / `integration-postgres` 两个作业会分别起 MySQL 8.4 与 PostgreSQL 16 服务自动运行：
+
+```bash
+CMS_TEST_MYSQL_DSN='gocms:gocms@tcp(127.0.0.1:3306)/gocms_it?charset=utf8mb4&parseTime=True&loc=Local' \
+  go test ./internal/cms -run 'TestDatabaseDialect|TestLogicalBackupRoundTrip|TestAcquireBackupLockCrossProcess' -count=1 -v
+
+CMS_TEST_PG_DSN='host=127.0.0.1 port=5432 user=gocms password=gocms dbname=gocms_it sslmode=disable' \
+  go test ./internal/cms -run 'TestDatabaseDialect|TestLogicalBackupRoundTrip|TestAcquireBackupLockCrossProcess' -count=1 -v
+```
+
+数据库建库、DSN、备份恢复与集成测试说明见 [docs/DEPLOY.md](docs/DEPLOY.md) 第 5、10 节与 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
 三个运维子命令：
 
 - `gocms migrate`：执行尚未应用的数据库迁移并打印 `schema_migrations` 台账，适合在升级停服窗口先跑一遍
-- `gocms reindex`：重建 SQLite 的 FTS5 搜索索引（索引损坏或手工改过表结构时使用）
+- `gocms reindex`：重建 SQLite 的 FTS5 搜索索引（仅 SQLite 本地/测试/旧站；索引损坏或手工改过表结构时使用；MySQL / PostgreSQL 搜索走 `LIKE`，会提示无需重建）
 - `gocms reindex-search`：全量重建外部搜索（Meilisearch）索引，把已发布文章与问答推入 Meilisearch；需先在后台「设置 → 搜索」启用并保存配置，未配置时会中文提示并以退出码 1 结束（配置与限制见 [docs/DEPLOY.md](docs/DEPLOY.md) 第 9 节）
 
 ## 许可证
 
 [MIT](LICENSE)
-

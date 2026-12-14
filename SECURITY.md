@@ -15,7 +15,7 @@
 
 报告里最好带上：
 
-- 受影响的版本或 tag，以及部署方式（SQLite / MySQL / PostgreSQL、Docker 还是二进制包）
+- 受影响的版本或 tag，以及部署方式（生产 MySQL / PostgreSQL 还是本地 SQLite、Docker 还是二进制包）
 - 复现步骤与最小 PoC
 - 影响范围：能读到什么、能改什么、需要什么前置权限
 
