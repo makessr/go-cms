@@ -397,7 +397,7 @@ services:
 - 摘要与高亮仍由站内实现按关键词截取（文档里保存了纯文本正文与摘要），不依赖 Meilisearch 的 `_formatted`；结果记录与模板结构不变。Meilisearch 只负责判定哪些文档命中（单次最多取相关度最高的 100 条），列表顺序仍沿用站内原有规则（文章按发布时间、问答按最新 / 热门等），命中集之外的同义结果不会出现。
 - 不索引页面、草稿、商品、评论；不做同义词、停用词等自定义分词配置，中文分词使用 Meilisearch 默认规则。
 - Meilisearch 的索引设置与文档写入是异步任务，接口返回 202 只代表任务已排队；重建后立刻搜索不到可稍等片刻，或查看 Meilisearch 日志。
-- 本实现用 `httptest` 假服务覆盖了请求路径、`Authorization`、`filter`、文档同步与失败回退，**未在真实 Meilisearch 实例上联调**；上线前建议按上面的 Compose 起一个实例，保存配置后执行一次重建并实际搜索确认（同时观察 Meilisearch 日志里索引 settings 与 `filter` 是否被接受）。
+- 本实现既有 `httptest` 假服务覆盖（请求路径、`Authorization`、`filter`、文档同步与失败回退），也已用真实 Meilisearch v1.11 容器联调：后台保存 `search_engine=meilisearch` 等 4 个键后执行 `gocms reindex-search`，输出「文章 420 篇，问答 13 条」，索引 `gocms_posts` 420 文档 / `gocms_questions` 13 文档，带 `filter` 的搜索命中 5 条，站点 `/search?q=深色` 返回 200 并包含目标文章；停掉 Meilisearch 后同一请求回退内置搜索仍 200，日志记录「Meilisearch 文章搜索失败，回退到内置搜索」。
 - `meili_api_key` 明文保存在 `data/cms.db` 的 `settings` 表里（与其它密钥一致）；master key 权限过大，生产环境建议给 GoCMS 单独创建一个只对 `gocms_*` 索引有读写权限的 API Key。
 
 ## 10. 备份与升级
@@ -538,12 +538,14 @@ CMS_DB_DRIVER=mysql CMS_DB_DSN='user:pass@tcp(127.0.0.1:3306)/gocms?charset=utf8
 | 版本与升级备份 | `VERSION` 1.0.0 注入 `gocms version` 与启动日志；`backup_schedule_test.go` 覆盖备份落盘/status 重载/保留 2 份裁剪/升级前备份命名不重复；`TestMigrateRejectsNewerSchema` 验证 `schema_version` 更高时拒绝迁移 |
 | 显式迁移与升级演练 | `schema_migrations` 台账覆盖新库登记、重复迁移幂等、老库按 `schema_version` 补登记（`migrations_test.go`）；用 1.0.0 的 `pre-upgrade` 包在临时目录实测 `gocms migrate`：1.0.0 库升级到 `schema_version=4`、台账 1–4，登录后 `/admin/*`、`/cart` 全部 200；把 `schema_version` 改成 99 后 `gocms migrate` 以退出码 1 拒绝并提示「请升级程序」；备份里的 `config.json` 已验证不含 DSN |
 | 搜索 FTS5 | `search_index_test.go` 覆盖触发器随增删改同步、触发器丢失后启动自动重建、`gocms reindex` 全量重建、短词 / 带空白 / 非 SQLite 回退 `LIKE` 的判定；真实数据副本（210 篇文章）上对 45 个词逐一比较 FTS 与 `LIKE` 命中数，全部一致；在副本上起实例，`/search?q=深色模式`（4 字）返回「共 1 篇内容」、`/search?q=评论`（2 字）返回「共 3 篇内容」、不存在的词返回 0；1.2.1 库实测 `gocms migrate` 应用迁移 5 并打印 `search_index=fts5(trigram)`，`gocms reindex` 输出「搜索索引已重建（fts5(trigram)）」；全新空目录下 `gocms migrate` 提示「数据库尚未配置」并退出码 1（不再空指针崩溃） |
-| 外部搜索 Meilisearch | `meili_test.go` 用 `httptest` 假服务覆盖：搜索请求路径 / `q` / `limit` / `filter` / `Authorization`、草稿与待审内容不泄露、文章与问答的 upsert / delete 生命周期、重建（清空旧文档后写入示例文章与已发布问答，排除草稿 / 页面 / 待审 / 隐藏）、重建按钮保存搜索字段并失效缓存、未配置 / 非法地址 / 非 200 / 服务关闭时的回退、设置保存（密钥留空不覆盖、URL 与前缀校验、非法引擎回落 `builtin`）；**未接真实 Meilisearch 联调** |
+| 外部搜索 Meilisearch | `meili_test.go` 用 `httptest` 假服务覆盖：搜索请求路径 / `q` / `limit` / `filter` / `Authorization`、草稿与待审内容不泄露、文章与问答的 upsert / delete 生命周期、重建（清空旧文档后写入示例文章与已发布问答，排除草稿 / 页面 / 待审 / 隐藏）、重建按钮保存搜索字段并失效缓存、未配置 / 非法地址 / 非 200 / 服务关闭时的回退、设置保存（密钥留空不覆盖、URL 与前缀校验、非法引擎回落 `builtin`）。真实 Meilisearch v1.11 容器（`getmeili/meilisearch:v1.11`）联调：SQLite 副本配置 4 个搜索键后 `gocms reindex-search` 退出码 0，Meilisearch stats 确认 `gocms_posts` 420 文档、`gocms_questions` 13 文档；带 `filter` 的搜索返回 5 条命中；站点 `/search?q=深色` 200 且包含目标文章；停掉 Meilisearch 后同一请求回退内置搜索仍 200 并记日志 |
 | 订单导出与对账 | `admin_reports_test.go` 覆盖 CSV 表头/买家邮箱/BOM 文件名、举报状态 `all` 归一化、举报 CSV、schema 拒绝；后台 `/admin/reports` 与 `/admin/orders/export` 在 8123 冒烟实例上 200 |
 | 邮件模板与日志 | 测试覆盖 `{items}` 模板替换与 `mail_logs` 落库；后台 `/admin/mail-logs` 空态与统计正常；模板在设置页可编辑，保留天数 1–365 |
 | SEO | sitemap 尊重 `seo_sitemap_enabled`/`no_index`/分类标签开关并带稳定 ETag（`If-None-Match` 304 实测，注意 curl 经 PowerShell 会吞引号，改用 `Invoke-WebRequest` 验证）；robots 可关后台路径；搜索查询转义 `% _ \` 并加 noindex |
 | 冒烟 | 8123 临时实例（`.tmp\smoke-p3`）完成安装 → 登录 → `/admin/reports`、`/admin/orders/export`、`/admin/mail-logs`、`/admin/settings`、`/admin/backup`、`/admin/forum/reports`、`/sitemap.xml`、`/robots.txt` 全部 200 |
 | 备份恢复演练脚本 | 本机 `go build -buildvcs=false` 出 1.2.6 的 `gocms.exe`，起种子实例（SQLite、3 篇示例文章）安装后从后台下载备份 zip（58 KB）作为输入；`powershell -NoProfile -ExecutionPolicy Bypass -File scripts\restore-drill.ps1 -BackupFile .tmp\seed\backup.zip -Port 8199` 在 Windows PowerShell 5.1 上实跑通过：解包 → 起临时实例 → `/`、`/healthz`、`/sitemap.xml` 均 200（恢复出的 `cms.db` 692 KB），退出码 0，恢复实例启动日志无错误；故意传非 zip 文件时解包失败、退出码 1 并保留临时目录与日志。`bash -n scripts/restore-drill.sh` 通过（Git bash 5.3.20），但本机 Git bash 未装 `unzip`，`.sh` 版未实跑 |
+| 跨库迁移（Docker 实测） | Docker `mysql:8.0`（13306）与 `postgres:16`（15432）：SQLite 开发库 dump（38 表 1366 行）→ `load --force` 两库成功，`migrate` 后 `schema_version=16`、`search_index=like`，`reindex` 退出码 0；新/旧两种 dump 均可导入；两库起实例 `/healthz` 与 `/` 均 200。本轮修复了 MySQL 严格模式零日期报错、dump 关联字段空键与旧 dump 兼容、非 FTS5 驱动 reindex 失败 |
+| 真实浏览器回归（Edge 158 headless + CDP） | 19 步 / 26 个页面状态全部通过：首页、文章、商城、商品、购物车、后台仪表盘、后台 390 抽屉、前台 390 抽屉与二级菜单、系统深色首次访问、私信深色提示条。修复 6 项：购物车移动端溢出与结算卡网格、文章封面裁切、后台抽屉类名不匹配（`is-open` vs `open`）、前台首次访问跟随系统深色、侧栏二级菜单箭头与 `aria-expanded`、购物车按钮 `aria-label`。报告与截图保存在 `%TEMP%\gocms-edge-run\` |
 
 ## 13. 已知问题
 
