@@ -37,6 +37,7 @@
     if (!rail) return;
     rail.classList.toggle("is-open", open);
     document.body.classList.toggle("rail-open", open);
+    if (openBtn) openBtn.setAttribute("aria-expanded", open ? "true" : "false");
   }
 
   if (openBtn) openBtn.addEventListener("click", function () { setRail(true); });
@@ -66,23 +67,26 @@
   });
 
   // 二级菜单展开 / 收起
+  function toggleRailSub(caret) {
+    var item = caret.closest(".rail-item");
+    var sub = item ? item.querySelector(".rail-sub") : null;
+    if (!sub) return;
+    var opened = sub.classList.toggle("is-open");
+    caret.setAttribute("aria-expanded", opened ? "true" : "false");
+  }
   document.addEventListener("click", function (event) {
     var caret = event.target.closest("[data-rail-caret]");
     if (!caret) return;
     event.preventDefault();
     event.stopPropagation();
-    var item = caret.closest(".rail-item");
-    var sub = item ? item.querySelector(".rail-sub") : null;
-    if (sub) sub.classList.toggle("is-open");
+    toggleRailSub(caret);
   });
   document.addEventListener("keydown", function (event) {
     if (event.key !== "Enter" && event.key !== " ") return;
     var caret = event.target.closest && event.target.closest("[data-rail-caret]");
     if (!caret) return;
     event.preventDefault();
-    var item = caret.closest(".rail-item");
-    var sub = item ? item.querySelector(".rail-sub") : null;
-    if (sub) sub.classList.toggle("is-open");
+    toggleRailSub(caret);
   });
 
   // 锚点平滑滚动

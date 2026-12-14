@@ -49,8 +49,9 @@
 
   function setSidebar(open) {
     if (!sidebar) return;
-    sidebar.classList.toggle("is-open", open);
-    if (backdrop) backdrop.classList.toggle("is-open", open);
+    sidebar.classList.toggle("open", open);
+    if (backdrop) backdrop.classList.toggle("show", open);
+    if (menuToggle) menuToggle.setAttribute("aria-expanded", open ? "true" : "false");
   }
 
   if (menuToggle) menuToggle.addEventListener("click", function () { setSidebar(true); });

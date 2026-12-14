@@ -37,7 +37,7 @@
   }
 </style>
   {{with .jsonLD}}<script type="application/ld+json">{{.}}</script>{{end}}
-  <script>try{var t=localStorage.getItem("cms-theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+  <script>try{var t=localStorage.getItem("cms-theme");if(!t&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches)t="dark";if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 </head>
 <body class="site" data-active="{{.active}}" data-page="{{.pageKey}}" data-aside="{{if .sidebarModules}}1{{else}}0{{end}}">
 <a class="skip-link" href="#main">跳到主要内容</a>
@@ -64,6 +64,7 @@
     <nav class="rail-nav">
       {{range .navItems}}
       <div class="rail-item">
+      <div class="rail-row">
       <a class="rail-link {{if menuActive $.path .URL}}is-on{{end}}{{if .Children}} has-sub{{end}}" href="{{.URL}}"{{if .Blank}} target="_blank" rel="noopener"{{end}}>
         {{if eq .Icon "search"}}
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.7"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
@@ -81,8 +82,9 @@
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 10.5L12 4l8 6.5V20a1 1 0 01-1 1h-4v-6H9v6H5a1 1 0 01-1-1v-9.5z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
         {{end}}
         <span>{{T $.lang .Label}}</span>
-        {{if .Children}}<span class="rail-caret" data-rail-caret role="button" tabindex="0" aria-label="{{T $.lang `展开子菜单`}}"></span>{{end}}
       </a>
+      {{if .Children}}<span class="rail-caret" data-rail-caret role="button" tabindex="0" aria-label="{{T $.lang `展开子菜单`}}" aria-expanded="{{if .Open}}true{{else}}false{{end}}"></span>{{end}}
+      </div>
       {{if .Children}}
       <div class="rail-sub {{if .Open}}is-open{{end}}">
         {{range .Children}}
@@ -187,7 +189,7 @@
     {{end}}
   </p>
 </footer>
-<button class="rail-toggle" id="railToggle" type="button" aria-label="{{T $.lang `打开导航`}}">
+<button class="rail-toggle" id="railToggle" type="button" aria-label="{{T $.lang `打开导航`}}" aria-controls="rail" aria-expanded="false">
   <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
 </button>
 <div class="veil" id="veil"></div>

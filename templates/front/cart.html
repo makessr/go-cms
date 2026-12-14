@@ -42,8 +42,8 @@
             <form class="cart-qty-form" method="post" action="/cart/update">
               {{$.csrf}}
               <input type="hidden" name="id" value="{{.Item.ID}}">
-              <input type="number" name="quantity" min="1" max="99" value="{{.Item.Quantity}}" required>
-              <button class="link-btn" type="submit">{{T $.lang `更新`}}</button>
+              <input type="number" name="quantity" min="1" max="99" value="{{.Item.Quantity}}" required aria-label="{{T $.lang `数量`}} {{.Product.Title}}">
+              <button class="link-btn" type="submit" aria-label="{{T $.lang `更新`}} {{.Product.Title}}">{{T $.lang `更新`}}</button>
             </form>
           </td>
           <td>{{if .Available}}{{money .Subtotal}}{{else}}·{{end}}</td>
@@ -51,7 +51,7 @@
             <form method="post" action="/cart/remove">
               {{$.csrf}}
               <input type="hidden" name="id" value="{{.Item.ID}}">
-              <button class="link-btn" type="submit">{{T $.lang `删除`}}</button>
+              <button class="link-btn" type="submit" aria-label="{{T $.lang `删除`}} {{.Product.Title}}">{{T $.lang `删除`}}</button>
             </form>
           </td>
         </tr>
