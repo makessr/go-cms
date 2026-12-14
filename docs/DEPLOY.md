@@ -418,6 +418,36 @@ pwsh -ExecutionPolicy Bypass -File scripts/restore-drill.ps1 -BackupFile D:\cms.
 - 解包后会按 `manifest.json` 校验 `app=gocms`、`driver=sqlite`（备份里的 `config.json` 只写 driver、DSN 为空），脚本**不拷贝**备份包里的 `config.json`，而是用 `CMS_DB_DRIVER=sqlite` + `CMS_DB_DSN=<临时 data>/cms.db` 显式指向恢复出来的库。
 - 建议每月至少跑一次，或在每次升级前用升级前备份跑一次；它不等价于后台「备份 → 恢复」接口的在线恢复测试（后者会替换运行中的数据库，只能在预发机做）。
 
+### 换数据库（dump / load）
+
+需要把整站数据换到另一种数据库（SQLite ↔ MySQL ↔ PostgreSQL）时，用 `gocms dump` / `gocms load` 导出再导入；这是 CLI 操作，**不支持在线热迁移**，必须单实例停机、先备份。
+
+```bash
+# 1. 停服务，先做一份完整备份（后台「备份」页或启动时自动的 pre-upgrade-*.zip）
+
+# 2. 旧库导出（-o 省略时写 gocms-data.json；-o - 输出到 stdout）
+./gocms dump -o gocms-data.json
+
+# 3. 新库配置：环境变量优先，也可写 data/config.json
+CMS_DB_DRIVER=mysql CMS_DB_DSN='user:pass@tcp(127.0.0.1:3306)/gocms?charset=utf8mb4&parseTime=True&loc=Local' \
+  ./gocms load gocms-data.json --force
+
+# 4. 校验迁移与索引，然后启动
+./gocms migrate
+./gocms reindex
+```
+
+要点：
+
+- `dump` 导出 GoCMS 管理的全部表（含 `post_tags` / `question_tags` 关联表），按外键依赖排序，行数据用具体模型类型序列化，主键、外键、时间、金额、布尔值原样保留；不导出 SQLite 的 FTS5 影子表，目标库搜索索引靠 `gocms reindex` 重建（MySQL / PostgreSQL 会提示无需重建）。
+- **dump 文件包含用户密码哈希、邮箱、两步验证密钥与设置里的密钥**，默认权限 0600（Windows 忽略权限位），请按敏感文件保管：不要提交到版本库、不要上传公开位置。
+- 目标库已有数据时 `load` 会拒绝并按退出码 2 结束；确认覆盖（含全新库启动时写入的默认管理员/设置/菜单）后加 `--force`，程序会在一个事务里按依赖逆序清空、按顺序导入（每批 200 行），失败整体回滚，目标库保持原样。
+- 导入结束会打印每张表行数；MySQL / PostgreSQL 会尽力修正自增起点（`ALTER TABLE … AUTO_INCREMENT` / `setval`），失败只告警，不影响数据本身。
+- 文件格式带 `schema_version`：比当前程序新时拒绝导入（先升级程序）；比当前程序旧时提示先在旧库 `gocms migrate` 升级并重新 dump。
+- 同一张库两次 dump 除 `created_at` 外内容一致，可以直接重放；导入后再 `load` 同一文件结果也一致（幂等）。
+- 建议顺序：旧库 dump → 新库配置 → `load --force` → `migrate` 校验 `schema_version` 与 `search_index` → `reindex` → 启动并登录抽查文章/评论/订单/搜索 → 确认无误后再下线旧库。
+- 数据量大（几十万行以上）时 dump/load 会逐表读入内存、整库单事务导入，内存与耗时都会明显上升；更大体量建议在业务低峰分批操作或改用数据库原生工具（但需自行处理关联表与自增）。
+
 ## 10. 上线安全清单
 
 - [ ] 改掉默认管理员密码（`admin` / `admin123`），或首次启动就用 `CMS_ADMIN_PASS` 指定强密码
