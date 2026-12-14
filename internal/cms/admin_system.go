@@ -569,6 +569,12 @@ func (a *App) adminSettingsSave(c *gin.Context) {
 		c.Redirect(http.StatusFound, "/admin/settings")
 		return
 	}
+	// 邮件模板里的未知占位符不会被替换，保存前直接拦下并给出可用变量。
+	if err := validateMailTemplatesFromKV(kv); err != nil {
+		a.SetFlash(c, "error", "保存失败："+err.Error())
+		c.Redirect(http.StatusFound, "/admin/settings")
+		return
+	}
 	if err := a.saveSettings(kv); err != nil {
 		a.SetFlash(c, "error", "保存失败："+err.Error())
 		c.Redirect(http.StatusFound, "/admin/settings")
@@ -593,6 +599,11 @@ func (a *App) adminSettingsSave(c *gin.Context) {
 // adminStorageTest 先保存表单，再用当前配置写入/删除一个探针对象。
 func (a *App) adminStorageTest(c *gin.Context) {
 	kv := a.settingsKVFromForm(c)
+	if err := validateMailTemplatesFromKV(kv); err != nil {
+		a.SetFlash(c, "error", "保存失败："+err.Error())
+		c.Redirect(http.StatusFound, "/admin/settings")
+		return
+	}
 	if err := a.saveSettings(kv); err != nil {
 		a.SetFlash(c, "error", "保存配置失败："+err.Error())
 		c.Redirect(http.StatusFound, "/admin/settings")

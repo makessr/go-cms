@@ -114,7 +114,13 @@ func (a *App) notificationSettingsSave(c *gin.Context) {
 
 // adminSettingsMailTest 保存设置后向管理员邮箱发送一封测试邮件。
 func (a *App) adminSettingsMailTest(c *gin.Context) {
-	a.saveSettings(a.settingsKVFromForm(c))
+	kv := a.settingsKVFromForm(c)
+	if err := validateMailTemplatesFromKV(kv); err != nil {
+		a.SetFlash(c, "error", "测试邮件未发送："+err.Error())
+		c.Redirect(http.StatusFound, "/admin/settings")
+		return
+	}
+	a.saveSettings(kv)
 	site := a.SiteSettings()
 	siteName := site.Title
 	if siteName == "" {

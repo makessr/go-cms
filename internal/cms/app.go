@@ -180,7 +180,7 @@ func (a *App) migrate() error {
 		&ModerationAppeal{}, &ModerationLog{},
 		&Announcement{},
 		&Product{}, &Order{}, &OrderItem{}, &CartItem{}, &Coupon{},
-		&MailLog{},
+		&MailLog{}, &EmailUnsubscribe{},
 		&SchemaMigration{},
 		&LoginLog{},
 		&TwoFactorRecoveryCode{},

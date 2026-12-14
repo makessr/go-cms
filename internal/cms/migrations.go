@@ -63,6 +63,11 @@ var schemaSteps = []schemaStep{
 		// 不改变管理员已排好的顺序，"none" 与已包含的布局保持原样。
 		return a.migrateContentTagsSidebar()
 	}},
+	{Version: 15, Name: "email-unsubscribe-reason", Up: func(a *App, _ *gorm.DB) error {
+		// 退订原因表由 AutoMigrate 建；旧库里只有「通知设置中关闭了邮件」的记录，
+		// 补一条无原因退订记录，让退订人数与原因分布从版本 15 起口径一致。
+		return a.backfillEmailUnsubscribeReasons()
+	}},
 }
 
 // schemaStepsAreOrdered 校验迁移步骤版本号严格升序，避免乱序登记导致漏跑。

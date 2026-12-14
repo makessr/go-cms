@@ -2109,6 +2109,12 @@ select:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .pref-row:last-of-type { border-bottom: 0; }
 .pref-row strong { display: block; font-size: 14px; margin-bottom: 4px; }
 .pref-row .field-hint { margin: 0; }
+/* 退订页原因选择：单选组 + 选填说明，沿用通知设置的列表风格。 */
+.unsub-reasons { border: 0; margin: 0 0 16px; padding: 0; }
+.unsub-reasons-title { padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 650; color: var(--text); }
+.unsub-reason { display: flex; align-items: center; gap: 8px; padding: 7px 0; font-size: 13.5px; color: var(--text); cursor: pointer; }
+.unsub-reason input { accent-color: var(--brand); }
+.unsub-reasons .field { margin: 10px 0 0; max-width: 420px; }
 .switch { position: relative; display: inline-block; width: 42px; height: 24px; flex: none; }
 .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
 .switch-track { position: absolute; inset: 0; border-radius: 999px; background: var(--line); transition: background .18s ease; cursor: pointer; }

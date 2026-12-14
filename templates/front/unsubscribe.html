@@ -10,11 +10,26 @@
     {{if .who}}{{T $.lang `你好`}}，{{.who}}：{{end}}
     {{T $.lang `退订后你不会再收到本站的邮件提醒，站内通知（顶栏铃铛）仍会保留。`}}
   </p>
-  <form method="post" action="/unsubscribe" class="form-actions">
+  <form method="post" action="/unsubscribe">
     {{.csrf}}
     <input type="hidden" name="token" value="{{.token}}">
-    <button class="btn is-primary" type="submit">{{T $.lang `确认退订邮件`}}</button>
-    <a class="btn btn-ghost" href="/">{{T $.lang `暂不退订`}}</a>
+    <fieldset class="unsub-reasons">
+      <legend class="unsub-reasons-title">{{T $.lang `如果方便，可以告诉我们退订原因（可选）`}}</legend>
+      {{range .reasons}}
+      <label class="unsub-reason">
+        <input type="radio" name="reason" value="{{.Code}}" {{if eq .Code ""}}checked{{end}}>
+        <span>{{T $.lang .Label}}</span>
+      </label>
+      {{end}}
+      <label class="field">
+        <span>{{T $.lang `其他原因（选择「其他」时填写，100 字以内）`}}</span>
+        <textarea name="detail" rows="2" maxlength="100" placeholder="{{T $.lang `选填`}}"></textarea>
+      </label>
+    </fieldset>
+    <div class="form-actions">
+      <button class="btn is-primary" type="submit">{{T $.lang `确认退订邮件`}}</button>
+      <a class="btn btn-ghost" href="/">{{T $.lang `暂不退订`}}</a>
+    </div>
   </form>
   {{else}}
   <p class="page-desc">

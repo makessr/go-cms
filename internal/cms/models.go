@@ -308,6 +308,19 @@ type MailLog struct {
 	CreatedAt time.Time
 }
 
+// EmailUnsubscribe 记录成员最近一次通过退订链接退订邮件的原因，供运营分析退订动机。
+// 一个成员只保留最新一条；Reason 为空表示「不告知」，Detail 仅在选择「其他」时保存。
+type EmailUnsubscribe struct {
+	ID        uint   `gorm:"primaryKey"`
+	UserID    uint   `gorm:"uniqueIndex;not null"`
+	Reason    string `gorm:"size:32"`
+	Detail    string `gorm:"size:200"`
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+func (EmailUnsubscribe) TableName() string { return "email_unsubscribes" }
+
 type MenuItem struct {
 	ID        uint   `gorm:"primaryKey"`
 	Label     string `gorm:"size:60;not null"`

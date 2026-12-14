@@ -72,6 +72,10 @@ func (a *App) adminMailTemplatePreview(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"ok": false, "error": "不支持的模板类型"})
 		return
 	}
+	if err := validateMailTemplateParts(p.Kind, p.Subject, p.Text, p.HTML); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"ok": false, "error": err.Error()})
+		return
+	}
 	defSubject, defText := mailTemplateSamples(p.Kind)
 	subject, text, htmlBody := a.applyMailTemplateParts(
 		strings.TrimSpace(p.Subject), strings.TrimSpace(p.Text), strings.TrimSpace(p.HTML),
@@ -89,6 +93,10 @@ func (a *App) adminMailTemplateTestSend(c *gin.Context) {
 	}
 	if !mailTemplateKinds[p.Kind] {
 		c.JSON(http.StatusBadRequest, gin.H{"ok": false, "error": "不支持的模板类型"})
+		return
+	}
+	if err := validateMailTemplateParts(p.Kind, p.Subject, p.Text, p.HTML); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"ok": false, "error": err.Error()})
 		return
 	}
 	defSubject, defText := mailTemplateSamples(p.Kind)
