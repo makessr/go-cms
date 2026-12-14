@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -579,8 +581,8 @@ func TestDumpLoadRoundTrip(t *testing.T) {
 	if err := dst.db.Where(&Setting{Key: "schema_version"}).First(&versionRow).Error; err != nil {
 		t.Fatalf("目标库缺少 schema_version: %v", err)
 	}
-	if versionRow.Value != "15" {
-		t.Fatalf("schema_version = %q, want 15", versionRow.Value)
+	if versionRow.Value != strconv.Itoa(SchemaVersion) {
+		t.Fatalf("schema_version = %q, want %d", versionRow.Value, SchemaVersion)
 	}
 
 	// SQLite 外键完整性检查必须无违规。
@@ -670,12 +672,13 @@ func TestLoadRejectsInvalidDump(t *testing.T) {
 
 	dst := newDumpTestApp(t, "dst3")
 
-	higher := bytes.Replace(raw, []byte(`"schema_version":15`), []byte(`"schema_version":16`), 1)
+	current := []byte(fmt.Sprintf(`"schema_version":%d`, SchemaVersion))
+	higher := bytes.Replace(raw, current, []byte(fmt.Sprintf(`"schema_version":%d`, SchemaVersion+1)), 1)
 	if _, err := LoadData(dst.db, bytes.NewReader(higher), true); err == nil || !strings.Contains(err.Error(), "高于") {
 		t.Fatalf("更高结构版本应拒绝并提示升级，got %v", err)
 	}
 
-	lower := bytes.Replace(raw, []byte(`"schema_version":15`), []byte(`"schema_version":14`), 1)
+	lower := bytes.Replace(raw, current, []byte(fmt.Sprintf(`"schema_version":%d`, SchemaVersion-1)), 1)
 	if _, err := LoadData(dst.db, bytes.NewReader(lower), true); err == nil || !strings.Contains(err.Error(), "低于") || !strings.Contains(err.Error(), "migrate") {
 		t.Fatalf("更低结构版本应提示先 migrate，got %v", err)
 	}
