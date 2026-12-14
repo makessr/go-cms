@@ -589,16 +589,19 @@ type SiteSettings struct {
 	SensitiveWhitelist string
 
 	// 在线支付：易支付（彩虹易支付协议）与虎皮椒二选一。
-	PayEnabled      bool
-	PayProvider     string
-	EpayGateway     string
-	EpayPid         string
-	EpayKey         string
-	EpayType        string
-	EpaySitename    string
-	HupijiaoGateway string
-	HupijiaoAppid   string
-	HupijiaoSecret  string
+	PayEnabled        bool
+	PayProvider       string
+	EpayGateway       string
+	EpayPid           string
+	EpayKey           string
+	EpayType          string
+	EpaySitename      string
+	HupijiaoGateway   string
+	HupijiaoAppid     string
+	HupijiaoSecret    string
+	HupijiaoWxGateway string
+	HupijiaoWxAppid   string
+	HupijiaoWxSecret  string
 
 	SMTPHost    string
 	SMTPPort    int
@@ -675,25 +678,28 @@ func (a *App) SiteSettings() SiteSettings {
 			"community": get("sidebar_layout_community", ""),
 		},
 
-		CommunityEnabled: get("community_enabled", "1") == "1",
-		CommunityReview:  get("community_review", "0") == "1",
-		CommunityPerPage: atoiDefault(get("community_per_page", "15"), 15),
-		ShopEnabled:      get("shop_enabled", "1") == "1",
-		ShopPerPage:      atoiDefault(get("shop_per_page", "12"), 12),
-		ShopShippingFee:  parseCents(get("shop_shipping_fee", "0")),
-		ShopFreeShipping: parseCents(get("shop_free_shipping", "0")),
-		PayEnabled:       get("pay_enabled", "0") == "1",
-		PayProvider:      get("pay_provider", PayProviderEpay),
-		EpayGateway:      get("epay_gateway", ""),
-		EpayPid:          get("epay_pid", ""),
-		EpayKey:          get("epay_key", ""),
-		EpayType:         get("epay_type", PayChannelAlipay),
-		EpaySitename:     get("epay_sitename", ""),
-		HupijiaoGateway:  get("hupijiao_gateway", "https://api.xunhupay.com/payment/do.html"),
-		HupijiaoAppid:    get("hupijiao_appid", ""),
-		HupijiaoSecret:   get("hupijiao_secret", ""),
-		SensitiveEnabled: get("sensitive_words_enabled", "1") == "1",
-		SensitiveAction:  get("sensitive_words_action", "mask"),
+		CommunityEnabled:  get("community_enabled", "1") == "1",
+		CommunityReview:   get("community_review", "0") == "1",
+		CommunityPerPage:  atoiDefault(get("community_per_page", "15"), 15),
+		ShopEnabled:       get("shop_enabled", "1") == "1",
+		ShopPerPage:       atoiDefault(get("shop_per_page", "12"), 12),
+		ShopShippingFee:   parseCents(get("shop_shipping_fee", "0")),
+		ShopFreeShipping:  parseCents(get("shop_free_shipping", "0")),
+		PayEnabled:        get("pay_enabled", "0") == "1",
+		PayProvider:       get("pay_provider", PayProviderEpay),
+		EpayGateway:       get("epay_gateway", ""),
+		EpayPid:           get("epay_pid", ""),
+		EpayKey:           get("epay_key", ""),
+		EpayType:          get("epay_type", PayChannelAlipay),
+		EpaySitename:      get("epay_sitename", ""),
+		HupijiaoGateway:   get("hupijiao_gateway", "https://api.xunhupay.com/payment/do.html"),
+		HupijiaoAppid:     get("hupijiao_appid", ""),
+		HupijiaoSecret:    get("hupijiao_secret", ""),
+		HupijiaoWxGateway: get("hupijiao_wx_gateway", "https://api.xunhupay.com/payment/do.html"),
+		HupijiaoWxAppid:   get("hupijiao_wx_appid", ""),
+		HupijiaoWxSecret:  get("hupijiao_wx_secret", ""),
+		SensitiveEnabled:  get("sensitive_words_enabled", "1") == "1",
+		SensitiveAction:   get("sensitive_words_action", "mask"),
 
 		SensitiveWhitelist: get("sensitive_whitelist", ""),
 

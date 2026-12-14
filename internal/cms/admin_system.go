@@ -432,11 +432,20 @@ func (a *App) settingsKVFromForm(c *gin.Context) map[string]string {
 	}
 	kv["hupijiao_gateway"] = gateway
 	kv["hupijiao_appid"] = strings.TrimSpace(c.PostForm("hupijiao_appid"))
+	wxGateway := strings.TrimSpace(c.PostForm("hupijiao_wx_gateway"))
+	if wxGateway == "" {
+		wxGateway = hupijiaoDefaultGateway
+	}
+	kv["hupijiao_wx_gateway"] = wxGateway
+	kv["hupijiao_wx_appid"] = strings.TrimSpace(c.PostForm("hupijiao_wx_appid"))
 	if secret, ok := c.GetPostForm("epay_key"); ok && strings.TrimSpace(secret) != "" && secret != "********" {
 		kv["epay_key"] = strings.TrimSpace(secret)
 	}
 	if secret, ok := c.GetPostForm("hupijiao_secret"); ok && strings.TrimSpace(secret) != "" && secret != "********" {
 		kv["hupijiao_secret"] = strings.TrimSpace(secret)
+	}
+	if secret, ok := c.GetPostForm("hupijiao_wx_secret"); ok && strings.TrimSpace(secret) != "" && secret != "********" {
+		kv["hupijiao_wx_secret"] = strings.TrimSpace(secret)
 	}
 	action := strings.TrimSpace(c.PostForm("sensitive_words_action"))
 	if action != "mask" && action != "block" {

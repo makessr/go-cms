@@ -334,6 +334,8 @@ var frontEN = map[string]string{
 	"支付成功，正在跳转…": "Payment received, redirecting…",
 	"订单详情":       "Order details",
 	"去支付":        "Pay now",
+	"使用支付宝支付":    "Pay with Alipay",
+	"使用微信支付":     "Pay with WeChat",
 	"支付方式":       "Payment method",
 	"到账":         "Paid",
 	"加载更多":       "Load more",

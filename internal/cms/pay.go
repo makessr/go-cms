@@ -58,25 +58,57 @@ type payConfig struct {
 	EpayType     string
 	EpaySitename string
 
-	HupijiaoGateway string
-	HupijiaoAppid   string
-	HupijiaoSecret  string
+	HupijiaoGateway   string
+	HupijiaoAppid     string
+	HupijiaoSecret    string
+	HupijiaoWxGateway string
+	HupijiaoWxAppid   string
+	HupijiaoWxSecret  string
+}
+
+// hupijiaoCreds 按渠道返回虎皮椒的网关与凭据。虎皮椒后台的支付宝与微信是
+// 两个独立通道，各自的 APPID/APPSECRET/网关不能混用。
+func (c payConfig) hupijiaoCreds(channel string) (gateway, appid, secret string) {
+	if channel == PayChannelWxpay {
+		return c.HupijiaoWxGateway, c.HupijiaoWxAppid, c.HupijiaoWxSecret
+	}
+	return c.HupijiaoGateway, c.HupijiaoAppid, c.HupijiaoSecret
+}
+
+// hupijiaoReady 判断某个虎皮椒渠道是否配置完整。
+func (c payConfig) hupijiaoReady(channel string) bool {
+	gateway, appid, secret := c.hupijiaoCreds(channel)
+	return gateway != "" && appid != "" && secret != ""
+}
+
+// hupijiaoChannels 返回已配置完整的虎皮椒渠道，支付宝在前。
+func (c payConfig) hupijiaoChannels() []string {
+	out := make([]string, 0, 2)
+	for _, ch := range []string{PayChannelAlipay, PayChannelWxpay} {
+		if c.hupijiaoReady(ch) {
+			out = append(out, ch)
+		}
+	}
+	return out
 }
 
 // payConfig 读取当前支付配置。
 func (a *App) payConfig() payConfig {
 	site := a.SiteSettings()
 	return payConfig{
-		Enabled:         site.PayEnabled,
-		Provider:        site.PayProvider,
-		EpayGateway:     strings.TrimSpace(site.EpayGateway),
-		EpayPid:         strings.TrimSpace(site.EpayPid),
-		EpayKey:         strings.TrimSpace(site.EpayKey),
-		EpayType:        site.EpayType,
-		EpaySitename:    strings.TrimSpace(site.EpaySitename),
-		HupijiaoGateway: strings.TrimSpace(site.HupijiaoGateway),
-		HupijiaoAppid:   strings.TrimSpace(site.HupijiaoAppid),
-		HupijiaoSecret:  strings.TrimSpace(site.HupijiaoSecret),
+		Enabled:           site.PayEnabled,
+		Provider:          site.PayProvider,
+		EpayGateway:       strings.TrimSpace(site.EpayGateway),
+		EpayPid:           strings.TrimSpace(site.EpayPid),
+		EpayKey:           strings.TrimSpace(site.EpayKey),
+		EpayType:          site.EpayType,
+		EpaySitename:      strings.TrimSpace(site.EpaySitename),
+		HupijiaoGateway:   strings.TrimSpace(site.HupijiaoGateway),
+		HupijiaoAppid:     strings.TrimSpace(site.HupijiaoAppid),
+		HupijiaoSecret:    strings.TrimSpace(site.HupijiaoSecret),
+		HupijiaoWxGateway: strings.TrimSpace(site.HupijiaoWxGateway),
+		HupijiaoWxAppid:   strings.TrimSpace(site.HupijiaoWxAppid),
+		HupijiaoWxSecret:  strings.TrimSpace(site.HupijiaoWxSecret),
 	}
 }
 
@@ -89,7 +121,7 @@ func (c payConfig) ready() bool {
 	case PayProviderEpay:
 		return c.EpayGateway != "" && c.EpayPid != "" && c.EpayKey != ""
 	case PayProviderHupijiao:
-		return c.HupijiaoGateway != "" && c.HupijiaoAppid != "" && c.HupijiaoSecret != ""
+		return len(c.hupijiaoChannels()) > 0
 	}
 	return false
 }
@@ -231,7 +263,17 @@ func (a *App) payStart(c *gin.Context) {
 			c.Redirect(http.StatusFound, o.URL())
 		}
 	case PayProviderHupijiao:
-		if err := a.startHupijiaoPay(c, cfg, o); err != nil {
+		channel := strings.TrimSpace(c.Query("channel"))
+		if channel == "" {
+			channels := cfg.hupijiaoChannels()
+			channel = channels[0]
+		}
+		if (channel != PayChannelAlipay && channel != PayChannelWxpay) || !cfg.hupijiaoReady(channel) {
+			a.SetFlash(c, "error", "该支付渠道尚未配置，请联系站长或换一个支付方式。")
+			c.Redirect(http.StatusFound, o.URL())
+			return
+		}
+		if err := a.startHupijiaoPay(c, cfg, o, channel); err != nil {
 			log.Printf("虎皮椒下单失败: %v", err)
 			a.SetFlash(c, "error", "拉起支付失败："+err.Error())
 			c.Redirect(http.StatusFound, o.URL())
@@ -316,13 +358,14 @@ func errcodeIsZero(v any) bool {
 }
 
 // startHupijiaoPay 走虎皮椒：服务端 POST 换支付地址，手机端跳 url，PC 端出二维码。
-func (a *App) startHupijiaoPay(c *gin.Context, cfg payConfig, o *Order) error {
-	if err := a.rememberPayChannel(o, PayProviderHupijiao, ""); err != nil {
+func (a *App) startHupijiaoPay(c *gin.Context, cfg payConfig, o *Order, channel string) error {
+	if err := a.rememberPayChannel(o, PayProviderHupijiao, channel); err != nil {
 		return err
 	}
+	gateway, appid, secret := cfg.hupijiaoCreds(channel)
 	params := map[string]string{
 		"version":        "1.1",
-		"appid":          cfg.HupijiaoAppid,
+		"appid":          appid,
 		"trade_order_id": o.OrderNo,
 		"total_fee":      moneyYuan(o.Total),
 		"title":          truncateRunes(o.Title, 100),
@@ -332,13 +375,13 @@ func (a *App) startHupijiaoPay(c *gin.Context, cfg payConfig, o *Order) error {
 		"nonce_str":      randomHex(16),
 		"plugins":        "gocms",
 	}
-	params["hash"] = paySign(params, cfg.HupijiaoSecret)
+	params["hash"] = paySign(params, secret)
 
 	body, err := json.Marshal(params)
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodPost, cfg.HupijiaoGateway, strings.NewReader(string(body)))
+	req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodPost, gateway, strings.NewReader(string(body)))
 	if err != nil {
 		return err
 	}
@@ -457,17 +500,41 @@ func (a *App) payNotifyEpay(c *gin.Context) {
 // payNotifyHupijiao 处理虎皮椒异步通知（POST 表单）。
 func (a *App) payNotifyHupijiao(c *gin.Context) {
 	cfg := a.payConfig()
-	if cfg.HupijiaoSecret == "" {
+	if len(cfg.hupijiaoChannels()) == 0 {
 		c.String(http.StatusOK, "fail")
 		return
 	}
 	params := requestParams(c)
-	if !payVerify(params, cfg.HupijiaoSecret, "hash") {
-		log.Printf("虎皮椒回调验签失败: trade_order_id=%s", params["trade_order_id"])
-		c.String(http.StatusOK, "fail")
-		return
+	// 支付宝与微信是两个独立通道，各用各的密钥；按订单记录的渠道验签，
+	// 没有记录（老订单）时依次尝试两个已配置的通道。
+	channel := ""
+	if o, err := a.orderByNo(params["trade_order_id"]); err == nil && (o.PayChannel == PayChannelAlipay || o.PayChannel == PayChannelWxpay) {
+		channel = o.PayChannel
 	}
-	if params["appid"] != "" && cfg.HupijiaoAppid != "" && params["appid"] != cfg.HupijiaoAppid {
+	verifyChannel := func(ch string) bool {
+		_, appid, secret := cfg.hupijiaoCreds(ch)
+		if secret == "" {
+			return false
+		}
+		if !payVerify(params, secret, "hash") {
+			return false
+		}
+		return params["appid"] == "" || appid == "" || params["appid"] == appid
+	}
+	if channel != "" {
+		if !verifyChannel(channel) {
+			channel = ""
+		}
+	} else {
+		for _, ch := range []string{PayChannelAlipay, PayChannelWxpay} {
+			if verifyChannel(ch) {
+				channel = ch
+				break
+			}
+		}
+	}
+	if channel == "" {
+		log.Printf("虎皮椒回调验签失败: trade_order_id=%s", params["trade_order_id"])
 		c.String(http.StatusOK, "fail")
 		return
 	}
@@ -482,7 +549,7 @@ func (a *App) payNotifyHupijiao(c *gin.Context) {
 		c.String(http.StatusOK, "fail")
 		return
 	}
-	if _, err := a.completePay(PayProviderHupijiao, params["trade_order_id"], params["transaction_id"], "", params["total_fee"]); err != nil {
+	if _, err := a.completePay(PayProviderHupijiao, params["trade_order_id"], params["transaction_id"], channel, params["total_fee"]); err != nil {
 		log.Printf("虎皮椒回调处理失败: %v", err)
 		c.String(http.StatusOK, "fail")
 		return

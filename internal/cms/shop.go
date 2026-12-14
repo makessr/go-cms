@@ -655,12 +655,18 @@ func (a *App) orderDetail(c *gin.Context) {
 	cfg := a.payConfig()
 	owner := o.UserID == u.ID
 	a.publicRender(c, http.StatusOK, "front/order", gin.H{
-		"title":            "订单 " + o.OrderNo,
-		"active":           "shop",
-		"order":            o,
-		"isStaff":          a.can(u, RoleAuthor),
-		"timeline":         orderTimeline(o),
-		"canPay":           o.Status == OrderPending && owner && cfg.ready() && o.Total > 0,
+		"title":    "订单 " + o.OrderNo,
+		"active":   "shop",
+		"order":    o,
+		"isStaff":  a.can(u, RoleAuthor),
+		"timeline": orderTimeline(o),
+		"canPay":   o.Status == OrderPending && owner && cfg.ready() && o.Total > 0,
+		"payChannels": func() []string {
+			if cfg.provider() == PayProviderHupijiao {
+				return cfg.hupijiaoChannels()
+			}
+			return nil
+		}(),
 		"canCancel":        owner && o.Status == OrderPending,
 		"canRequestRefund": owner && o.RefundRequestedAt == nil && canOrderTransition(o.Status, OrderRefunded),
 		"refundRequested":  o.RefundRequestedAt != nil,

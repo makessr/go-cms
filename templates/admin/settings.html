@@ -457,12 +457,12 @@
       </label>
     </div>
 
-    <h3 class="card-subtitle">虎皮椒</h3>
+    <h3 class="card-subtitle">虎皮椒（支付宝通道）</h3>
     <div class="field-grid">
       <label class="field">
         <span class="field-label">接口地址</span>
         <input type="text" name="hupijiao_gateway" value="{{if index .settings "hupijiao_gateway"}}{{index .settings "hupijiao_gateway"}}{{else}}https://api.xunhupay.com/payment/do.html{{end}}">
-        <span class="field-hint">以虎皮椒后台「我的支付渠道」显示的网关为准，备用平台可用 <code>https://api.dpweixin.com/payment/do.html</code>。</span>
+        <span class="field-hint">以虎皮椒后台「我的支付渠道」里支付宝通道显示的网关为准，备用平台可用 <code>https://api.dpweixin.com/payment/do.html</code>。</span>
       </label>
       <label class="field">
         <span class="field-label">APPID</span>
@@ -471,6 +471,24 @@
       <label class="field">
         <span class="field-label">APPSECRET</span>
         <input type="password" name="hupijiao_secret" value="" autocomplete="new-password" placeholder="{{if index .settings "hupijiao_secret"}}已保存，留空不修改{{else}}APPSECRET{{end}}">
+        <span class="field-hint">用于 MD5 签名，不会回显。</span>
+      </label>
+    </div>
+
+    <h3 class="card-subtitle">虎皮椒（微信通道）</h3>
+    <div class="field-grid">
+      <label class="field">
+        <span class="field-label">接口地址</span>
+        <input type="text" name="hupijiao_wx_gateway" value="{{if index .settings "hupijiao_wx_gateway"}}{{index .settings "hupijiao_wx_gateway"}}{{else}}https://api.xunhupay.com/payment/do.html{{end}}">
+        <span class="field-hint">以虎皮椒后台「我的支付渠道」里微信通道显示的网关为准；支付宝与微信是两个独立通道，APPID/APPSECRET 不能混用。</span>
+      </label>
+      <label class="field">
+        <span class="field-label">APPID</span>
+        <input type="text" name="hupijiao_wx_appid" value="{{index .settings "hupijiao_wx_appid"}}">
+      </label>
+      <label class="field">
+        <span class="field-label">APPSECRET</span>
+        <input type="password" name="hupijiao_wx_secret" value="" autocomplete="new-password" placeholder="{{if index .settings "hupijiao_wx_secret"}}已保存，留空不修改{{else}}APPSECRET{{end}}">
         <span class="field-hint">用于 MD5 签名，不会回显。</span>
       </label>
     </div>

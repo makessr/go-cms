@@ -103,7 +103,7 @@
   {{end}}
 
   <div class="order-actions">
-    {{if .canPay}}<a class="btn is-primary" href="/pay/order/{{$o.OrderNo}}">{{T $.lang `去支付`}} {{money $o.Total}}</a>{{end}}
+    {{if .canPay}}{{if .payChannels}}{{range .payChannels}}{{if eq . "wxpay"}}<a class="btn is-primary" href="/pay/order/{{$o.OrderNo}}?channel=wxpay">{{T $.lang `使用微信支付`}} {{money $o.Total}}</a>{{else}}<a class="btn is-primary" href="/pay/order/{{$o.OrderNo}}?channel=alipay">{{T $.lang `使用支付宝支付`}} {{money $o.Total}}</a>{{end}}{{end}}{{else}}<a class="btn is-primary" href="/pay/order/{{$o.OrderNo}}">{{T $.lang `去支付`}} {{money $o.Total}}</a>{{end}}{{end}}
     {{if .canCancel}}
     <form method="post" action="/orders/{{$o.OrderNo}}/cancel" onsubmit="return confirm('确定取消这笔订单吗？库存和优惠券会退回。')">
       {{.csrf}}
