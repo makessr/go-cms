@@ -234,6 +234,7 @@ func (a *App) buildRouter() *gin.Engine {
 
 			auth.GET("/settings", a.RequireRole(RoleAdmin), a.adminSettingsGet)
 			auth.POST("/settings", a.RequireRole(RoleAdmin), a.adminSettingsSave)
+			auth.POST("/settings/reindex-search", a.RequireRole(RoleAdmin), a.adminSettingsReindexSearch)
 			auth.POST("/settings/storage-test", a.RequireRole(RoleAdmin), a.adminStorageTest)
 			auth.POST("/settings/mail-test", a.RequireRole(RoleAdmin), a.adminSettingsMailTest)
 			auth.POST("/settings/mail-preview", a.RequireRole(RoleAdmin), a.adminMailTemplatePreview)

@@ -316,7 +316,17 @@ func (a *App) publicSearch(c *gin.Context) {
 	like := "%" + escapeLike(q) + "%"
 	where := "type = ? AND status = ? AND (title LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\')"
 	args := []any{TypePost, StatusPublish, like, like}
-	if cond, phrase, ok := a.ftsMatchCondition(postFTS, q); ok {
+	// 外部搜索（Meilisearch）优先：命中 id 仍回数据库按 type/status/分类二次过滤，
+	// 这样下架、草稿或索引残留文档都不会泄露到前台；不可用时回退内置 FTS/LIKE。
+	if ids, ok := a.meiliPostSearchIDs(c.Request.Context(), q); ok {
+		if len(ids) == 0 {
+			where = "1 = 0"
+			args = nil
+		} else {
+			where = "type = ? AND status = ? AND id IN ?"
+			args = []any{TypePost, StatusPublish, ids}
+		}
+	} else if cond, phrase, ok := a.ftsMatchCondition(postFTS, q); ok {
 		where = "type = ? AND status = ? AND " + cond
 		args = []any{TypePost, StatusPublish, phrase}
 	}

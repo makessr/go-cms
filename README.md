@@ -90,6 +90,7 @@ MIT licensed.
 - SQLite 上使用 FTS5 trigram 索引（文章 + 社区问题），3 个字及以上走索引，1–2 个字或含空白回退 `LIKE`
 - 索引随内容增删改自动同步，`gocms reindex` 可重建；MySQL / PostgreSQL 使用 `LIKE`
 - 搜索短词、特殊字符都做了转义，不会因为输入 `%` 或 `_` 把全表捞出来
+- 可选接入外部 Meilisearch：后台「设置 → 搜索」启用并填写服务地址与 API Key 后，文章与社区问答搜索改走 Meilisearch，索引随内容增删改同步；`gocms reindex-search` 或设置页「重建搜索索引」按钮可全量重建。不装不影响任何功能，服务不可达时自动回退内置搜索，详见 [docs/DEPLOY.md](docs/DEPLOY.md) 第 9 节
 
 ### 备份与运维
 
@@ -186,10 +187,11 @@ pwsh -File scripts/build.ps1        # Windows：产出三平台目录与压缩�
 bash scripts/build.sh               # Linux / macOS：同上
 ```
 
-两个运维子命令：
+三个运维子命令：
 
 - `gocms migrate`：执行尚未应用的数据库迁移并打印 `schema_migrations` 台账，适合在升级停服窗口先跑一遍
 - `gocms reindex`：重建 SQLite 的 FTS5 搜索索引（索引损坏或手工改过表结构时使用）
+- `gocms reindex-search`：全量重建外部搜索（Meilisearch）索引，把已发布文章与问答推入 Meilisearch；需先在后台「设置 → 搜索」启用并保存配置，未配置时会中文提示并以退出码 1 结束（配置与限制见 [docs/DEPLOY.md](docs/DEPLOY.md) 第 9 节）
 
 ## 许可证
 

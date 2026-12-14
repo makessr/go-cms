@@ -483,6 +483,10 @@ func (a *App) adminModerationAction(c *gin.Context) {
 		c.Redirect(http.StatusFound, back)
 		return
 	}
+	// 问题审核通过后进入索引，被拒绝则移除；回答的审核不影响问题文档内容。
+	if kind == TargetQuestion {
+		a.syncQuestionSearchIndex(id)
+	}
 
 	u := a.CurrentUser(c)
 	a.db.Create(&ModerationLog{
@@ -557,6 +561,10 @@ func (a *App) adminAppealAction(c *gin.Context) {
 				newStatus = StatusOpen
 			}
 			a.db.Model(target.Model).Where("status = ?", StatusRejected).Update("status", newStatus)
+		}
+		// 申诉撤销后问题恢复公开，重新写入外部搜索索引。
+		if appeal.TargetType == TargetQuestion {
+			a.syncQuestionSearchIndex(appeal.TargetID)
 		}
 	}
 	a.db.Create(&ModerationLog{

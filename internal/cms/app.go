@@ -234,9 +234,16 @@ var defaultSettings = map[string]string{
 	"sidebar_layout_shop":       "hot_products:1,cart:2,announce:3",
 	"sidebar_layout_community":  "hot_questions:1,announce:2,stats:3,tags:4,ranking:5,ask:6",
 
-	"community_enabled":       "1",
-	"community_review":        "0",
-	"community_per_page":      "15",
+	"community_enabled":  "1",
+	"community_review":   "0",
+	"community_per_page": "15",
+
+	// 搜索：默认使用内置搜索（SQLite FTS5 / LIKE）；meilisearch 为可选外部服务。
+	"search_engine":      "builtin",
+	"meili_url":          "",
+	"meili_api_key":      "",
+	"meili_index_prefix": "gocms",
+
 	"shop_enabled":            "1",
 	"shop_per_page":           "12",
 	"shop_shipping_fee":       "0",

@@ -23,6 +23,7 @@ func printUsage() {
   gocms version     显示版本与构建时间
   gocms migrate     应用数据库迁移并打印迁移台账
   gocms reindex     重建搜索索引
+  gocms reindex-search  全量重建外部搜索（Meilisearch）索引（需先启用并配置）
   gocms dump        导出全库数据（默认 gocms-data.json，-o - 输出到 stdout）
   gocms load 文件   导入 dump（换库用；目标库非空时需 --force 覆盖）
   gocms help        显示本帮助
@@ -150,6 +151,23 @@ func main() {
 				log.Fatalf("重建搜索索引失败: %v", err)
 			}
 			fmt.Printf("搜索索引已重建（%s）\n", app.SearchIndexName())
+			return
+		case "reindex-search":
+			cfg := cms.LoadConfig()
+			app, err := cms.New(cfg)
+			if err != nil {
+				log.Fatalf("重建外部搜索索引失败: %v", err)
+			}
+			if !app.Installed() {
+				exitNotInstalled()
+			}
+			res, err := app.ReindexMeiliSearch(context.Background())
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "重建外部搜索索引失败: %v\n", err)
+				fmt.Fprintln(os.Stderr, "提示：请先在后台「设置 → 搜索」启用 Meilisearch、填写服务地址并保存，再执行本命令；也可在设置页点「重建搜索索引」。")
+				os.Exit(1)
+			}
+			fmt.Printf("Meilisearch 索引已重建：文章 %d 篇，问答 %d 条\n", res.Posts, res.Questions)
 			return
 		case "dump":
 			out, ok := parseDumpArgs(os.Args[2:])

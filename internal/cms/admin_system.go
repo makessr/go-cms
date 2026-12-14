@@ -2,6 +2,7 @@ package cms
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"sort"
 	"strconv"
@@ -563,6 +564,18 @@ func (a *App) settingsKVFromForm(c *gin.Context) map[string]string {
 	if secret := strings.TrimSpace(c.PostForm("storage_secret_key")); secret != "" {
 		kv["storage_secret_key"] = secret
 	}
+
+	// 外部搜索（Meilisearch）：引擎枚举归一，地址去尾部斜杠，密钥留空表示不修改。
+	engine := strings.ToLower(strings.TrimSpace(c.PostForm("search_engine")))
+	if engine != SearchEngineMeili {
+		engine = SearchEngineBuiltin
+	}
+	kv["search_engine"] = engine
+	kv["meili_url"] = strings.TrimRight(strings.TrimSpace(c.PostForm("meili_url")), "/")
+	kv["meili_index_prefix"] = normalizeMeiliPrefix(c.PostForm("meili_index_prefix"))
+	if secret, ok := c.GetPostForm("meili_api_key"); ok && strings.TrimSpace(secret) != "" && secret != "********" {
+		kv["meili_api_key"] = strings.TrimSpace(secret)
+	}
 	return kv
 }
 
@@ -574,6 +587,11 @@ func (a *App) adminSettingsSave(c *gin.Context) {
 		return
 	}
 	if err := validateTrustedProxies(kv["trusted_proxies"]); err != nil {
+		a.SetFlash(c, "error", err.Error())
+		c.Redirect(http.StatusFound, "/admin/settings")
+		return
+	}
+	if err := validateMeiliURL(kv["meili_url"]); err != nil {
 		a.SetFlash(c, "error", err.Error())
 		c.Redirect(http.StatusFound, "/admin/settings")
 		return
@@ -601,7 +619,41 @@ func (a *App) adminSettingsSave(c *gin.Context) {
 			return
 		}
 	}
+	if kv["search_engine"] == SearchEngineMeili && kv["meili_url"] == "" {
+		a.SetFlash(c, "error", "设置已保存，但尚未填写 Meilisearch 服务地址，前台搜索会回退到内置搜索；填写并保存后再点「重建搜索索引」")
+		c.Redirect(http.StatusFound, "/admin/settings")
+		return
+	}
 	a.SetFlash(c, "success", msg)
+	c.Redirect(http.StatusFound, "/admin/settings")
+}
+
+// adminSettingsReindexSearch 用设置页当前填写的搜索配置触发一次 Meilisearch 全量
+// 重建。只保存搜索相关字段（而不是整张设置表单），这样即使请求只带了搜索字段，
+// 也不会把其它设置清空；点按钮前刚填的 URL/密钥会先生效，再执行重建。
+func (a *App) adminSettingsReindexSearch(c *gin.Context) {
+	updates := searchSettingsFromRequest(c)
+	if raw, ok := updates["meili_url"]; ok {
+		if err := validateMeiliURL(raw); err != nil {
+			a.SetFlash(c, "error", "重建失败："+err.Error())
+			c.Redirect(http.StatusFound, "/admin/settings")
+			return
+		}
+	}
+	if len(updates) > 0 {
+		if err := a.saveSettings(updates); err != nil {
+			a.SetFlash(c, "error", "保存搜索配置失败："+err.Error())
+			c.Redirect(http.StatusFound, "/admin/settings")
+			return
+		}
+	}
+	res, err := a.ReindexMeiliSearch(c.Request.Context())
+	if err != nil {
+		a.SetFlash(c, "error", "重建搜索索引失败："+err.Error())
+		c.Redirect(http.StatusFound, "/admin/settings")
+		return
+	}
+	a.SetFlash(c, "success", fmt.Sprintf("搜索索引已重建：文章 %d 篇，问答 %d 条", res.Posts, res.Questions))
 	c.Redirect(http.StatusFound, "/admin/settings")
 }
 

@@ -153,6 +153,8 @@ func (a *App) communityAskPost(c *gin.Context) {
 	if tags := a.ensureForumTags(tagNames); len(tags) > 0 {
 		a.db.Model(&q).Association("Tags").Replace(tags)
 	}
+	// 启用 Meilisearch 时同步问题；待审问题只会在审核通过后写入索引。
+	a.syncQuestionSearchIndex(q.ID)
 	a.recordSensitiveHits(u.ID, "question", q.ID, words)
 	if site.CommunityReview {
 		a.SetFlash(c, "success", "问题已提交，等待管理员审核")

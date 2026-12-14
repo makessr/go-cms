@@ -282,6 +282,8 @@ func (a *App) adminPostSave(c *gin.Context) {
 	// 保存成功后留一份版本快照，并清掉该文章的自动保存草稿。
 	a.createRevision(&p, user.ID, "手动保存")
 	a.db.Where("post_id = ?", p.ID).Delete(&AutosaveDraft{})
+	// 启用 Meilisearch 时尽力同步索引（仅已发布文章写入，草稿/页面/下架会删除文档）。
+	a.syncPostSearchIndex(p.ID)
 
 	a.SetFlash(c, "success", "「"+p.Title+"」已保存")
 	c.Redirect(http.StatusFound, fmt.Sprintf("/admin/posts/edit/%d", p.ID))
@@ -332,6 +334,8 @@ func (a *App) adminPostAction(c *gin.Context) {
 	default:
 		a.SetFlash(c, "error", "未知操作")
 	}
+	// 发布/下架/回收站/恢复/永久删除后同步外部搜索；删除后查不到记录即移除文档。
+	a.syncPostSearchIndex(id)
 
 	c.Redirect(http.StatusFound, backURL(c, fallback))
 }
@@ -355,6 +359,7 @@ func (a *App) adminQuickDraft(c *gin.Context) {
 		c.Redirect(http.StatusFound, "/admin")
 		return
 	}
+	a.syncPostSearchIndex(p.ID)
 	c.Redirect(http.StatusFound, fmt.Sprintf("/admin/posts/edit/%d", p.ID))
 }
 
@@ -445,6 +450,7 @@ func (a *App) adminPostsBulk(c *gin.Context) {
 			c.Redirect(http.StatusFound, backURL(c, "/admin/posts"))
 			return
 		}
+		a.syncPostSearchIndex(p.ID)
 		done++
 	}
 
@@ -563,6 +569,7 @@ func (a *App) adminPostRestore(c *gin.Context) {
 		c.Redirect(http.StatusFound, fmt.Sprintf("/admin/posts/revisions/%d", p.ID))
 		return
 	}
+	a.syncPostSearchIndex(p.ID)
 	a.SetFlash(c, "success", "已恢复为该版本，当前状态已留档")
 	c.Redirect(http.StatusFound, fmt.Sprintf("/admin/posts/revisions/%d", p.ID))
 }

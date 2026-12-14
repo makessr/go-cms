@@ -2,7 +2,7 @@
 <div class="page-head">
   <div>
     <h1>设置</h1>
-    <p class="muted">按常规、外观、内容、社区、商城、存储与邮件分组管理站点设置。</p>
+    <p class="muted">按常规、外观、内容、社区、商城、存储与邮件、搜索分组管理站点设置。</p>
   </div>
 </div>
 
@@ -15,6 +15,7 @@
     <button type="button" class="settings-tab" data-pane="community" role="tab">社区</button>
     <button type="button" class="settings-tab" data-pane="shop" role="tab">商城</button>
     <button type="button" class="settings-tab" data-pane="storage" role="tab">存储与邮件</button>
+    <button type="button" class="settings-tab" data-pane="search" role="tab">搜索</button>
   </div>
   <div class="settings-pane" data-pane="general">
   <section class="card">
@@ -497,6 +498,44 @@
       前面拼上站点地址即可（当前站点地址：<code>{{if index .settings "site_url"}}{{index .settings "site_url"}}{{else}}未填写{{end}}</code>）。
       站点地址必须能从公网访问，否则收不到支付结果。
     </p>
+  </section>
+  </div>
+  <div class="settings-pane" data-pane="search">
+  <section class="card">
+    <h2 class="card-title">外部搜索（Meilisearch）</h2>
+    <p class="hint">可选的外部搜索服务，不引入新依赖。默认使用内置搜索（SQLite 上为 FTS5，其它数据库回退 LIKE）；启用 Meilisearch 后，前台文章搜索与问答搜索优先走外部索引，服务未配置、不可达或返回非 200 时自动回退到内置搜索，不影响页面访问。</p>
+    {{$engine := index .settings "search_engine"}}
+    {{$meiliKey := index .settings "meili_api_key"}}
+    <label class="field">
+      <span>搜索引擎</span>
+      <select name="search_engine">
+        <option value="builtin" {{if ne $engine "meilisearch"}}selected{{end}}>内置搜索（默认，零外部依赖）</option>
+        <option value="meilisearch" {{if eq $engine "meilisearch"}}selected{{end}}>Meilisearch（外部服务）</option>
+      </select>
+      <small class="hint">切换后请保存设置；首次启用建议点下方「重建搜索索引」把已有内容推入 Meilisearch。</small>
+    </label>
+    <div class="field-grid">
+      <label class="field">
+        <span>Meilisearch 地址</span>
+        <input type="text" name="meili_url" value="{{index .settings "meili_url"}}" placeholder="http://127.0.0.1:7700" autocomplete="off">
+        <small class="hint">只支持 http:// 或 https://；例如同机 Docker 的 http://127.0.0.1:7700 或 Compose 网络内的 http://meilisearch:7700。</small>
+      </label>
+      <label class="field">
+        <span>Meilisearch API Key</span>
+        <input type="password" name="meili_api_key" value="" autocomplete="new-password"
+               placeholder="{{if $meiliKey}}已保存，留空保持不变{{else}}Master Key 或具备 documents/settings 权限的 API Key（可选）{{end}}">
+        <small class="hint">留空不会覆盖已保存的密钥；生产环境建议使用具备 documents/settings 权限的最小权限 Key，并只保存在服务端。</small>
+      </label>
+    </div>
+    <label class="field">
+      <span>索引名前缀</span>
+      <input type="text" name="meili_index_prefix" value="{{index .settings "meili_index_prefix"}}" placeholder="gocms">
+      <small class="hint">实际索引名为 <code>&lt;前缀&gt;_posts</code>（文章）与 <code>&lt;前缀&gt;_questions</code>（问答）；多个站点共用一个 Meilisearch 时请用不同前缀，只允许字母、数字、下划线与连字符。</small>
+    </label>
+    <div class="form-actions">
+      <button type="submit" class="btn" formaction="/admin/settings/reindex-search" formmethod="post">重建搜索索引</button>
+    </div>
+    <small class="hint">全量重建会先清空上面两个外部索引，再把已发布文章与公开问答重新推入；点按钮时会先保存本区块的搜索配置。它只重建 Meilisearch 索引，不影响内置 FTS 索引（内置索引仍用 <code>gocms reindex</code> 重建）。命令行等价命令：<code>gocms reindex-search</code>。</small>
   </section>
   </div>
   <div class="settings-pane" data-pane="storage">

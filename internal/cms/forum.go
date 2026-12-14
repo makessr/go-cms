@@ -1,6 +1,7 @@
 package cms
 
 import (
+	"context"
 	"regexp"
 	"sort"
 	"strconv"
@@ -203,6 +204,16 @@ func (a *App) forumQuestionList(f questionFilter) ([]Question, int64) {
 	if f.Page <= 0 {
 		f.Page = 1
 	}
+	// 外部搜索（Meilisearch）：只在公开搜索（非后台、非隐藏）时启用。先查一次拿命中 id，
+	// build 闭包会被 Count 与列表查询各调用一次，不能在里面重复请求；命中 id 仍交给 DB
+	// 按状态/标签/作者/未回答等条件二次过滤，失败自动回退内置 FTS/LIKE。
+	var meiliIDs []uint
+	useMeili := false
+	if f.Query != "" && !f.IncludeHidden {
+		if ids, ok := a.meiliQuestionSearchIDs(context.Background(), f.Query); ok {
+			meiliIDs, useMeili = ids, true
+		}
+	}
 	build := func() *gorm.DB {
 		db := a.db.Model(&Question{})
 		if f.AuthorID > 0 {
@@ -220,11 +231,18 @@ func (a *App) forumQuestionList(f questionFilter) ([]Question, int64) {
 			if len(q) > 64 {
 				q = truncateRunes(q, 64)
 			}
-			if cond, phrase, ok := a.ftsMatchCondition(questionFTS, q); ok {
-				db = db.Where(cond, phrase)
-			} else {
-				like := "%" + escapeLike(q) + "%"
-				db = db.Where("(title LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\')", like, like)
+			switch {
+			case useMeili && len(meiliIDs) == 0:
+				db = db.Where("1 = 0")
+			case useMeili:
+				db = db.Where("id IN ?", meiliIDs)
+			default:
+				if cond, phrase, ok := a.ftsMatchCondition(questionFTS, q); ok {
+					db = db.Where(cond, phrase)
+				} else {
+					like := "%" + escapeLike(q) + "%"
+					db = db.Where("(title LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\')", like, like)
+				}
 			}
 		}
 		if f.TagSlug != "" {

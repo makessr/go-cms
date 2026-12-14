@@ -129,6 +129,8 @@ func (a *App) adminQuestionAction(c *gin.Context) {
 	default:
 		a.SetFlash(c, "error", "未知操作")
 	}
+	// 隐藏/恢复/关闭/重新开放/删除后同步外部搜索（删除与隐藏会移除文档）。
+	a.syncQuestionSearchIndex(q.ID)
 	c.Redirect(http.StatusFound, "/admin/forum/questions")
 }
 

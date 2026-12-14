@@ -165,7 +165,7 @@ export CMS_DB_DSN='gocms:强密码@tcp(127.0.0.1:3306)/gocms?charset=utf8mb4&par
 ./gocms
 ```
 
-启动时会自动迁移 28 张表（含商城 products / orders）并写入默认数据。已在本机 MySQL 8.4 上实测（见第 11 节），MariaDB 10.x 语法兼容，未单独实测。
+启动时会自动迁移 28 张表（含商城 products / orders）并写入默认数据。已在本机 MySQL 8.4 上实测（见第 12 节），MariaDB 10.x 语法兼容，未单独实测。
 
 MySQL 下后台「备份」页同样可以一键下载：zip 里的 `dump.sql` 是纯 Go 生成的数据脚本（`DELETE` + `INSERT`，恢复时关外键检查），不需要在服务器上安装 `mysqldump`。想用原生工具做定时备份也可以：
 
@@ -339,7 +339,68 @@ server {
 - 换网关只影响新发起的支付；已下的订单仍按订单上记录的网关回调。
 - 密钥是密码框，保存后不回显；要清空请直接改动数据库。
 
-## 9. 备份与升级
+## 9. 外部搜索（Meilisearch，可选）
+
+默认搜索走内置实现（SQLite FTS5 trigram，MySQL / PostgreSQL 回退 `LIKE`）。内容量大、需要更好的相关性排序或拼写容错时，可接入 Meilisearch。它是**可选的外部服务**：不装不影响任何功能，不改数据库结构；GoCMS 只用标准库 `net/http` 调它的 HTTP API，不新增依赖。推荐 Meilisearch v1.6 及以上。
+
+### 启动服务（Docker Compose 示例）
+
+```yaml
+services:
+  meilisearch:
+    image: getmeili/meilisearch:v1.12
+    restart: unless-stopped
+    environment:
+      # 至少 16 字节的随机字符串；它同时是管理密钥，不要提交到仓库或暴露给前端
+      MEILI_MASTER_KEY: "change-me-to-a-long-random-string"
+      MEILI_NO_ANALYTICS: "true"
+    ports:
+      - "127.0.0.1:7700:7700"   # 只给本机 / 内网访问，不要直接暴露公网
+    volumes:
+      - ./meili-data:/meili_data
+```
+
+- 若 GoCMS 与 Meilisearch 不在同一台机器，把 7700 绑到内网地址并加防火墙规则；`meili_url` 填 `http://<内网地址>:7700`。
+- 索引名为 `<meili_index_prefix>_posts` 与 `<meili_index_prefix>_questions`（默认 `gocms_posts`、`gocms_questions`）；`searchableAttributes` 与 `filterableAttributes`（`status`、`type`、`category`）在重建时尽力设置，失败只记日志。
+
+### 后台配置
+
+打开后台「设置 → 搜索」，在「外部搜索（Meilisearch）」区块填写（设置项保存在 `settings` 表，随备份与 `gocms dump` 导出）：
+
+| 设置键 | 默认值 | 说明 |
+| --- | --- | --- |
+| `search_engine` | `builtin` | `builtin`（内置）或 `meilisearch`；其它值按 `builtin` 处理 |
+| `meili_url` | 空 | Meilisearch 地址，必须以 `http://` 或 `https://` 开头，例如 `http://127.0.0.1:7700`；保存时去掉尾部 `/` |
+| `meili_api_key` | 空 | API Key（master key，或具备索引读写权限的 key）；密码框不回显，留空保存不会覆盖已有密钥 |
+| `meili_index_prefix` | `gocms` | 索引前缀，只保留字母、数字、`_`、`-`（其它字符丢弃），首尾 `_` / `-` 去掉，空值回落 `gocms`，最长 40 字符；改前缀后旧前缀的索引不会自动删除 |
+
+- **首次启用后请先重建一次索引**（见下节）：重建会创建索引并写入 `searchableAttributes` / `filterableAttributes`。单条内容同步只写文档、不配置索引；如果没重建过，搜索请求里的 `filter` 可能因属性不可过滤而失败，此时会回退到内置搜索。
+- 只索引已发布内容：文章（`type=post` 且 `status=publish`）与问答（`status` 为 `open` / `closed`）；草稿、定时发布、回收站、页面、待审 / 隐藏 / 驳回的问答都不会进索引。
+- 文章或问答的创建、编辑、发布、下架、删除、审核通过、隐藏 / 显示、关闭 / 重开等操作，在 `search_engine=meilisearch` 时会同步写入或删除对应文档；同步失败只记日志，不影响保存、发问、审核等主流程。Meilisearch 响应慢时，该次请求最多多等约 5 秒（HTTP 超时）。
+- 保存设置时若启用 Meilisearch 但未填地址，设置仍会保存并给出提示，前台搜索回退到内置实现；地址不是 http / https 则整单拒绝保存。
+
+### 重建索引
+
+启用、切换引擎、批量导入内容或索引被清空后，需要全量重建：
+
+```bash
+# 读取 data/config.json 里已保存的搜索设置；未启用 / 未填地址时中文提示并以退出码 1 结束
+./gocms reindex-search
+# 成功输出示例：Meilisearch 索引已重建：文章 210 篇，问答 34 条
+```
+
+也可以点后台「设置 → 搜索」里的「重建搜索索引」按钮（POST + CSRF）：会先保存当前表单里填写的搜索字段，再执行同一套重建逻辑。重建会先清空两个索引里的旧文档，再分批（每批 100 条）推入全部已发布内容；清空到写入完成之间结果可能短暂不全。该命令不修改内置 FTS 索引，重建内置索引仍用 `gocms reindex`。
+
+### 回退与限制
+
+- 前台文章搜索（`/search`）与社区问答搜索在 `search_engine=meilisearch` 时先查 Meilisearch，只取命中文档的 ID；**不可达、超时（5 秒）、返回非 200、未配置或未启用时自动回退**到现有 FTS / LIKE 实现并记一条日志，页面不会 500。拿到 ID 后仍会在数据库里按发布状态重新过滤，避免 Meilisearch 中的陈旧文档泄露草稿或未发布内容。
+- 摘要与高亮仍由站内实现按关键词截取（文档里保存了纯文本正文与摘要），不依赖 Meilisearch 的 `_formatted`；结果记录与模板结构不变。Meilisearch 只负责判定哪些文档命中（单次最多取相关度最高的 100 条），列表顺序仍沿用站内原有规则（文章按发布时间、问答按最新 / 热门等），命中集之外的同义结果不会出现。
+- 不索引页面、草稿、商品、评论；不做同义词、停用词等自定义分词配置，中文分词使用 Meilisearch 默认规则。
+- Meilisearch 的索引设置与文档写入是异步任务，接口返回 202 只代表任务已排队；重建后立刻搜索不到可稍等片刻，或查看 Meilisearch 日志。
+- 本实现用 `httptest` 假服务覆盖了请求路径、`Authorization`、`filter`、文档同步与失败回退，**未在真实 Meilisearch 实例上联调**；上线前建议按上面的 Compose 起一个实例，保存配置后执行一次重建并实际搜索确认（同时观察 Meilisearch 日志里索引 settings 与 `filter` 是否被接受）。
+- `meili_api_key` 明文保存在 `data/cms.db` 的 `settings` 表里（与其它密钥一致）；master key 权限过大，生产环境建议给 GoCMS 单独创建一个只对 `gocms_*` 索引有读写权限的 API Key。
+
+## 10. 备份与升级
 
 备份分两半：数据库 + `data/uploads/`。
 
@@ -450,7 +511,7 @@ CMS_DB_DRIVER=mysql CMS_DB_DSN='user:pass@tcp(127.0.0.1:3306)/gocms?charset=utf8
 - 建议顺序：旧库 dump → 新库配置 → `load --force` → `migrate` 校验 `schema_version` 与 `search_index` → `reindex` → 启动并登录抽查文章/评论/订单/搜索 → 确认无误后再下线旧库。
 - 数据量大（几十万行以上）时 dump/load 会逐表读入内存、整库单事务导入，内存与耗时都会明显上升；更大体量建议在业务低峰分批操作或改用数据库原生工具（但需自行处理关联表与自增）。
 
-## 10. 上线安全清单
+## 11. 上线安全清单
 
 - [ ] 改掉默认管理员密码（`admin` / `admin123`），或首次启动就用 `CMS_ADMIN_PASS` 指定强密码
 - [ ] `CMS_BASE_URL` 填公网地址，后台站点地址一致
@@ -461,7 +522,7 @@ CMS_DB_DRIVER=mysql CMS_DB_DSN='user:pass@tcp(127.0.0.1:3306)/gocms?charset=utf8
 - [ ] 开启「敏感词过滤」与评论审核；社区开放注册时先设好审核策略
 - [ ] 开启在线支付前，先在小额订单上走一遍真实回调（网关后台能看到通知记录），确认站点地址公网可达
 
-## 11. 实测记录（2026-12-08 / 12-09 / 12-14）
+## 12. 实测记录（2026-12-08 / 12-09 / 12-14）
 
 | 项目 | 结论 |
 | --- | --- |
@@ -477,22 +538,23 @@ CMS_DB_DRIVER=mysql CMS_DB_DSN='user:pass@tcp(127.0.0.1:3306)/gocms?charset=utf8
 | 版本与升级备份 | `VERSION` 1.0.0 注入 `gocms version` 与启动日志；`backup_schedule_test.go` 覆盖备份落盘/status 重载/保留 2 份裁剪/升级前备份命名不重复；`TestMigrateRejectsNewerSchema` 验证 `schema_version` 更高时拒绝迁移 |
 | 显式迁移与升级演练 | `schema_migrations` 台账覆盖新库登记、重复迁移幂等、老库按 `schema_version` 补登记（`migrations_test.go`）；用 1.0.0 的 `pre-upgrade` 包在临时目录实测 `gocms migrate`：1.0.0 库升级到 `schema_version=4`、台账 1–4，登录后 `/admin/*`、`/cart` 全部 200；把 `schema_version` 改成 99 后 `gocms migrate` 以退出码 1 拒绝并提示「请升级程序」；备份里的 `config.json` 已验证不含 DSN |
 | 搜索 FTS5 | `search_index_test.go` 覆盖触发器随增删改同步、触发器丢失后启动自动重建、`gocms reindex` 全量重建、短词 / 带空白 / 非 SQLite 回退 `LIKE` 的判定；真实数据副本（210 篇文章）上对 45 个词逐一比较 FTS 与 `LIKE` 命中数，全部一致；在副本上起实例，`/search?q=深色模式`（4 字）返回「共 1 篇内容」、`/search?q=评论`（2 字）返回「共 3 篇内容」、不存在的词返回 0；1.2.1 库实测 `gocms migrate` 应用迁移 5 并打印 `search_index=fts5(trigram)`，`gocms reindex` 输出「搜索索引已重建（fts5(trigram)）」；全新空目录下 `gocms migrate` 提示「数据库尚未配置」并退出码 1（不再空指针崩溃） |
+| 外部搜索 Meilisearch | `meili_test.go` 用 `httptest` 假服务覆盖：搜索请求路径 / `q` / `limit` / `filter` / `Authorization`、草稿与待审内容不泄露、文章与问答的 upsert / delete 生命周期、重建（清空旧文档后写入示例文章与已发布问答，排除草稿 / 页面 / 待审 / 隐藏）、重建按钮保存搜索字段并失效缓存、未配置 / 非法地址 / 非 200 / 服务关闭时的回退、设置保存（密钥留空不覆盖、URL 与前缀校验、非法引擎回落 `builtin`）；**未接真实 Meilisearch 联调** |
 | 订单导出与对账 | `admin_reports_test.go` 覆盖 CSV 表头/买家邮箱/BOM 文件名、举报状态 `all` 归一化、举报 CSV、schema 拒绝；后台 `/admin/reports` 与 `/admin/orders/export` 在 8123 冒烟实例上 200 |
 | 邮件模板与日志 | 测试覆盖 `{items}` 模板替换与 `mail_logs` 落库；后台 `/admin/mail-logs` 空态与统计正常；模板在设置页可编辑，保留天数 1–365 |
 | SEO | sitemap 尊重 `seo_sitemap_enabled`/`no_index`/分类标签开关并带稳定 ETag（`If-None-Match` 304 实测，注意 curl 经 PowerShell 会吞引号，改用 `Invoke-WebRequest` 验证）；robots 可关后台路径；搜索查询转义 `% _ \` 并加 noindex |
 | 冒烟 | 8123 临时实例（`.tmp\smoke-p3`）完成安装 → 登录 → `/admin/reports`、`/admin/orders/export`、`/admin/mail-logs`、`/admin/settings`、`/admin/backup`、`/admin/forum/reports`、`/sitemap.xml`、`/robots.txt` 全部 200 |
 | 备份恢复演练脚本 | 本机 `go build -buildvcs=false` 出 1.2.6 的 `gocms.exe`，起种子实例（SQLite、3 篇示例文章）安装后从后台下载备份 zip（58 KB）作为输入；`powershell -NoProfile -ExecutionPolicy Bypass -File scripts\restore-drill.ps1 -BackupFile .tmp\seed\backup.zip -Port 8199` 在 Windows PowerShell 5.1 上实跑通过：解包 → 起临时实例 → `/`、`/healthz`、`/sitemap.xml` 均 200（恢复出的 `cms.db` 692 KB），退出码 0，恢复实例启动日志无错误；故意传非 zip 文件时解包失败、退出码 1 并保留临时目录与日志。`bash -n scripts/restore-drill.sh` 通过（Git bash 5.3.20），但本机 Git bash 未装 `unzip`，`.sh` 版未实跑 |
 
-## 12. 已知问题
+## 13. 已知问题
 
-- **虎皮椒微信支付返回 `40029`**：此前真实商户号联调时，微信 appid 被虎皮椒网关判为 `40029`，下单直接失败。原因之一是虎皮椒的支付宝与微信是两个独立通道、各有自己的 APPID/APPSECRET/网关，只配一组会让两个渠道混用凭据；v1.3.0 起后台分「支付宝通道」「微信通道」两组配置，订单详情页按渠道发起支付、回调按渠道验签。若两组都填对后微信仍报 `40029`，再到虎皮椒商户后台核对微信 appid 与账号绑定关系，并用 0.01 元订单走一遍真实回调；本站无法自证 appid 归属。
+- **虎皮椒微信支付返回 `40029`**：此前真实商户号联调时，微信 appid 被虎皮椒网关判为 `40029`，下单直接失败。原因之一是虎皮椒的支付宝与微信是两个独立通道、各有自己的 APPID/APPSECRET/网关，只配一组会让两个渠道混用凭据；v1.4.0 起后台分「支付宝通道」「微信通道」两组配置，订单详情页按渠道发起支付、回调按渠道验签。若两组都填对后微信仍报 `40029`，再到虎皮椒商户后台核对微信 appid 与账号绑定关系，并用 0.01 元订单走一遍真实回调；本站无法自证 appid 归属。
 - **不支持多实例**：登录限流、指标、库存/优惠券扣减与默认 SQLite 都是单进程或单机假设，直接加副本会出现限流被绕过、库存超卖、指标清零、SQLite 锁库等问题，扩容前先看第 2 节。
 - **CDN 整页共享缓存未支持**：HTML 里带每个会话独立的 CSRF token，不能直接开整页缓存；目前只能缓存静态资源，或按 Cookie 分键（命中率很低），详见第 7 节「CDN 整页缓存」。
 - **SQLite 改列类型 / 拆表要手写迁移**：迁移器只做增量（加表、加列、加索引），不会重建表，手工步骤见第 5 节「SQLite 的表结构变更」。
 - **没有渠道退款 API**：只能到支付网关后台人工退款，再回本站把订单改为已取消/已退款；退款流水与库存回补由本站记录，不走网关接口，见第 8 节。
-- **恢复演练脚本覆盖有限**：只自动验证 SQLite 明文备份；`.enc` 与 MySQL / PostgreSQL 的 `dump.sql` 需要人工按第 9 节步骤演练。
+- **恢复演练脚本覆盖有限**：只自动验证 SQLite 明文备份；`.enc` 与 MySQL / PostgreSQL 的 `dump.sql` 需要人工按第 10 节步骤演练。
 
-## 13. 排查
+## 14. 排查
 
 | 现象 | 处理 |
 | --- | --- |
