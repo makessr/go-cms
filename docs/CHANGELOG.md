@@ -762,7 +762,7 @@ Logo / 图标与页面宽度实测：后台上传 128×128 PNG 作为 Logo（自
 
 新增集成测试 `TestDatabaseDialect`（`internal/cms/dialect_integration_test.go`），用 `CMS_TEST_MYSQL_DSN` / `CMS_TEST_PG_DSN` 门控，未设置时 skip，不会污染日常 `go test`。覆盖：站点设置读写与 upsert、文章排序分页（`published_at desc, id desc` + Limit/Offset）、分类与标签预加载、模糊搜索、浏览量自增、论坛标签聚合（`count(*)` + 多表 Join + 排序）、注册趋势统计。本机 MySQL 8.4 与 PostgreSQL 16 两个分支都通过。
 
-PostgreSQL：本机 Docker Hub 直连拉取镜像失败（`registry-1.docker.io ... EOF`），改用镜像源 `m.daocloud.io/docker.io/library/postgres:16-alpine` 起了容器 `gocms-postgres`（`5433->5432`，库 `gocms_it`），`TestDatabaseDialect` 通过；`TestLogicalBackupRoundTrip` 也在 PostgreSQL 上通过（备份 → 删除/新增数据 → 恢复 → 校验 → 恢复后继续新增），确认 `TRUNCATE ... CASCADE` 与 `setval` 序列修正在真实库上有效。复验命令见 `DEPLOY.md` 第 4 节。
+PostgreSQL：本机 Docker Hub 直连拉取镜像失败（`registry-1.docker.io ... EOF`），改用镜像源 `m.daocloud.io/docker.io/library/postgres:16-alpine` 起了容器 `gocms-postgres`（`5433->5432`，库 `gocms_it`），`TestDatabaseDialect` 通过；`TestLogicalBackupRoundTrip` 也在 PostgreSQL 上通过（备份 → 删除/新增数据 → 恢复 → 校验 → 恢复后继续新增），确认 `TRUNCATE ... CASCADE` 与 `setval` 序列修正在真实库上有效。复验命令见 `DEPLOY.md` 第 5 节。
 
 邮件：用标准库写了一个最小 SMTP 收件端（`.tmp/smtp_sink.py`，127.0.0.1:2525，支持 EHLO/MAIL/RCPT/DATA，不支持 STARTTLS），后台「设置 → 保存并发送测试邮件」真实投递成功：抓到 `multipart/alternative`（`text/plain` + `text/html`，都是 base64），中文主题按 RFC 2047 编码。本机发出的邮件缺 `Date` 与 `Message-ID` 会被不少邮件服务判为可疑，已补上（`mailer.go`）。把 SMTP 端口改成没有监听的 2527 后，后台提示里原样出现 `dial tcp 127.0.0.1:2527: connectex: No connection could be made…`，失败路径也没问题。
 
@@ -795,18 +795,17 @@ PostgreSQL：本机 Docker Hub 直连拉取镜像失败（`registry-1.docker.io 
 
 1. 从 SQLite / MySQL 迁移数据到另一种数据库的向导（目前只有备份包恢复，且要求同版本表结构）
 2. 安装向导补充目录写权限检查、HTTPS 提示、导入已有站点配置
-3. 邮件：退订原因收集、模板变量校验与预览（模板已可在「设置 → 邮件」里改，见 `mail_tpl_*`）
-4. 社区：举报申诉流程、发帖/评论审核队列（举报导出与「全部」筛选已修复）
-5. 备份：自动恢复演练脚本（把最新备份解到临时目录、起临时实例抽查）；定时上传私有对象存储与本地保留/校验/升级前备份已支持，桶内旧包清理建议用生命周期规则
-6. 缓存：按 `Cookie` 分键的 CDN 配置样例（整页共享缓存依赖每会话 CSRF token 的改造）
-7. 示例文章正文偏短（保留的 10 篇多为 130–420 字的短记），要当作品集用可以再扩写成完整长文
-8. 商城：按地区 / 重量计费的运费模板与发票、库存与优惠券占用在多实例下的分布式锁、退款对账（购物车 / 多商品订单、订单 CSV、对账报表与部分退款已完成；退款流水已有，按业务决定保持人工到商户后台退款，不接渠道退款 API）
-9. 性能：gzip/brotli 压缩、上传图片多尺寸缩略图已支持；搜索在 SQLite 上已换 FTS5（trigram，3 字以上走索引），MySQL / PostgreSQL 仍是 `LIKE`，外部搜索引擎（Meilisearch 之类）未接
-10. 数据库结构迁移：改列类型、拆表这类 SQLite 做不到的变更仍需手写迁移脚本（`schema_migrations` 台账与 `gocms migrate` 已支持）
-11. 账号安全：恢复码已完成（迁移 7）；剩余备用邮箱、异地登录告警
+3. 邮件：退订原因收集、模板变量校验（模板替换、预览与测试发送已支持）
+4. 商城：按地区 / 重量计费的运费模板；多实例下库存与优惠券扣减的分布式锁（发票、退款流水与部分退款已完成；退款仍按业务人工到商户后台操作，不接渠道退款 API）
+5. 缓存：CDN 整页共享缓存需要先改造「每会话一个 CSRF token」（按 Cookie 分键的样例与风险已写进 `DEPLOY.md` 第 7 节）
+6. 数据库结构迁移：改列类型、拆表这类 SQLite 做不到的变更仍需手写迁移步骤（步骤已写进 `DEPLOY.md` 第 5 节；`schema_migrations` 台账与 `gocms migrate` 已支持）
+7. 性能：MySQL / PostgreSQL 搜索仍是 `LIKE`，外部搜索引擎（Meilisearch 之类）未接；SQLite 已换 FTS5（trigram，3 字以上走索引）
+8. 示例文章正文偏短（保留的 10 篇多为 130–420 字的短记），要当作品集用可以再扩写成完整长文
+9. 真机浏览器回归：360 / 375px、深色切换、购物车、私信、后台仪表盘仍需人工过一遍（沙箱无浏览器）
 
 > 已完成：安装向导与 SQLite / MySQL / PostgreSQL 支持、200 篇 Markdown 教程示例、主题系统（`themes/` 目录 + 外观设置）、富文本编辑器、媒体库批量删除与替换、菜单二级子菜单与拖拽排序、菜单与侧栏开关、侧栏小部件自定义标题/内容、批量操作/版本历史/自动保存、固定链接与 SEO 字段、后台与前台中/英界面、缓存层、后台 UI 视觉升级、编辑器上传与媒体库选择、对象存储、社区通知/@ 提醒/关注/举报/私信、敏感词正则与白名单、通知偏好与邮件通知、敏感词命中记录、私信黑名单与搜索、相对时间与剩余文案翻译、按页面类型配置侧栏模块、多条站点公告、侧栏顺序 ↑↓ 调整、SQLite 备份下载与恢复、静态资源内容指纹与 ETag/304、通知邮件合并与 HTML 版本 + 退订链接、敏感词命中聚合与 CSV 导出、前台外观对齐参考站（固定左栏 + 单列大条目 + 悬浮工具条）、用户头像上传与站长/编辑/作者/普通用户/游客身份徽章、成员资料页 `/u/:username`、示例内容整理（200 篇教程转草稿、保留的 10 篇配封面图、横幅与公告改指向现存文章、截图更新）、MySQL 8.4 真实联调与方言修正（保留字、按天统计、备份分支）、跨数据库集成测试、反向代理下的 Secure Cookie、SMTP 真实投递实测、跨平台构建脚本与 `DEPLOY.md` 部署手册、商城（商品 / 下单 / 库存扣减与回补 / 后台订单处理）、在线支付（易支付通用网关 + 虎皮椒，验签 / 金额校验 / 幂等回调 / 二维码轮询）、首页信息流滚动到底自动加载（保留按钮与分页兜底）、前台页面尺寸与标题字号一致性修正、订单单向状态机与退款（退款说明、二次确认、可选的库存回补、退款流水）、MySQL / PostgreSQL 逻辑备份与在线恢复、商城运费与优惠券（满额免运费、金额/百分比券、次数与有效期校验、条件更新防超发、取消退券 / 退款不退券）、PostgreSQL 16 容器真实联调、按天统计的本地时区修正、版本号注入与 `gocms version`、schema 版本降级保护、升级前自动备份、每日定时备份与保留/校验/异地目录、后台订单 CSV 与按天对账报表、举报 CSV 导出与「全部」筛选修复、可编辑邮件模板与发信记录、SEO 设置页（sitemap 开关/分类标签/RSS 条数/robots/JSON-LD）与 sitemap ETag、搜索 `LIKE` 转义与 noindex、SQLite FTS5 中文搜索索引（trigram，迁移 5 `search-fts` + `gocms reindex`，3 字以上走索引、短词回退 LIKE）、TOTP 两步验证与登录审计（迁移 6 `auth-2fa-audit`，后台与前台双阶段登录 + `login_logs` 审计页）、两步验证恢复码（迁移 7 `auth-recovery-codes`，10 个一次性码、SHA-256 哈希、单次使用、登录可替代动态码）。
 
+> 已完成（2026-12 补记，原「后续可以做的」里已经做完或过期的条目）：举报申诉与审核队列（`forum_moderation.go`、`/admin/forum/moderation`、`/admin/forum/appeals/:id`）、备用邮箱（登录第二步与登录失败页可用备用邮箱收验证码）、订单发票打印（`/admin/orders/:id/invoice` + `templates/admin/invoice.html`）、异地登录告警（`login_alert.go`：新 IP 登录成功后写「安全」站内通知并给账号邮箱发提醒，同 IP 不重复、首次登录无基线不告警）、备份恢复演练脚本（`scripts/restore-drill.ps1` / `scripts/restore-drill.sh`）、`DEPLOY.md` 补齐部署拓扑与单实例约束、CDN 按 Cookie 分键样例、对象存储生命周期规则。
 
 ## 2026-12-13 安全与性能加固
 
