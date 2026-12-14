@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   go:
-    name: gofmt + vet + build + test
+    name: gofmt + vet + build + test（SQLite 单元测试）
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -43,3 +43,66 @@ jobs:
 
       - name: go test
         run: go test ./... -count=1
+
+  integration-mysql:
+    name: 集成测试 MySQL 8.4
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: gocms_it
+          MYSQL_USER: gocms
+          MYSQL_PASSWORD: gocms
+          MYSQL_ROOT_PASSWORD: gocms-root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pgocms-root --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: 集成测试（MySQL）
+        env:
+          CMS_TEST_MYSQL_DSN: gocms:gocms@tcp(127.0.0.1:3306)/gocms_it?charset=utf8mb4&parseTime=True&loc=Local
+        run: go test ./internal/cms -run 'TestDatabaseDialect|TestLogicalBackupRoundTrip|TestAcquireBackupLockCrossProcess' -count=1 -v
+
+  integration-postgres:
+    name: 集成测试 PostgreSQL 16
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: gocms_it
+          POSTGRES_USER: gocms
+          POSTGRES_PASSWORD: gocms
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U gocms -d gocms_it"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: 集成测试（PostgreSQL）
+        env:
+          CMS_TEST_PG_DSN: host=127.0.0.1 port=5432 user=gocms password=gocms dbname=gocms_it sslmode=disable
+        run: go test ./internal/cms -run 'TestDatabaseDialect|TestLogicalBackupRoundTrip|TestAcquireBackupLockCrossProcess' -count=1 -v

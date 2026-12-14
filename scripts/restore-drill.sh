@@ -3,6 +3,8 @@
 # 备份恢复演练（Linux / macOS）：把备份包解到临时目录、起临时实例、做 HTTP 健康检查。
 #
 # 与 scripts/restore-drill.ps1 同一套流程，用于验证「备份真的能恢复」，不碰生产数据：
+#   说明：本脚本只自动演练 SQLite 备份（本地 / 测试 / 旧站兼容场景）；生产 MySQL / PostgreSQL
+#   的备份恢复请按 docs/DEPLOY.md「备份与升级」用逻辑备份到后台「备份 → 恢复」或 gocms load。
 #   1. 校验备份文件（只支持 GoCMS 明文 zip；.enc 需先在后台解密，
 #      MySQL / PostgreSQL 的 dump.sql 需要外部数据库，脚本都会明确报错）；
 #   2. 解包到 <WorkDir>/extract，按 manifest.json 校验 app=gocms，

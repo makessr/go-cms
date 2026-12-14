@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-# ---- 构建阶段：纯 Go 编译，CGO 关闭（SQLite 用 glebarez/sqlite，无需 C 依赖） ----
+# ---- 构建阶段：纯 Go 编译，CGO 关闭（生产用 MySQL/PostgreSQL；SQLite 仅本地、测试与旧站兼容，glebarez/sqlite 无需 C 依赖） ----
 # 固定在构建机架构上编译，再用 GOOS/GOARCH 交叉编译到目标架构：
 # 多架构构建不需要为 arm64 启 QEMU 跑整个 Go 编译器，构建时间大幅缩短。
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
