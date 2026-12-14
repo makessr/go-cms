@@ -47,6 +47,11 @@
         <input type="number" name="stock" value="{{if lt .product.Stock 0}}{{else}}{{.product.Stock}}{{end}}" min="-1" placeholder="留空表示不限量">
       </label>
     </div>
+    <label class="field">
+      <span>重量（克）</span>
+      <input type="number" name="weight_grams" value="{{if gt .product.WeightGrams 0}}{{.product.WeightGrams}}{{end}}" min="0" max="1000000" placeholder="留空或 0 表示按 1000 克计">
+      <small class="hint">用于按地区 + 重量计费；虚拟商品不计重量。</small>
+    </label>
     <div class="field-row">
       <label class="field">
         <span>类型</span>

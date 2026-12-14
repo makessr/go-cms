@@ -68,6 +68,7 @@ var schemaSteps = []schemaStep{
 		// 补一条无原因退订记录，让退订人数与原因分布从版本 15 起口径一致。
 		return a.backfillEmailUnsubscribeReasons()
 	}},
+	{Version: 16, Name: "shop-shipping-zones"},
 }
 
 // schemaStepsAreOrdered 校验迁移步骤版本号严格升序，避免乱序登记导致漏跑。

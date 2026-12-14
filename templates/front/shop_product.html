@@ -20,8 +20,10 @@
       {{else}}<span class="stock is-in">{{T $.lang `现货，不限量`}}</span>{{end}}
     </div>
     <p class="product-note">
-      {{if gt .site.ShopShippingFee 0}}运费 {{money .site.ShopShippingFee}}{{if gt .site.ShopFreeShipping 0}}，商品金额满 {{money .site.ShopFreeShipping}} 免运费{{end}}{{else}}免运费{{end}}
+      {{if .hasZones}}{{T $.lang `运费按省份与重量计算，结算时按所选省份计算。`}}
+      {{else if gt .site.ShopShippingFee 0}}运费 {{money .site.ShopShippingFee}}{{if gt .site.ShopFreeShipping 0}}，商品金额满 {{money .site.ShopFreeShipping}} 免运费{{end}}{{else}}免运费{{end}}
     </p>
+    {{if and (not .product.IsVirtual) .product.WeightGrams}}<p class="product-note">{{T $.lang `重量`}} {{weight .product.WeightGrams}}</p>{{end}}
 
     {{if .error}}<div class="flash flash-error" role="alert"><span>{{.error}}</span></div>{{end}}
 
@@ -57,6 +59,14 @@
         <input type="text" name="phone" value="{{.phone}}" maxlength="30" placeholder="{{T $.lang `方便站长联系你确认付款`}}" required>
       </label>
       {{if not .product.IsVirtual}}
+      <label class="field">
+        <span>{{T $.lang `省份`}}</span>
+        <select name="province"{{if .needsProvince}} required{{end}}>
+          <option value="">{{T $.lang `请选择省份`}}</option>
+          {{$current := .province}}
+          {{range .provinces}}<option value="{{.}}"{{if eq . $current}} selected{{end}}>{{.}}</option>{{end}}
+        </select>
+      </label>
       <label class="field">
         <span>{{T $.lang `收货地址`}}</span>
         <input type="text" name="address" value="{{.address}}" maxlength="200" placeholder="{{T $.lang `省市区 + 详细地址`}}" required>

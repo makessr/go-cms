@@ -47,6 +47,8 @@
       <dt>称呼</dt><dd>{{.order.Contact}}</dd>
       <dt>联系方式</dt><dd>{{.order.Phone}}</dd>
       {{if .order.Address}}<dt>收货地址</dt><dd>{{.order.Address}}</dd>{{end}}
+      {{if .order.Province}}<dt>省份</dt><dd>{{.order.Province}}</dd>{{end}}
+      {{if .order.ShipWeightGrams}}<dt>计费重量</dt><dd>{{weight .order.ShipWeightGrams}}</dd>{{end}}
       {{if .order.Note}}<dt>买家备注</dt><dd>{{.order.Note}}</dd>{{end}}
       {{if .order.Provider}}<dt>支付网关</dt><dd>{{payProviderName .order.Provider}}{{if .order.PayChannel}} · {{.order.PayChannel}}{{end}}</dd>{{end}}
       {{if .order.TradeNo}}<dt>交易号</dt><dd class="mono">{{.order.TradeNo}}</dd>{{end}}

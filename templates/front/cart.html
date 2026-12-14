@@ -65,10 +65,12 @@
     <h2 class="block-title">{{T $.lang `结算`}}</h2>
     <dl class="order-facts">
       <dt>{{T $.lang `商品金额`}}</dt><dd>{{money .goods}}</dd>
+      {{if .weightGrams}}<dt>{{T $.lang `重量`}}</dt><dd>{{weight .weightGrams}}</dd>{{end}}
       <dt>{{T $.lang `运费`}}</dt><dd>{{money .shipping}}</dd>
       <dt>{{T $.lang `合计`}}</dt><dd><strong>{{money .total}}</strong></dd>
     </dl>
     <p class="row-meta">{{T $.lang `优惠码在提交时校验，实际应付以订单为准。`}}</p>
+    {{if .hasZones}}<p class="row-meta">{{T $.lang `运费按省份与重量计算，提交订单时按所选省份重新计算。`}}</p>{{end}}
 
     {{if .user}}
     <form class="form" method="post" action="/cart/checkout">
@@ -80,6 +82,14 @@
       <label class="field">
         <span>{{T $.lang `手机号 / 联系方式`}}</span>
         <input type="text" name="phone" value="{{.phone}}" maxlength="30" required>
+      </label>
+      <label class="field">
+        <span>{{T $.lang `省份`}}</span>
+        <select name="province"{{if .needsProvince}} required{{end}}>
+          <option value="">{{T $.lang `请选择省份`}}</option>
+          {{$current := .province}}
+          {{range .provinces}}<option value="{{.}}"{{if eq . $current}} selected{{end}}>{{.}}</option>{{end}}
+        </select>
       </label>
       <label class="field">
         <span>{{T $.lang `收货地址`}}</span>

@@ -179,7 +179,7 @@ func (a *App) migrate() error {
 		&NotificationPreference{}, &SensitiveHit{}, &MessageBlock{},
 		&ModerationAppeal{}, &ModerationLog{},
 		&Announcement{},
-		&Product{}, &Order{}, &OrderItem{}, &CartItem{}, &Coupon{},
+		&Product{}, &Order{}, &OrderItem{}, &CartItem{}, &Coupon{}, &ShippingZone{},
 		&MailLog{}, &EmailUnsubscribe{},
 		&SchemaMigration{},
 		&LoginLog{},

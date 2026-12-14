@@ -55,6 +55,8 @@
         <dt>{{T $.lang `称呼`}}</dt><dd>{{.order.Contact}}</dd>
         <dt>{{T $.lang `联系方式`}}</dt><dd>{{.order.Phone}}</dd>
         {{if .order.Address}}<dt>{{T $.lang `收货地址`}}</dt><dd>{{.order.Address}}</dd>{{end}}
+        {{if .order.Province}}<dt>{{T $.lang `省份`}}</dt><dd>{{.order.Province}}</dd>{{end}}
+        {{if .order.ShipWeightGrams}}<dt>{{T $.lang `重量`}}</dt><dd>{{weight .order.ShipWeightGrams}}</dd>{{end}}
         {{if .order.Note}}<dt>{{T $.lang `备注`}}</dt><dd>{{.order.Note}}</dd>{{end}}
         {{if .order.AdminNote}}<dt>{{T $.lang `站长留言`}}</dt><dd>{{.order.AdminNote}}</dd>{{end}}
         {{if $o.Provider}}<dt>{{T $.lang `支付方式`}}</dt><dd>{{.payName}}{{if $o.TradeNo}} · {{$o.TradeNo}}{{end}}</dd>{{end}}

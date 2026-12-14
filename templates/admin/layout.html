@@ -90,6 +90,10 @@
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3.5 8.5A2 2 0 0 0 5.5 6h13a2 2 0 0 0 2 2.5v2a2 2 0 0 0 0 4v2A2 2 0 0 0 18.5 19h-13a2 2 0 0 0-2-2.5v-2a2 2 0 0 0 0-4v-2z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M9 10.5h6M9 14h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
         <span>{{.t.navCoupons}}</span>
       </a>
+      <a class="nav-item {{if eq .active "shop-shipping-zones"}}active{{end}}" href="/admin/shipping-zones">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5v-9z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m3.7 7.6 8.3 4.3 8.3-4.3M12 11.9V21" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+        <span>{{.t.navShippingZones}}</span>
+      </a>
 
       <p class="nav-group">{{.t.groupAppearance}}</p>
       <a class="nav-item {{if eq .active "themes"}}active{{end}}" href="/admin/themes">

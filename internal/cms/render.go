@@ -257,6 +257,8 @@ func (a *App) templateFuncs() template.FuncMap {
 		"money":       formatMoney,
 		"moneyInput":  formatMoneyInput,
 		"orderStatus": orderStatusName,
+		// 商品重量按克存，展示时格式化成 g / kg。
+		"weight": formatWeight,
 		// 设置里的金额以「分」存储，编辑表单按「元」回填。
 		"centsInput": func(s string) string {
 			v := parseCents(s)

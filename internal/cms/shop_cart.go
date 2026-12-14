@@ -60,6 +60,7 @@ type orderInput struct {
 	Contact    string
 	Phone      string
 	Address    string
+	Province   string
 	Note       string
 	CouponCode string
 }
@@ -287,6 +288,28 @@ func (a *App) cartLines(c *gin.Context) ([]cartLine, int64) {
 	return lines, goods
 }
 
+// cartShipWeight 统计可结算商品的计费重量（克）；虚拟商品不计入。
+func cartShipWeight(lines []cartLine) int {
+	weight := 0
+	for _, line := range lines {
+		if !line.Available || line.Product.IsVirtual() {
+			continue
+		}
+		weight += effectiveWeightGrams(line.Product.WeightGrams) * line.Item.Quantity
+	}
+	return weight
+}
+
+// cartHasPhysical 判断可结算商品里是否含实物商品。
+func cartHasPhysical(lines []cartLine) bool {
+	for _, line := range lines {
+		if line.Available && !line.Product.IsVirtual() {
+			return true
+		}
+	}
+	return false
+}
+
 // cartView 展示购物车与结算表单。
 func (a *App) cartView(c *gin.Context) {
 	site := a.SiteSettings()
@@ -301,29 +324,42 @@ func (a *App) cartView(c *gin.Context) {
 			hasUnavailable = true
 		}
 	}
+	// 运费按「省份 + 重量」计算；没有配置任何运费模板时回退到全站统一运费。
+	zones := a.enabledShippingZones()
+	weight := cartShipWeight(lines)
+	physical := cartHasPhysical(lines)
 	data := gin.H{
 		"title":          "购物车",
 		"active":         "shop",
 		"lines":          lines,
 		"goods":          goods,
-		"shipping":       shippingFeeFor(goods, site),
-		"total":          goods + shippingFeeFor(goods, site),
 		"hasUnavailable": hasUnavailable,
 		"contact":        "",
 		"phone":          "",
 		"address":        "",
+		"province":       "",
 		"note":           "",
 		"coupon":         "",
+		"provinces":      chinaProvinces,
+		"weightGrams":    weight,
+		"hasZones":       len(zones) > 0,
+		"needsProvince":  len(zones) > 0 && physical,
 		"hotProducts":    a.hotProducts(5),
 	}
+	province := ""
 	if u := a.CurrentUser(c); u != nil {
 		var last Order
 		if a.db.Where("user_id = ?", u.ID).Order("id desc").First(&last).Error == nil {
 			data["contact"] = last.Contact
 			data["phone"] = last.Phone
 			data["address"] = last.Address
+			province = last.Province
+			data["province"] = province
 		}
 	}
+	shipping := shippingFeeForOrder(province, weight, goods, !physical, site, zones)
+	data["shipping"] = shipping
+	data["total"] = goods + shipping
 	a.publicRender(c, http.StatusOK, "front/cart", data)
 }
 
@@ -476,6 +512,7 @@ func (a *App) cartCheckout(c *gin.Context) {
 	contact := strings.TrimSpace(c.PostForm("contact"))
 	phone := strings.TrimSpace(c.PostForm("phone"))
 	address := strings.TrimSpace(c.PostForm("address"))
+	province := strings.TrimSpace(c.PostForm("province"))
 	note := strings.TrimSpace(c.PostForm("note"))
 	couponInput := strings.TrimSpace(c.PostForm("coupon"))
 
@@ -507,6 +544,7 @@ func (a *App) cartCheckout(c *gin.Context) {
 		Contact:    contact,
 		Phone:      phone,
 		Address:    address,
+		Province:   province,
 		Note:       note,
 		CouponCode: couponInput,
 	}, site)
@@ -591,6 +629,10 @@ func (a *App) createOrder(in orderInput, site SiteSettings) (*Order, error) {
 	}
 	items := make([]OrderItem, 0, len(in.Lines))
 	var goods int64
+	// 计费重量只累计实物商品；虚拟商品由站长私下发放，不产生运费。
+	physical := false
+	weight := 0
+	zones := a.enabledShippingZones()
 
 	err := a.db.Transaction(func(tx *gorm.DB) error {
 		for _, line := range in.Lines {
@@ -617,6 +659,10 @@ func (a *App) createOrder(in orderInput, site SiteSettings) (*Order, error) {
 					return errStockShort
 				}
 			}
+			if !p.IsVirtual() {
+				physical = true
+				weight += effectiveWeightGrams(p.WeightGrams) * line.Quantity
+			}
 			subtotal := p.Price * int64(line.Quantity)
 			goods += subtotal
 			items = append(items, OrderItem{
@@ -629,7 +675,20 @@ func (a *App) createOrder(in orderInput, site SiteSettings) (*Order, error) {
 			})
 		}
 
-		order.ShippingFee = shippingFeeFor(goods, site)
+		province := strings.TrimSpace(in.Province)
+		if physical && len(zones) > 0 && province == "" {
+			return orderReject{"请选择省份，运费按省份与重量计算。"}
+		}
+		if province != "" && !validProvince(province) {
+			return orderReject{"省份不正确，请从列表中选择。"}
+		}
+		if !physical {
+			province = ""
+			weight = 0
+		}
+		order.Province = truncateRunes(province, 40)
+		order.ShipWeightGrams = weight
+		order.ShippingFee = shippingFeeForOrder(province, weight, goods, !physical, site, zones)
 		couponCode := normalizeCouponCode(in.CouponCode)
 		if couponCode != "" {
 			cp, discount, err := consumeCoupon(tx, couponCode, goods, now)

@@ -68,18 +68,20 @@ const (
 
 // Product 商城商品。
 type Product struct {
-	ID          uint      `gorm:"primaryKey" json:"id"`
-	Title       string    `gorm:"size:200;not null" json:"title"`
-	Slug        string    `gorm:"size:191;uniqueIndex;not null" json:"slug"`
-	Summary     string    `gorm:"size:500" json:"summary"`
-	Description string    `gorm:"type:text" json:"description"`
-	Format      string    `gorm:"size:10;default:markdown" json:"format"`
-	Price       int64     `gorm:"default:0" json:"price"` // 单位：分
-	Cover       string    `gorm:"size:500" json:"cover"`
-	Kind        string    `gorm:"size:20;default:physical" json:"kind"`
-	Stock       int       `gorm:"default:-1" json:"stock"` // -1 表示不限量
-	Status      string    `gorm:"size:20;index;default:draft" json:"status"`
-	SortOrder   int       `gorm:"default:0" json:"sort_order"`
+	ID          uint   `gorm:"primaryKey" json:"id"`
+	Title       string `gorm:"size:200;not null" json:"title"`
+	Slug        string `gorm:"size:191;uniqueIndex;not null" json:"slug"`
+	Summary     string `gorm:"size:500" json:"summary"`
+	Description string `gorm:"type:text" json:"description"`
+	Format      string `gorm:"size:10;default:markdown" json:"format"`
+	Price       int64  `gorm:"default:0" json:"price"` // 单位：分
+	Cover       string `gorm:"size:500" json:"cover"`
+	Kind        string `gorm:"size:20;default:physical" json:"kind"`
+	Stock       int    `gorm:"default:-1" json:"stock"` // -1 表示不限量
+	Status      string `gorm:"size:20;index;default:draft" json:"status"`
+	SortOrder   int    `gorm:"default:0" json:"sort_order"`
+	// WeightGrams 商品重量（克），用于按重量计费；0 表示未填，按 1000 克计。
+	WeightGrams int       `gorm:"default:0" json:"weight_grams"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 }
@@ -127,9 +129,13 @@ type Order struct {
 	Contact     string `gorm:"size:100"`
 	Phone       string `gorm:"size:50"`
 	Address     string `gorm:"size:500"`
-	Note        string `gorm:"type:text"`
-	Status      string `gorm:"size:20;index;default:pending"`
-	AdminNote   string `gorm:"type:text"`
+	// Province 是下单时的省级行政区快照，用于运费模板命中地区。
+	Province string `gorm:"size:40"`
+	// ShipWeightGrams 是下单时的计费重量快照（克），虚拟商品不计入。
+	ShipWeightGrams int    `gorm:"default:0"`
+	Note            string `gorm:"type:text"`
+	Status          string `gorm:"size:20;index;default:pending"`
+	AdminNote       string `gorm:"type:text"`
 
 	// 物流信息：管理员发货时填写，前台订单详情展示；更改后立即生效。
 	Carrier    string `gorm:"size:64"`
@@ -410,6 +416,8 @@ func (a *App) shopProduct(c *gin.Context) {
 		return
 	}
 
+	// 运费按「省份 + 重量」计算；没有配置任何运费模板时回退到全站统一运费。
+	zones := a.enabledShippingZones()
 	data := gin.H{
 		"title":    p.Title,
 		"active":   "shop",
@@ -419,10 +427,14 @@ func (a *App) shopProduct(c *gin.Context) {
 		"payReady": a.payConfig().ready(),
 		"payName":  payProviderName(a.payConfig().provider()),
 		// 表单默认值，避免未登录或没有历史订单时模板渲染出空值标记。
-		"contact": "",
-		"phone":   "",
-		"address": "",
-		"coupon":  "",
+		"contact":       "",
+		"phone":         "",
+		"address":       "",
+		"province":      "",
+		"coupon":        "",
+		"provinces":     chinaProvinces,
+		"hasZones":      len(zones) > 0,
+		"needsProvince": len(zones) > 0 && !p.IsVirtual(),
 	}
 	if u := a.CurrentUser(c); u != nil {
 		// 上次下单填过的联系方式直接回填，省得重复输入。
@@ -431,6 +443,7 @@ func (a *App) shopProduct(c *gin.Context) {
 			data["contact"] = last.Contact
 			data["phone"] = last.Phone
 			data["address"] = last.Address
+			data["province"] = last.Province
 		}
 	}
 	// 详情页侧栏同样用热销榜，但把当前商品排除掉。
@@ -474,23 +487,29 @@ func (a *App) shopOrderCreate(c *gin.Context) {
 	contact := strings.TrimSpace(c.PostForm("contact"))
 	phone := strings.TrimSpace(c.PostForm("phone"))
 	address := strings.TrimSpace(c.PostForm("address"))
+	province := strings.TrimSpace(c.PostForm("province"))
 	note := strings.TrimSpace(c.PostForm("note"))
 	couponInput := strings.TrimSpace(c.PostForm("coupon"))
+	zones := a.enabledShippingZones()
 
 	renderErr := func(msg string) {
 		a.publicRender(c, http.StatusBadRequest, "front/shop_product", gin.H{
-			"title":   p.Title,
-			"active":  "shop",
-			"product": p,
-			"seo":     a.seoProduct(c, p),
-			"jsonLD":  productJSONLD(p, site),
-			"error":   msg,
-			"contact": contact,
-			"phone":   phone,
-			"address": address,
-			"note":    note,
-			"qty":     qty,
-			"coupon":  couponInput,
+			"title":         p.Title,
+			"active":        "shop",
+			"product":       p,
+			"seo":           a.seoProduct(c, p),
+			"jsonLD":        productJSONLD(p, site),
+			"error":         msg,
+			"contact":       contact,
+			"phone":         phone,
+			"address":       address,
+			"province":      province,
+			"note":          note,
+			"qty":           qty,
+			"coupon":        couponInput,
+			"provinces":     chinaProvinces,
+			"hasZones":      len(zones) > 0,
+			"needsProvince": len(zones) > 0 && !p.IsVirtual(),
 		})
 	}
 
@@ -525,6 +544,7 @@ func (a *App) shopOrderCreate(c *gin.Context) {
 		Contact:    contact,
 		Phone:      phone,
 		Address:    address,
+		Province:   province,
 		Note:       note,
 		CouponCode: couponInput,
 	}, site)
@@ -868,6 +888,19 @@ func (a *App) adminProductSave(c *gin.Context) {
 			return
 		}
 		p.Stock = stock
+	}
+
+	// 重量单位是克，留空或 0 表示未填，按 1000 克计费。
+	weightText := strings.TrimSpace(c.PostForm("weight_grams"))
+	if weightText == "" {
+		p.WeightGrams = 0
+	} else {
+		weight, err := strconv.Atoi(weightText)
+		if err != nil || weight < 0 || weight > 1000000 {
+			a.renderProductForm(c, http.StatusBadRequest, p, isNew, priceText, "重量请填 0–1000000 的整数克，留空或 0 表示按 1000 克计。")
+			return
+		}
+		p.WeightGrams = weight
 	}
 
 	if title == "" {

@@ -1,0 +1,67 @@
+{{define "content"}}
+<div class="page-head">
+  <div>
+    <h1>{{if .isNew}}新建运费模板{{else}}编辑运费模板{{end}}</h1>
+    <p class="muted">金额按元填写，支持两位小数；首重与续重都按克计算，续重不足 1000 克按 1000 克向上取整。</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn" href="/admin/shipping-zones">返回列表</a>
+  </div>
+</div>
+
+{{if .error}}<div class="alert alert-error">{{.error}}</div>{{end}}
+
+<form method="post" action="/admin/shipping-zones/save" class="form form-narrow">
+  {{.csrf}}
+  <input type="hidden" name="id" value="{{.zone.ID}}">
+
+  <section class="card">
+    <label class="field">
+      <span>名称</span>
+      <input type="text" name="name" value="{{.zone.Name}}" maxlength="100" required autofocus placeholder="例如：华东地区">
+    </label>
+
+    <label class="field">
+      <span>地区</span>
+      <input type="text" name="regions" value="{{.zone.Regions}}" maxlength="500" required placeholder="例如：广东省、广西壮族自治区">
+      <small class="hint">用中英文逗号或顿号分隔省级行政区，可写全称或简称（如「广东」）；填「全国」匹配所有省份。未命中任何模板的省份回退到全站统一运费。</small>
+    </label>
+
+    <div class="field-row">
+      <label class="field">
+        <span>首重（克）</span>
+        <input type="number" name="first_weight_grams" value="{{if gt .zone.FirstWeightGrams 0}}{{.zone.FirstWeightGrams}}{{else}}1000{{end}}" min="1" max="1000000" required>
+        <small class="hint">订单重量不超过首重时只收首重费用，默认 1000 克。</small>
+      </label>
+      <label class="field">
+        <span>首重费用（元）</span>
+        <input type="text" name="first_fee" value="{{.firstFeeText}}" inputmode="decimal" placeholder="例如 8 或 8.00">
+      </label>
+    </div>
+
+    <div class="field-row">
+      <label class="field">
+        <span>续重费用（元 / 每 1kg）</span>
+        <input type="text" name="extra_per_kg_fee" value="{{.extraFeeText}}" inputmode="decimal" placeholder="例如 3 或 3.00">
+        <small class="hint">超出首重后每 1000 克加收一次，不足 1000 克向上取整。</small>
+      </label>
+      <label class="field">
+        <span>排序</span>
+        <input type="number" name="sort" value="{{.zone.Sort}}" placeholder="数字越小越优先，默认 0">
+        <small class="hint">多个模板同时命中时取排序最小者；排序相同取先创建的。</small>
+      </label>
+    </div>
+
+    <div class="switch-row">
+      <div class="switch-text"><strong>启用</strong><p class="muted">停用后该模板不参与运费计算。</p></div>
+      <input type="hidden" name="enabled" value="0">
+      <label class="switch"><input type="checkbox" name="enabled" value="1" {{if .zone.Enabled}}checked{{end}}><span class="switch-track"></span></label>
+    </div>
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">保存运费模板</button>
+      <a class="btn btn-ghost" href="/admin/shipping-zones">取消</a>
+    </div>
+  </section>
+</form>
+{{end}}

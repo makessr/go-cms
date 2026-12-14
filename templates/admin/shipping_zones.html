@@ -1,0 +1,60 @@
+{{define "content"}}
+<div class="page-head">
+  <div>
+    <h1>运费模板</h1>
+    <p class="muted">按地区 + 重量计费：命中模板时按「首重 + 续重」计算，未命中时回退到「设置 → 商城」的全站运费。没有配置模板时行为与全站运费一致。</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-primary" href="/admin/shipping-zones/new">新建运费模板</a>
+  </div>
+</div>
+
+<section class="card card-flush">
+  <table class="table">
+    <thead>
+      <tr>
+        <th class="col-main" scope="col">名称</th>
+        <th scope="col">地区</th>
+        <th scope="col">首重</th>
+        <th scope="col">首重费用</th>
+        <th scope="col">续重（每 1kg）</th>
+        <th scope="col">排序</th>
+        <th scope="col">状态</th>
+        <th class="ta-right" scope="col">操作</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .zones}}
+      <tr>
+        <td class="col-main"><strong>{{.Name}}</strong></td>
+        <td class="muted small">{{.Regions}}</td>
+        <td>{{weight .FirstWeightGrams}}</td>
+        <td>{{money .FirstFee}}</td>
+        <td>{{money .ExtraPerKgFee}}</td>
+        <td>{{.Sort}}</td>
+        <td>
+          {{if .Enabled}}<span class="badge badge-publish">启用</span>{{else}}<span class="badge">已停用</span>{{end}}
+        </td>
+        <td class="ta-right">
+          <div class="row-actions">
+            <a class="link-btn" href="/admin/shipping-zones/edit/{{.ID}}">编辑</a>
+            <form method="post" action="/admin/shipping-zones/toggle/{{.ID}}" class="inline-form">
+              {{$.csrf}}
+              <button type="submit" class="link-btn">{{if .Enabled}}停用{{else}}启用{{end}}</button>
+            </form>
+            <form method="post" action="/admin/shipping-zones/delete/{{.ID}}" class="inline-form" data-confirm="确定删除这个运费模板吗？删除后该地区回退到全站统一运费。">
+              {{$.csrf}}
+              <button type="submit" class="link-btn danger">删除</button>
+            </form>
+          </div>
+        </td>
+      </tr>
+      {{else}}
+      <tr>
+        <td colspan="8" class="muted">还没有运费模板，未配置时全站按统一运费计算。点右上角「新建运费模板」创建第一个。</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</section>
+{{end}}
