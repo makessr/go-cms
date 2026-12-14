@@ -17,7 +17,7 @@ import (
 	"gorm.io/gorm/schema"
 )
 
-// dump/load 是跨数据库迁移（SQLite ↔ MySQL ↔ PostgreSQL）的 CLI 通道：
+// dump/load 是跨数据库迁移（SQLite ↔ MySQL ↔ PostgreSQL，含本地 SQLite 迁往生产库）的 CLI 通道：
 // dump 把全库导出成与驱动无关的 JSON，load 在另一个库上重放。
 // 行数据按模型字段逐列编码，不用 map[string]any 直接扫描，避免数字、时间、
 // 布尔在不同驱动之间漂移；主键与外键都原样保留。

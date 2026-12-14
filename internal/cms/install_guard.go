@@ -18,7 +18,7 @@ const installTemplatesRoot = "templates"
 const installHTTPWarningText = "当前通过 HTTP 安装，登录密码与令牌会以明文传输，建议先配好 HTTPS 再上线"
 
 // installWritableDirs 返回安装流程必须可写的目录，取自实际运行配置：
-// config.json 与默认 SQLite 数据库都写在 DataDir，上传文件写在 UploadDir。
+// config.json、上传文件与本地/测试/旧站兼容的 SQLite 数据库都写在 DataDir。
 func installWritableDirs(cfg Config) []string {
 	dirs := []string{cfg.DataDir}
 	if cfg.UploadDir != "" && filepath.Clean(cfg.UploadDir) != filepath.Clean(cfg.DataDir) {

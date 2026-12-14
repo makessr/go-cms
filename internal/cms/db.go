@@ -21,15 +21,17 @@ const (
 	DriverPostgres = "postgres"
 )
 
-// drivers 是安装向导里的选项。
+// dbDriver 是安装向导里的数据库选项。
 type dbDriver struct {
 	Value string
 	Label string
 	Note  string
 }
 
+// dbDrivers 是安装向导里可选的数据库。
+// SQLite 驱动（DriverSQLite）只保留给本地构建、测试与旧站点兼容，
+// 不再出现在安装向导和部署文档推荐的数据库列表中。
 var dbDrivers = []dbDriver{
-	{Value: DriverSQLite, Label: "SQLite", Note: "单文件、零配置，适合个人站点和小团队"},
 	{Value: DriverMySQL, Label: "MySQL / MariaDB", Note: "5.7+ 或 8.x，最常见的托管数据库"},
 	{Value: DriverPostgres, Label: "PostgreSQL", Note: "12+，功能和类型更严格"},
 }
@@ -58,6 +60,7 @@ type dbForm struct {
 func buildDSN(f dbForm) (string, error) {
 	switch f.Driver {
 	case DriverSQLite:
+		// 安装向导不提供 SQLite；这个分支只用于本地构建、测试与旧站点兼容。
 		path := strings.TrimSpace(f.Path)
 		if path == "" {
 			return "", fmt.Errorf("请填写 SQLite 数据库文件路径")

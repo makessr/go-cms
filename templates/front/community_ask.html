@@ -1,4 +1,4 @@
-﻿{{define "content"}}
+{{define "content"}}
 <nav class="crumb-line"><a href="/">{{T $.lang `首页`}}</a><span>/</span><a href="/community">{{T $.lang `社区`}}</a><span>/</span><span>{{T $.lang `提问`}}</span></nav>
 <div class="page-head">
   <h1 class="page-title">{{T $.lang `提问`}}</h1>
@@ -27,7 +27,7 @@
   </label>
   <label class="field">
     <span class="field-label">{{T $.lang `标签`}}</span>
-    <input class="input" type="text" name="tags" maxlength="120" value="{{.form.tags}}" placeholder="{{T $.lang `用逗号分隔，最多 5 个，例如：Go, GORM, SQLite`}}">
+    <input class="input" type="text" name="tags" maxlength="120" value="{{.form.tags}}" placeholder="{{T $.lang `用逗号分隔，最多 5 个，例如：Go, GORM, MySQL`}}">
     <span class="field-hint">{{T $.lang `已有标签可以直接复用，不存在的会自动创建。`}}</span>
   </label>
   <div class="form-actions">

@@ -103,13 +103,8 @@ func (a *App) installGateMiddleware() gin.HandlerFunc {
 
 // installDefaults 返回安装向导的默认值。
 func (a *App) installDefaults() (dbForm, string, string, string, int) {
-	path := a.cfg.DBPath
-	if path == "" {
-		path = "data/cms.db"
-	}
 	return dbForm{
-			Driver: DriverSQLite,
-			Path:   path,
+			Driver: DriverMySQL,
 			Host:   "127.0.0.1",
 			Port:   "3306",
 			User:   "root",
@@ -161,7 +156,7 @@ func (a *App) installPage(c *gin.Context) {
 func installForm(c *gin.Context) (dbForm, string, string, string, int) {
 	f := dbForm{Driver: strings.TrimSpace(c.PostForm("driver"))}
 	if f.Driver == "" {
-		f.Driver = DriverSQLite
+		f.Driver = DriverMySQL
 	}
 	switch f.Driver {
 	case DriverMySQL:
@@ -177,8 +172,6 @@ func installForm(c *gin.Context) (dbForm, string, string, string, int) {
 		f.Pass = c.PostForm("pg_pass")
 		f.Name = strings.TrimSpace(c.PostForm("pg_name"))
 		f.SSL = strings.TrimSpace(c.PostForm("pg_ssl"))
-	default:
-		f.Path = strings.TrimSpace(c.PostForm("sqlite_path"))
 	}
 	siteTitle := strings.TrimSpace(c.PostForm("site_title"))
 	adminUser := strings.TrimSpace(c.PostForm("admin_user"))
@@ -201,6 +194,10 @@ func (a *App) installTest(c *gin.Context) {
 		return
 	}
 	f, title, user, mail, demo := installForm(c)
+	if !validDriver(f.Driver) {
+		a.renderInstallForm(c, f, title, user, mail, demo, "请选择支持的数据库类型", "")
+		return
+	}
 	dsn, err := buildDSN(f)
 	if err != nil {
 		a.renderInstallForm(c, f, title, user, mail, demo, err.Error(), "")

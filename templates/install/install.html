@@ -2,7 +2,7 @@
 <div class="install-card">
   {{if .Warning}}<div class="install-alert is-warn">{{.Warning}}</div>{{end}}
   <h1>选择数据库并创建管理员</h1>
-  <p class="sub">支持 SQLite、MySQL、PostgreSQL。安装信息会写入 data/config.json，之后可在后台「设置」中查看。</p>
+  <p class="sub">支持 MySQL / MariaDB、PostgreSQL。安装信息会写入 data/config.json，之后可在后台「设置」中查看。</p>
 
   {{if .Error}}<div class="install-alert is-error">{{.Error}}</div>{{end}}
   {{if .Notice}}<div class="install-alert is-ok">{{.Notice}}</div>{{end}}
@@ -19,14 +19,6 @@
         <span>{{.Note}}</span>
       </label>
       {{end}}
-    </div>
-
-    <div class="driver-fields {{if eq .Form.Driver "sqlite"}}is-on{{end}}" data-driver="sqlite">
-      <div class="field">
-        <label for="sqlite_path">数据库文件路径</label>
-        <input class="input" id="sqlite_path" name="sqlite_path" value="{{.Form.Path}}" placeholder="data/cms.db">
-        <p class="field-hint">相对路径以运行目录为基准，文件不存在会自动创建。</p>
-      </div>
     </div>
 
     <div class="driver-fields {{if eq .Form.Driver "mysql"}}is-on{{end}}" data-driver="mysql">

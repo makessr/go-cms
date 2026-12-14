@@ -333,7 +333,7 @@ var mdTopics = []mdTopic{
 			"描述 80 到 160 字，写清读者能得到什么",
 			"分享图比例 1.91:1，避免文字被裁掉",
 		},
-		Code: "标题：Go CMS 安装指南\n\n描述：从零开始安装 Go CMS，支持 SQLite、MySQL 与 PostgreSQL。",
+		Code: "标题：Go CMS 安装指南\n\n描述：从零开始安装 Go CMS，支持 MySQL 与 PostgreSQL。",
 		Pitfalls: []string{
 			"描述直接截断正文，出现半句话",
 			"分享图用竖图，社交卡片两侧被裁",

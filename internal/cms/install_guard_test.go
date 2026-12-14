@@ -60,8 +60,11 @@ func TestInstallGuardRejectsUnwritableDir(t *testing.T) {
 	engine := gin.New()
 	engine.POST("/install", a.installSubmit)
 	form := url.Values{
-		"driver":             {DriverSQLite},
-		"sqlite_path":        {filepath.Join(t.TempDir(), "cms.db")},
+		"driver":             {DriverMySQL},
+		"mysql_host":         {"127.0.0.1"},
+		"mysql_port":         {"3306"},
+		"mysql_user":         {"gocms"},
+		"mysql_name":         {"gocms"},
 		"site_title":         {"我的站点"},
 		"admin_user":         {"adminx"},
 		"admin_pass":         {"admin12345"},

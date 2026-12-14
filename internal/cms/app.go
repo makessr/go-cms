@@ -767,7 +767,7 @@ const welcomeMarkdown = `## 欢迎使用 Go CMS
 
 const aboutMarkdown = `这是一个使用 Go 语言构建的示例站点。
 
-- 后端：Gin + GORM + SQLite
+- 后端：Gin + GORM + MySQL / PostgreSQL
 - 模板：Go html/template
 - 后台：文章、页面、分类、标签、媒体、评论、用户、设置
 
