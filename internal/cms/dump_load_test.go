@@ -102,7 +102,7 @@ func createDumpFixture(t *testing.T, a *App) dumpFixture {
 		RecoveryEmail:         "backup@example.com",
 		RecoveryEmailVerified: true,
 		VerifyCodeHash:        "verify-hash",
-		VerifyCodeExpiresAt:   fx.verifyExpires,
+		VerifyCodeExpiresAt:   &fx.verifyExpires,
 	}
 	if err := a.db.Create(&extra).Error; err != nil {
 		t.Fatalf("创建测试用户失败: %v", err)
@@ -556,7 +556,7 @@ func TestDumpLoadRoundTrip(t *testing.T) {
 	if gotUser.RecoveryEmail != "backup@example.com" || !gotUser.RecoveryEmailVerified {
 		t.Fatalf("备用邮箱字段丢失: %q / %v", gotUser.RecoveryEmail, gotUser.RecoveryEmailVerified)
 	}
-	if !gotUser.VerifyCodeExpiresAt.Equal(fx.verifyExpires) {
+	if gotUser.VerifyCodeExpiresAt == nil || !gotUser.VerifyCodeExpiresAt.Equal(fx.verifyExpires) {
 		t.Fatalf("验证码过期时间不一致: %v, want %v", gotUser.VerifyCodeExpiresAt, fx.verifyExpires)
 	}
 
@@ -753,5 +753,57 @@ func assertNoForeignKeyViolations(t *testing.T, db *gorm.DB, stage string) {
 	}
 	if len(violations) > 0 {
 		t.Fatalf("%s 存在外键违规: %v", stage, violations)
+	}
+}
+
+// TestDumpNormalizesZeroTimePointer 验证未设置的 *time.Time 不会以零日期写入 dump：
+// MySQL 严格模式拒绝零日期，换库导入时会失败。
+func TestDumpNormalizesZeroTimePointer(t *testing.T) {
+	src := newDumpTestApp(t, "zero-time-src")
+	zero := time.Time{}
+	u := User{
+		Username: "zero-time", Email: "zero@example.com", PasswordHash: "hash-zero",
+		DisplayName: "零时间用户", Role: RoleAuthor,
+		VerifyCodeExpiresAt: &zero, LoginCodeExpiresAt: &zero,
+	}
+	if err := src.db.Create(&u).Error; err != nil {
+		t.Fatalf("创建测试用户失败: %v", err)
+	}
+	raw := dumpToBytes(t, src)
+	if bytes.Contains(raw, []byte("0001-01-01")) {
+		t.Fatal("dump 中仍出现零日期，MySQL 严格模式无法导入")
+	}
+	doc := parseDump(t, raw)
+	found := false
+	for _, tbl := range doc.Tables {
+		if tbl.Model != "users" {
+			continue
+		}
+		for _, row := range tbl.Rows {
+			if string(row["username"]) != `"zero-time"` {
+				continue
+			}
+			found = true
+			for _, col := range []string{"verify_code_expires_at", "login_code_expires_at"} {
+				if string(row[col]) != "null" {
+					t.Fatalf("dump 中 %s = %s, want null", col, row[col])
+				}
+			}
+		}
+	}
+	if !found {
+		t.Fatal("dump 中找不到测试用户")
+	}
+
+	dst := newDumpTestApp(t, "zero-time-dst")
+	if _, err := LoadData(dst.db, bytes.NewReader(raw), true); err != nil {
+		t.Fatalf("导入失败: %v", err)
+	}
+	var got User
+	if err := dst.db.Where("username = ?", "zero-time").First(&got).Error; err != nil {
+		t.Fatalf("导入后找不到测试用户: %v", err)
+	}
+	if got.VerifyCodeExpiresAt != nil || got.LoginCodeExpiresAt != nil {
+		t.Fatalf("导入后过期时间应为 nil: verify=%v login=%v", got.VerifyCodeExpiresAt, got.LoginCodeExpiresAt)
 	}
 }

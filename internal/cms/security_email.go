@@ -60,7 +60,7 @@ func (a *App) sendSecurityCode(to, subject, code string) error {
 
 // consumeLoginEmailCode 校验并消费邮箱登录验证码。
 func (a *App) consumeLoginEmailCode(user *User, code string) bool {
-	if user == nil || user.LoginCodeHash == "" || time.Now().After(user.LoginCodeExpiresAt) {
+	if user == nil || user.LoginCodeHash == "" || user.LoginCodeExpiresAt == nil || time.Now().After(*user.LoginCodeExpiresAt) {
 		return false
 	}
 	if hashEmailCode(code) != user.LoginCodeHash {
@@ -68,7 +68,7 @@ func (a *App) consumeLoginEmailCode(user *User, code string) bool {
 	}
 	a.db.Model(&User{}).Where("id = ?", user.ID).Updates(map[string]any{
 		"login_code_hash":       "",
-		"login_code_expires_at": time.Time{},
+		"login_code_expires_at": nil,
 	})
 	return true
 }

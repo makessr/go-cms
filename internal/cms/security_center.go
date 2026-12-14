@@ -66,7 +66,7 @@ func (a *App) verifyRecoveryEmailCode(u *User, code string) (bool, string) {
 	if fresh.RecoveryEmailVerified {
 		return true, "备用邮箱已验证。"
 	}
-	if fresh.VerifyCodeHash == "" || time.Now().After(fresh.VerifyCodeExpiresAt) {
+	if fresh.VerifyCodeHash == "" || fresh.VerifyCodeExpiresAt == nil || time.Now().After(*fresh.VerifyCodeExpiresAt) {
 		return false, "验证码已过期，请重新发送。"
 	}
 	if hashEmailCode(code) != fresh.VerifyCodeHash {
@@ -75,7 +75,7 @@ func (a *App) verifyRecoveryEmailCode(u *User, code string) (bool, string) {
 	if err := a.db.Model(&User{}).Where("id = ?", fresh.ID).Updates(map[string]any{
 		"recovery_email_verified": true,
 		"verify_code_hash":        "",
-		"verify_code_expires_at":  time.Time{},
+		"verify_code_expires_at":  nil,
 	}).Error; err != nil {
 		return false, "保存验证状态失败：" + err.Error()
 	}
@@ -95,7 +95,7 @@ func (a *App) clearRecoveryEmail(u *User, password string) (bool, string) {
 		"recovery_email":          "",
 		"recovery_email_verified": false,
 		"verify_code_hash":        "",
-		"verify_code_expires_at":  time.Time{},
+		"verify_code_expires_at":  nil,
 	}).Error; err != nil {
 		return false, "清除备用邮箱失败：" + err.Error()
 	}

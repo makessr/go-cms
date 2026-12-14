@@ -216,14 +216,22 @@ func DumpData(db *gorm.DB, w io.Writer) (map[string]int, error) {
 }
 
 // encodeDumpRow 按模型字段逐列编码成 JSON 对象；列名用数据库列名，
+var timePtrType = reflect.TypeOf((*time.Time)(nil))
+
 // 这样 json:"-" 的密码哈希、两步验证密钥等敏感列也不会丢。
 func encodeDumpRow(s *schema.Schema, ctx context.Context, rv reflect.Value) ([]byte, error) {
 	var b strings.Builder
 	b.WriteByte('{')
-	for i, field := range s.Fields {
-		if i > 0 {
+	first := true
+	for _, field := range s.Fields {
+		// 关联字段（Author、Category 等）没有数据库列名，不写入 dump。
+		if field.DBName == "" {
+			continue
+		}
+		if !first {
 			b.WriteByte(',')
 		}
+		first = false
 		key, err := json.Marshal(field.DBName)
 		if err != nil {
 			return nil, err
@@ -231,6 +239,10 @@ func encodeDumpRow(s *schema.Schema, ctx context.Context, rv reflect.Value) ([]b
 		b.Write(key)
 		b.WriteByte(':')
 		value, _ := field.ValueOf(ctx, rv)
+		// *time.Time 的零值写成 null：MySQL 严格模式拒绝零日期，换库导入时也按“未设置”处理。
+		if v := reflect.ValueOf(value); v.IsValid() && v.Type() == timePtrType && !v.IsNil() && v.Elem().Interface().(time.Time).IsZero() {
+			value = nil
+		}
 		raw, err := json.Marshal(value)
 		if err != nil {
 			return nil, fmt.Errorf("字段 %s: %w", field.DBName, err)
@@ -628,6 +640,10 @@ func decodeDumpRow(s *schema.Schema, raw map[string]json.RawMessage) (reflect.Va
 	known := make(map[string]bool, len(s.Fields))
 	ctx := context.Background()
 	for _, field := range s.Fields {
+		// 关联字段没有数据库列名，不参与解码。
+		if field.DBName == "" {
+			continue
+		}
 		known[field.DBName] = true
 		rawValue, ok := raw[field.DBName]
 		if !ok {
@@ -637,11 +653,20 @@ func decodeDumpRow(s *schema.Schema, raw map[string]json.RawMessage) (reflect.Va
 		if err := json.Unmarshal(rawValue, holder.Interface()); err != nil {
 			return rv, fmt.Errorf("表 %s 字段 %q 解析失败: %w", s.Table, field.DBName, err)
 		}
-		if err := field.Set(ctx, rv, holder.Elem().Interface()); err != nil {
+		cell := holder.Elem()
+		// 旧 dump 可能把未设置的 *time.Time 写成零日期；MySQL 严格模式无法写入，这里归为 nil。
+		if cell.Type() == timePtrType && !cell.IsNil() && cell.Elem().Interface().(time.Time).IsZero() {
+			cell = reflect.Zero(timePtrType)
+		}
+		if err := field.Set(ctx, rv, cell.Interface()); err != nil {
 			return rv, fmt.Errorf("表 %s 字段 %q 赋值失败: %w", s.Table, field.DBName, err)
 		}
 	}
 	for col := range raw {
+		// 兼容修复前导出的 dump：当时关联字段被写成 "" 键，忽略它。
+		if col == "" {
+			continue
+		}
 		if !known[col] {
 			return rv, fmt.Errorf("表 %s 含未知字段 %q（dump 与当前程序版本不匹配）", s.Table, col)
 		}

@@ -142,6 +142,11 @@ func main() {
 				exitNotInstalled()
 			}
 			if err := app.RebuildSearchIndex(); err != nil {
+				// MySQL/PostgreSQL 没有 FTS5，搜索走 LIKE：属于无需重建，不是失败，退出码保持 0。
+				if strings.Contains(err.Error(), "无需重建") {
+					fmt.Fprintln(os.Stderr, err.Error())
+					return
+				}
 				log.Fatalf("重建搜索索引失败: %v", err)
 			}
 			fmt.Printf("搜索索引已重建（%s）\n", app.SearchIndexName())
