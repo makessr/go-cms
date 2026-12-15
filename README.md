@@ -44,7 +44,7 @@ MIT licensed.
 
 ![安装向导](docs/screenshots/install.png)
 
-> 截图为 1.4.0 版本；1.5.0 起安装向导只提供 MySQL / MariaDB 与 PostgreSQL，不再显示 SQLite 选项（SQLite 仅用于本地构建、测试与旧站兼容）。
+> 截图为 1.5.1 版本：安装向导只提供 MySQL / MariaDB 与 PostgreSQL，SQLite 仅用于本地构建、测试与旧站兼容。
 
 ## 特性
 

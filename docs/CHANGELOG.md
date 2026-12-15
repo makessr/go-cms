@@ -2,6 +2,12 @@
 
 用 Go 实现的 WordPress 风格内容管理系统：自带管理后台（文章 / 页面 / 媒体 / 评论 / 分类标签 / 用户 / 设置）和一套轻量前台主题，单二进制运行、无需前端构建。
 
+## 版本 1.5.1（2026-12-15）
+
+- **后台表格溢出修复**：`static/admin.css` 中 `.admin-content .table { min-width: 680px; }` 的保底宽度收窄为只作用于 `.card-flush` 与 `.table-responsive` 滚动容器内的表格；仪表盘「最近文章」与报表页 `grid-2` 卡片内的表格不再撑出卡片（此前右侧「状态 / 更新时间」两列会被相邻卡片遮住，1440px 下实测表格右界由 973px 回到卡片内）。
+- **截图重拍**：`docs/screenshots/` 14 张截图按 1.5.1 重新生成（20 篇已发布文章、4 条评论；安装向导只显示 MySQL / MariaDB 与 PostgreSQL；后台暗色仪表盘为修复后效果；订单、商城、搜索、移动端同步更新）；`README.md` 中截图版本说明改为 1.5.1。
+- **清理**：删除仓库内 `.tmp` 临时目录（约 2 GB 构建/截图/旧进程残留）与根目录遗留的 smoke 测试库 `cms.db*`。
+
 ## 版本 1.5.0（2026-12-14）
 
 - **SQLite 收缩为本地构建、测试与旧站兼容**：产品与部署侧只交付 MySQL / MariaDB 与 PostgreSQL，SQLite 仅保留给本地构建、`go test ./...` 临时库与已有 `data/cms.db` 的旧站兼容，不用于生产；`buildDSN` / `openDB` 的 sqlite 分支与显式 `CMS_DB_DRIVER=sqlite` 仍保留。FTS5 全文索引仅 SQLite（本地/测试/旧站）可用，MySQL / PostgreSQL 搜索走 `LIKE`；`gocms reindex` 在非 SQLite 上提示无需重建。

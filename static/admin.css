@@ -1943,7 +1943,10 @@ html[data-theme="dark"] input[type="file"]::file-selector-button {
 .admin-content .bulk-actions { align-items: center; }
 .admin-content .table-responsive,
 .admin-content .card-flush { max-width: 100%; }
-.admin-content .table { min-width: 680px; }
+/* 只有带横向滚动容器（card-flush / table-responsive）的表格才保底 680px；
+   仪表盘与报表的 grid-2 卡片没有滚动容器，设 min-width 会压到右侧卡片上。 */
+.admin-content .card-flush .table,
+.admin-content .table-responsive .table { min-width: 680px; }
 .admin-content .quick-actions { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
 .admin-content input,
 .admin-content select,
