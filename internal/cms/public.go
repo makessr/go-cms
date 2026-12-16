@@ -295,9 +295,29 @@ func (a *App) publicTag(c *gin.Context) {
 	})
 }
 
-// escapeLike 转义 LIKE 通配符，避免用户输入 % _ \ 干扰匹配。
+// likeEscapeChar 是 LIKE 条件统一使用的转义字符。这里不用反斜杠：MySQL 默认把
+// 字符串字面量里的反斜杠当转义符，`ESCAPE '\'` 在 MySQL 上会直接报语法错误，
+// 而 SQLite / PostgreSQL 又只认单个反斜杠字面量；用 `!` 可以让三套数据库共用
+// 同一份 SQL。
+const likeEscapeChar = "!"
+
+// escapeLike 转义 LIKE 通配符，避免用户输入 % _ ! 干扰匹配。
 func escapeLike(q string) string {
-	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q)
+	return strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(q)
+}
+
+// likePattern 返回包含匹配模式：%q%。
+func likePattern(q string) string {
+	return "%" + escapeLike(q) + "%"
+}
+
+// likeAny 生成对多列做包含匹配的 OR 条件，统一沿用 likeEscapeChar 转义。
+func likeAny(cols ...string) string {
+	parts := make([]string, 0, len(cols))
+	for _, col := range cols {
+		parts = append(parts, col+" LIKE ? ESCAPE '"+likeEscapeChar+"'")
+	}
+	return "(" + strings.Join(parts, " OR ") + ")"
 }
 
 func (a *App) publicSearch(c *gin.Context) {
@@ -313,8 +333,8 @@ func (a *App) publicSearch(c *gin.Context) {
 	if len(q) > 64 {
 		q = truncateRunes(q, 64)
 	}
-	like := "%" + escapeLike(q) + "%"
-	where := "type = ? AND status = ? AND (title LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\')"
+	like := likePattern(q)
+	where := "type = ? AND status = ? AND " + likeAny("title", "content")
 	args := []any{TypePost, StatusPublish, like, like}
 	// 外部搜索（Meilisearch）优先：命中 id 仍回数据库按 type/status/分类二次过滤，
 	// 这样下架、草稿或索引残留文档都不会泄露到前台；不可用时回退内置 FTS/LIKE。

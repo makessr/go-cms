@@ -92,6 +92,23 @@ func fallback(v, def string) string {
 	return def
 }
 
+// mysqlDSN 为 MySQL 连接串补上 interpolateParams=true。客户端插值会把
+// 「预编译 + 执行」的多次网络往返合并成一次；在跨主机/容器转发、预编译
+// 往返延迟较高的环境里，这能显著缩短每个请求的数据库等待时间。调用方若
+// 显式写了 interpolateParams（无论 true/false），则原样尊重。
+func mysqlDSN(dsn string) string {
+	if strings.Contains(dsn, "interpolateParams=") {
+		return dsn
+	}
+	if strings.Contains(dsn, "?") {
+		if strings.HasSuffix(dsn, "?") || strings.HasSuffix(dsn, "&") {
+			return dsn + "interpolateParams=true"
+		}
+		return dsn + "&interpolateParams=true"
+	}
+	return dsn + "?interpolateParams=true"
+}
+
 // openDB 按驱动打开数据库并设置连接池。
 func openDB(driver, dsn string) (*gorm.DB, error) {
 	dbLogger := gormlogger.New(log.New(os.Stdout, "\r\n", log.LstdFlags), gormlogger.Config{
@@ -108,7 +125,7 @@ func openDB(driver, dsn string) (*gorm.DB, error) {
 	)
 	switch driver {
 	case DriverMySQL:
-		db, err = gorm.Open(mysql.Open(dsn), conf)
+		db, err = gorm.Open(mysql.Open(mysqlDSN(dsn)), conf)
 	case DriverPostgres:
 		db, err = gorm.Open(postgres.Open(dsn), conf)
 	default:

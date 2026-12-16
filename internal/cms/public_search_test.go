@@ -173,3 +173,49 @@ func pageHead(body string) string {
 	}
 	return body[start:end]
 }
+
+// TestEscapeLikeHelpers 验证 LIKE 转义字符与条件拼装：三库统一用 ! 作转义符，
+// 避免 MySQL 把 `ESCAPE '\'` 里的反斜杠当字符串转义导致语法错误。
+func TestEscapeLikeHelpers(t *testing.T) {
+	if got := escapeLike("50%_a!b"); got != "50!%!_a!!b" {
+		t.Fatalf("escapeLike = %q", got)
+	}
+	if got := likePattern("100%"); got != "%100!%%" {
+		t.Fatalf("likePattern = %q", got)
+	}
+	if got, want := likeAny("title", "content"), "(title LIKE ? ESCAPE '!' OR content LIKE ? ESCAPE '!')"; got != want {
+		t.Fatalf("likeAny = %q, want %q", got, want)
+	}
+}
+
+// TestLikeEscapeMatchesLiterals 验证 %、_、! 被当成普通字符，而不是 SQL 通配符。
+func TestLikeEscapeMatchesLiterals(t *testing.T) {
+	a := newTestApp(t)
+	newPublishedPost(t, a, "like-pct", "折扣 100% 真实优惠", "正文")
+	newPublishedPost(t, a, "like-plain", "折扣 1000 真实优惠", "正文")
+	newPublishedPost(t, a, "like-underscore", "字段 a_b", "正文")
+	newPublishedPost(t, a, "like-letter", "字段 axb", "正文")
+	newPublishedPost(t, a, "like-bang", "感叹 a!b", "正文")
+
+	count := func(term string) int64 {
+		t.Helper()
+		var n int64
+		like := likePattern(term)
+		if err := a.db.Model(&Post{}).Where(likeAny("title"), like).Count(&n).Error; err != nil {
+			t.Fatalf("LIKE 查询 %q 失败: %v", term, err)
+		}
+		return n
+	}
+	if got := count("100%"); got != 1 {
+		t.Fatalf("100%% 应只匹配字面百分号，命中 %d", got)
+	}
+	if got := count("100"); got != 2 {
+		t.Fatalf("100 应命中两条，命中 %d", got)
+	}
+	if got := count("a_b"); got != 1 {
+		t.Fatalf("a_b 应只匹配字面下划线，命中 %d", got)
+	}
+	if got := count("a!b"); got != 1 {
+		t.Fatalf("a!b 应把 ! 当普通字符，命中 %d", got)
+	}
+}

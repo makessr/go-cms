@@ -40,6 +40,35 @@ func TestBuildDSN(t *testing.T) {
 	}
 }
 
+func TestMysqlDSNInterpolateParams(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{
+			"u:p@tcp(h:3306)/db?charset=utf8mb4&parseTime=True&loc=Local",
+			"u:p@tcp(h:3306)/db?charset=utf8mb4&parseTime=True&loc=Local&interpolateParams=true",
+		},
+		{"u:p@tcp(h:3306)/db", "u:p@tcp(h:3306)/db?interpolateParams=true"},
+		{"u:p@tcp(h:3306)/db?", "u:p@tcp(h:3306)/db?interpolateParams=true"},
+		{
+			"u:p@tcp(h:3306)/db?charset=utf8mb4&",
+			"u:p@tcp(h:3306)/db?charset=utf8mb4&interpolateParams=true",
+		},
+		// 显式写了 interpolateParams（无论真假）都尊重调用方。
+		{
+			"u:p@tcp(h:3306)/db?interpolateParams=false&charset=utf8mb4",
+			"u:p@tcp(h:3306)/db?interpolateParams=false&charset=utf8mb4",
+		},
+		{
+			"u:p@tcp(h:3306)/db?interpolateParams=true",
+			"u:p@tcp(h:3306)/db?interpolateParams=true",
+		},
+	}
+	for _, c := range cases {
+		if got := mysqlDSN(c.in); got != c.want {
+			t.Fatalf("mysqlDSN(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
 func newTestApp(t *testing.T) *App {
 	t.Helper()
 	dir := t.TempDir()

@@ -240,8 +240,8 @@ func (a *App) forumQuestionList(f questionFilter) ([]Question, int64) {
 				if cond, phrase, ok := a.ftsMatchCondition(questionFTS, q); ok {
 					db = db.Where(cond, phrase)
 				} else {
-					like := "%" + escapeLike(q) + "%"
-					db = db.Where("(title LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\')", like, like)
+					like := likePattern(q)
+					db = db.Where(likeAny("title", "content"), like, like)
 				}
 			}
 		}

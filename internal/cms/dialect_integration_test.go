@@ -36,6 +36,7 @@ func TestDatabaseDialect(t *testing.T) {
 			a := newDialectApp(t, target.driver, dsn)
 			checkSettingsDialect(t, a)
 			checkContentDialect(t, a)
+			checkLikeEscapeDialect(t, a)
 			checkForumDialect(t, a)
 			checkStatsDialect(t, a)
 		})
@@ -159,6 +160,58 @@ func checkContentDialect(t *testing.T, a *App) {
 	}
 	if err := a.db.Delete(&Post{}, posts[1].ID).Error; err != nil {
 		t.Fatalf("删除文章失败: %v", err)
+	}
+}
+
+// checkLikeEscapeDialect 验证三库共用的 LIKE 转义 SQL。MySQL 默认把字符串字面量
+// 里的反斜杠当转义符，历史写法 `ESCAPE '\'` 在 MySQL 上会直接报语法错误；这里
+// 回归 `!` 转义方案在真实 MySQL / PostgreSQL 上可执行，且 %、_、! 按字面匹配。
+func checkLikeEscapeDialect(t *testing.T, a *App) {
+	t.Helper()
+	stamp := time.Now().Format("150405.000000")
+	now := time.Now()
+	titles := []string{
+		"折扣 100% 真实 " + stamp,
+		"折扣 1000 真实 " + stamp,
+		"字段 a_b " + stamp,
+		"字段 axb " + stamp,
+		"感叹 a!b " + stamp,
+	}
+	for i, title := range titles {
+		p := Post{
+			Title:       title,
+			Slug:        fmt.Sprintf("it-like-%s-%d", stamp, i),
+			Content:     "正文",
+			Format:      FormatMarkdown,
+			Type:        TypePost,
+			Status:      StatusPublish,
+			AuthorID:    1,
+			PublishedAt: &now,
+		}
+		if err := a.db.Create(&p).Error; err != nil {
+			t.Fatalf("创建 LIKE 测试文章失败: %v", err)
+		}
+	}
+	count := func(term string) int64 {
+		t.Helper()
+		var n int64
+		like := likePattern(term)
+		if err := a.db.Model(&Post{}).Where(likeAny("title"), like).Count(&n).Error; err != nil {
+			t.Fatalf("LIKE ESCAPE 查询 %q 失败: %v", term, err)
+		}
+		return n
+	}
+	if got := count("100% 真实 " + stamp); got != 1 {
+		t.Fatalf("100%% 应只匹配字面百分号，命中 %d", got)
+	}
+	if got := count("1000 真实 " + stamp); got != 1 {
+		t.Fatalf("1000 命中 = %d, want 1", got)
+	}
+	if got := count("a_b " + stamp); got != 1 {
+		t.Fatalf("a_b 应只匹配字面下划线，命中 %d", got)
+	}
+	if got := count("a!b " + stamp); got != 1 {
+		t.Fatalf("a!b 应把 ! 当普通字符，命中 %d", got)
 	}
 }
 

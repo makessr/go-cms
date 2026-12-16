@@ -19,8 +19,8 @@ func (a *App) adminMediaList(c *gin.Context) {
 	var conds []string
 	var args []any
 	if q != "" {
-		like := "%" + escapeLike(q) + "%"
-		conds = append(conds, "(original_name LIKE ? ESCAPE '\\' OR file_name LIKE ? ESCAPE '\\')")
+		like := likePattern(q)
+		conds = append(conds, likeAny("original_name", "file_name"))
 		args = append(args, like, like)
 	}
 	if kind == "image" {

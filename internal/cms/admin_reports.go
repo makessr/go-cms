@@ -52,8 +52,8 @@ func applyOrderFilters(q *gorm.DB, f orderFilters) *gorm.DB {
 		q = q.Where("status = ?", f.Status)
 	}
 	if f.Q != "" {
-		like := "%" + escapeLike(f.Q) + "%"
-		q = q.Where("(order_no LIKE ? ESCAPE '\\' OR contact LIKE ? ESCAPE '\\' OR phone LIKE ? ESCAPE '\\' OR title LIKE ? ESCAPE '\\')", like, like, like, like)
+		like := likePattern(f.Q)
+		q = q.Where(likeAny("order_no", "contact", "phone", "title"), like, like, like, like)
 	}
 	if f.From != "" {
 		if t, err := time.ParseInLocation("2006-01-02", f.From, time.Local); err == nil {

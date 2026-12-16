@@ -2,6 +2,15 @@
 
 用 Go 实现的 WordPress 风格内容管理系统：自带管理后台（文章 / 页面 / 媒体 / 评论 / 分类标签 / 用户 / 设置）和一套轻量前台主题，单二进制运行、无需前端构建。
 
+## 版本 1.6.0（2026-12-16）
+
+- **MySQL 连接自动启用参数插值**：`internal/cms/db.go` 新增 `mysqlDSN`，对未显式指定 `interpolateParams` 的 MySQL DSN 自动追加 `interpolateParams=true`（已显式指定则保持原值）。`go-sql-driver/mysql` 默认的服务端预编译在本机 Docker Desktop 环境下每次往返约 44ms，导致 1.5.1 的 MySQL 首页 / 文章页只有 35–45 RPS；开启参数插值后单请求从 0.4–1 秒降到 10–40ms，RPS 提升 18–26 倍（首页 44.5 → 806.6、文章 33.5 → 878.5 @ 并发 32），与 PostgreSQL 持平。
+- **修复 MySQL 搜索 500（`LIKE ... ESCAPE '\'` 非法）**：`internal/cms/public.go` 将 `LIKE` 转义字符统一改为 `!`（`likeEscapeChar` / `escapeLike` / `likePattern` / 新增 `likeAny`），后台文章、媒体、评论、订单、报表及全局搜索等 10 处 `LIKE` 调用全部同步；`%`、`_`、`!` 在 SQLite / MySQL / PostgreSQL 上均按字面匹配。1.5.1 的 MySQL `/search?q=Go` 全部 500，修复后 200 且并发 32 时 417.9 RPS。
+- **压测工具**：新增 [`tools/perf-load`](../tools/perf-load/main.go)（仅 Go 标准库，支持 `-base` / `-c` / `-d` / `-warmup` / `-timeout`，输出 RPS、成功失败、p50/p90/p95/p99/max 与状态码分布）。
+- **性能实测报告**：新增 [`docs/PERF-REPORT.md`](PERF-REPORT.md)，在同一台机器、同一份演示站数据（420 篇文章、13 条问答、4 条评论、4 件商品、4 个订单）上对比 SQLite / MySQL 8.4 / PostgreSQL 16。单进程峰值：MySQL / PostgreSQL 首页、文章页约 800–900 RPS（并发 32–64），搜索 260–420 RPS，`/healthz` 约 5.3–5.9k RPS，静态资源约 5.5k RPS；SQLite 约 430–460 RPS（单连接串行）；峰值约用 3–3.7 核。报告含 1.5.1 对比、MySQL 预编译往返定位过程、容量换算与局限说明。
+- **测试**：`db_test.go` 新增 `TestMysqlDSNInterpolateParams`（6 用例）；`public_search_test.go` 新增 `TestEscapeLikeHelpers` / `TestLikeEscapeMatchesLiterals`；`dialect_integration_test.go` 新增 `checkLikeEscapeDialect`，MySQL 8.4 与 PostgreSQL 16 集成测试均通过；全量 `go test ./... -count=1` 通过（214.8s）。
+- **文档**：`README.md` 新增「性能」章节与压测用法，文档表加入 `docs/PERF-REPORT.md`。
+
 ## 版本 1.5.1（2026-12-15）
 
 - **后台表格溢出修复**：`static/admin.css` 中 `.admin-content .table { min-width: 680px; }` 的保底宽度收窄为只作用于 `.card-flush` 与 `.table-responsive` 滚动容器内的表格；仪表盘「最近文章」与报表页 `grid-2` 卡片内的表格不再撑出卡片（此前右侧「状态 / 更新时间」两列会被相邻卡片遮住，1440px 下实测表格右界由 973px 回到卡片内）。

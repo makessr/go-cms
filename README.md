@@ -124,6 +124,13 @@ MIT licensed.
 - 支持 systemd、Windows 服务、Nginx 反向代理与 Docker Compose
 - 后台与前台均支持中 / 英界面切换，前后台都带亮 / 暗色主题（共用偏好，首次跟随系统）
 
+### 性能
+
+- 内置轻量压测工具 [`tools/perf-load`](tools/perf-load/main.go)（仅 Go 标准库），方法与完整数据见 [docs/PERF-REPORT.md](docs/PERF-REPORT.md)
+- 本机 6 核 12 线程实测单进程峰值：MySQL / PostgreSQL 下首页、文章页约 **800–900 RPS**（并发 32–64），搜索约 **260–420 RPS**，`/healthz` 与静态资源约 **5.3–5.6k RPS**；SQLite 约 **430–460 RPS**（单连接串行）
+- MySQL 连接串自动启用参数插值（`interpolateParams=true`，未显式指定时），省掉每条 SQL 的服务端预编译往返；本机 Docker 环境下首页 / 文章页 RPS 因此提升 18–26 倍
+- 生产高并发建议 MySQL / PostgreSQL + 页面级缓存或 CDN（见 [docs/DEPLOY.md](docs/DEPLOY.md) 第 7 节），SQLite 仅用于本地、测试与旧站
+
 ## 快速开始
 
 ### 方式一：Docker Compose（推荐）
@@ -211,6 +218,7 @@ CMS_DB_DRIVER=postgres CMS_DB_DSN='host=127.0.0.1 port=5432 user=gocms password=
 | [docs/DEPLOY.md](docs/DEPLOY.md) | 部署手册：Docker Compose（MySQL / PostgreSQL）、二进制包、systemd、Nginx、备份与升级 |
 | [docs/CREDENTIALS.md](docs/CREDENTIALS.md) | 外部凭据准备：在线支付、对象存储、备份上传、邮件 |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | 变更与实测记录：每个版本做了什么、怎么验证的 |
+| [docs/PERF-REPORT.md](docs/PERF-REPORT.md) | 性能压测报告：SQLite / MySQL / PostgreSQL 单进程吞吐、延迟与容量解读 |
 | [SECURITY.md](SECURITY.md) | 安全问题怎么报、支持哪些版本 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 本地开发、测试与提交约定 |
 
@@ -220,6 +228,12 @@ CMS_DB_DRIVER=postgres CMS_DB_DSN='host=127.0.0.1 port=5432 user=gocms password=
 go test ./...                       # 单元测试用临时 SQLite；MySQL / PostgreSQL 集成测试按环境变量门控
 pwsh -File scripts/build.ps1        # Windows：产出三平台目录与压缩包
 bash scripts/build.sh               # Linux / macOS：同上
+```
+
+压测用同仓库的 `tools/perf-load`（用法与基线与 [docs/PERF-REPORT.md](docs/PERF-REPORT.md) 一致）：
+
+```bash
+go run ./tools/perf-load -base http://127.0.0.1:8080 -c 32 -d 8s / /archives/go "/search?q=Go"
 ```
 
 单元测试与默认的 `go test ./...` 使用临时 SQLite，不需要外部数据库。MySQL / PostgreSQL 集成测试默认跳过，配上 DSN 后才会执行；CI 的 `integration-mysql` / `integration-postgres` 两个作业会分别起 MySQL 8.4 与 PostgreSQL 16 服务自动运行：

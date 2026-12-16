@@ -35,7 +35,7 @@ func (a *App) adminGlobalSearch(c *gin.Context) {
 	groups := make([]globalSearchGroup, 0, 7)
 	var total int64
 	if q != "" {
-		like := "%" + escapeLike(q) + "%"
+		like := likePattern(q)
 		groups = append(groups,
 			a.searchPostGroup("posts", "文章", TypePost, like),
 			a.searchPostGroup("pages", "页面", TypePage, like),
@@ -62,7 +62,7 @@ func (a *App) adminGlobalSearch(c *gin.Context) {
 // searchPostGroup 搜索文章或页面（两者共用 posts 表，用 type 区分）。
 func (a *App) searchPostGroup(key, title, typ, like string) globalSearchGroup {
 	g := globalSearchGroup{Key: key, Title: title}
-	cond := "(title LIKE ? ESCAPE '\\' OR slug LIKE ? ESCAPE '\\')"
+	cond := likeAny("title", "slug")
 	a.db.Model(&Post{}).Where("type = ?", typ).Where(cond, like, like).Count(&g.Total)
 	var rows []Post
 	a.db.Model(&Post{}).Where("type = ?", typ).Where(cond, like, like).
@@ -80,7 +80,7 @@ func (a *App) searchPostGroup(key, title, typ, like string) globalSearchGroup {
 // searchOrderGroup 搜索订单号、买家、电话与商品名。
 func (a *App) searchOrderGroup(like string) globalSearchGroup {
 	g := globalSearchGroup{Key: "orders", Title: "订单"}
-	cond := "(order_no LIKE ? ESCAPE '\\' OR contact LIKE ? ESCAPE '\\' OR phone LIKE ? ESCAPE '\\' OR title LIKE ? ESCAPE '\\')"
+	cond := likeAny("order_no", "contact", "phone", "title")
 	a.db.Model(&Order{}).Where(cond, like, like, like, like).Count(&g.Total)
 	var rows []Order
 	a.db.Model(&Order{}).Where(cond, like, like, like, like).
@@ -102,7 +102,7 @@ func (a *App) searchOrderGroup(like string) globalSearchGroup {
 // searchProductGroup 搜索商品标题与副标题。
 func (a *App) searchProductGroup(like string) globalSearchGroup {
 	g := globalSearchGroup{Key: "products", Title: "商品"}
-	cond := "(title LIKE ? ESCAPE '\\' OR slug LIKE ? ESCAPE '\\' OR summary LIKE ? ESCAPE '\\')"
+	cond := likeAny("title", "slug", "summary")
 	a.db.Model(&Product{}).Where(cond, like, like, like).Count(&g.Total)
 	var rows []Product
 	a.db.Model(&Product{}).Where(cond, like, like, like).
@@ -120,7 +120,7 @@ func (a *App) searchProductGroup(like string) globalSearchGroup {
 // searchUserGroup 搜索用户名、昵称与邮箱。
 func (a *App) searchUserGroup(like string) globalSearchGroup {
 	g := globalSearchGroup{Key: "users", Title: "用户"}
-	cond := "(username LIKE ? ESCAPE '\\' OR display_name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\')"
+	cond := likeAny("username", "display_name", "email")
 	a.db.Model(&User{}).Where(cond, like, like, like).Count(&g.Total)
 	var rows []User
 	a.db.Model(&User{}).Where(cond, like, like, like).
@@ -138,7 +138,7 @@ func (a *App) searchUserGroup(like string) globalSearchGroup {
 // searchMediaGroup 搜索文件名，点开后跳到媒体库并带上关键词。
 func (a *App) searchMediaGroup(like string) globalSearchGroup {
 	g := globalSearchGroup{Key: "media", Title: "媒体"}
-	cond := "(original_name LIKE ? ESCAPE '\\' OR file_name LIKE ? ESCAPE '\\')"
+	cond := likeAny("original_name", "file_name")
 	a.db.Model(&Media{}).Where(cond, like, like).Count(&g.Total)
 	var rows []Media
 	a.db.Model(&Media{}).Where(cond, like, like).
@@ -160,7 +160,7 @@ func (a *App) searchMediaGroup(like string) globalSearchGroup {
 // searchCommentGroup 搜索评论内容与评论者昵称。
 func (a *App) searchCommentGroup(like string) globalSearchGroup {
 	g := globalSearchGroup{Key: "comments", Title: "评论"}
-	cond := "(content LIKE ? ESCAPE '\\' OR author_name LIKE ? ESCAPE '\\')"
+	cond := likeAny("content", "author_name")
 	a.db.Model(&Comment{}).Where(cond, like, like).Count(&g.Total)
 	var rows []Comment
 	a.db.Preload("Post").Where(cond, like, like).
